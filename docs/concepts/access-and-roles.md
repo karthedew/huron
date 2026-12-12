@@ -1,7 +1,20 @@
 # Access and roles
 
-Huron grants five fixed roles to LDAP groups or signed-in accounts. Each role grants privileges at
-one scope. The API combines both sources on every request. Storage permissions are independent.
+Huron grants five fixed roles to groups or signed-in accounts. The same grants apply in the CLI and the web.
+Your operator [chooses an assignment source](../operator.md#choose-one-assignment-source).
+
+| Mode | Active grants |
+| --- | --- |
+| `internal` | Huron account IDs. The API ignores group claims. |
+| `oidc_groups` | Group names from one configured claim in the verified company ID token. |
+| `directory` | Both account IDs and groups from the configured directory. This is the compatibility default. |
+
+In the first two modes, grant Org Admin, Contributor and Reader on the organization and Catalog Admin on a catalog.
+The Org Admin manages those catalog administrators, contributors and readers. The Platform Admin manages organization administrators.
+The examples and broader scopes below describe directory mode.
+
+With managed storage, Readers can download files from active and incomplete collections. Contributors and administrators can also open drafts.
+Direct copies require separate NFS group membership. No role can delete a resource with a reserved directory.
 
 ## The five roles
 
@@ -67,7 +80,7 @@ that group.
 
 ## How you get your groups
 
-The service gets your groups from the group directory when you log in. These steps occur:
+In directory mode, the service gets your groups from the group directory when you log in.
 
 1. You log in to the company OIDC provider: with `huron login` in the CLI, or with the sign-in page
    of the web.
@@ -167,8 +180,8 @@ prints the organization-wide groups of each role. The
 The web shows the same grants on the **Access** tab of a catalog. It puts the groups of each role
 under their source: the platform, the organization or the catalog. It marks your groups with **You**.
 The **Access** tab of an organization shows the organization-wide groups of its four roles. For a
-declared organization, the tab tells you that the service configuration sets these groups. The web
-does not change grants. To change a grant, use the CLI ([In a browser](../user-guide.md#in-a-browser)).
+declared organization, the tab tells you that the service configuration sets these groups.
+To edit an assignment, select **Change access** where available. See [Manage the catalog](../user-guide.md#manage-the-catalog-in-the-web-app).
 
 ## Related pages
 

@@ -365,6 +365,16 @@ Publication and validation share authorization and composition rules. Only publi
 Require the catalog and parent namespace to match in PostgreSQL. Migration `0004_catalog_membership` validates existing references.
 Stop the upgrade on any mismatch. Never infer a replacement parent.
 
+### Amendment (2026-12-12): opt-in Raw exports
+
+The [Raw storage workflow](docs/proposals/huron-platform/raw.md) applies to an explicitly bound, empty organization.
+Keep all prior organizations and data untouched. The operator configures `raw_profiles` and a platform admin selects one by name.
+Use a durable directory request keyed by each immutable resource ID and commit it with the new resource.
+One fenced owner holds an exclusive file lock on the volume. A restarted worker rechecks the same operation and inode receipt.
+Require verified ancestors, a ready directory before activation and separate credentials for a read-only service.
+Keep deletion blocked for all reserved resources until a verified retirement workflow is available.
+The application manages metadata as before on unbound records. No CLI creates a directory on behalf of the owner.
+
 ## 4. Architecture
 
 ### 4.1 Components

@@ -56,7 +56,7 @@ both use it. The web makes one request for each catalog of an organization.
 ```
 
 Each result is one collection, with the same fields that the API returns for one collection. A
-search never returns a namespace, a catalog or a file.
+collection search never returns a namespace, a catalog or a file.
 
 ## The search text
 
@@ -208,13 +208,12 @@ arrived in time. It names each catalog that did not answer in time, with a link 
 that catalog. A catalog that failed shows "Couldn't search this catalog." The other catalogs still
 show their results.
 
-## What search does not do
+## Limits of collection search
 
 - Search reads catalog metadata. It does not index individual files or their contents.
 - It does not compare the text with other metadata fields, for example `keywords`, `instrument` or
   `campaign`. Only labels filter by metadata values.
-- It does not find namespaces or catalogs. To list them, use `huron get namespaces` and
-  `huron get catalogs`.
+- Use [Search all objects](#search-all-objects) to find namespaces and catalogs.
 - It does not search across organizations. The CLI and the API search one catalog. The web
   searches one catalog or one organization.
 - It does not match words one by one, and it has no wildcards, no fuzzy match and no ranking.

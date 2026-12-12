@@ -19,6 +19,7 @@ from huron.core.lake.organizations.reconcile import Reconciler, Reconciliation
 from huron.core.lake.schemas.completeness import Completeness
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.lake.schemas.registry import SchemaRegistry, SchemaResolver
+from huron.core.lake.storage.operations import Storage
 from huron.core.security.rbac import PLATFORM, Role
 from huron.pkg.identifiers import new_id
 from huron.schema.loader import load_document
@@ -26,6 +27,7 @@ from huron.schema.loader import load_document
 if TYPE_CHECKING:
     import uuid
 
+    from huron.core.lake.storage.models import Profile
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.pkg.clock import Clock
 
@@ -42,6 +44,7 @@ class LakeSettings:
     key_overlap: timedelta = timedelta(hours=24)
     organizations: Declarations = UNMANAGED
     platform_admin_user_id: uuid.UUID | None = None
+    profiles: tuple[Profile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +56,7 @@ class Lake:
     schemas: SchemaRegistry
     catalogs: Catalogs
     discovery: Discovery
+    storage: Storage
     namespaces: Namespaces
     collections: Collections
     audit: AuditLog
@@ -83,6 +87,7 @@ def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
             settings.platform_admin_user_id,
         ),
         discovery=Discovery(uow),
+        storage=Storage(uow, clock, settings.profiles),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),
         namespaces=Namespaces(uow, clock),
@@ -100,6 +105,9 @@ async def bootstrap(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Bo
     """
     async with uow.transaction() as tx:
         await tx.lock_bootstrap()
+        storage = Storage(uow, clock, settings.profiles)
+        for binding in await tx.directories.bindings():
+            storage.profile(binding)
         base_created = await _ensure_base_schema(tx, clock)
         grant_created = await _ensure_platform_grant(tx, settings.platform_admin_group)
         key = await SigningKeys(uow, clock, settings.key_overlap).ensure_current(tx)

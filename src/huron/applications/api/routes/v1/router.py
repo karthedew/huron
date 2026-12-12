@@ -14,6 +14,7 @@ from huron.applications.api.routes.v1.endpoints import (
     namespaces,
     organizations,
     schemas,
+    storage,
 )
 
 __all__ = ["router"]
@@ -25,6 +26,7 @@ for module in (
     discovery,
     grants,
     schemas,
+    storage,
     catalogs,
     namespaces,
     collections,

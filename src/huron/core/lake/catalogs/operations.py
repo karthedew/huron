@@ -13,6 +13,7 @@ from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_organization
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
+from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Invalid, NotFound
 from huron.pkg.identifiers import new_id
@@ -60,6 +61,7 @@ class Catalogs:
         check_segment(name)
         async with self._uow.transaction() as tx:
             authz = Authorizer(tx.grants)
+            await tx.lock_bootstrap()
             owner = await find_organization(tx, authz, actor, organization)
             await authz.require(actor, Privilege.CATALOG_CREATE, Scope.organization(owner.id))
             schema = await _schema_for(tx, owner.id, schema_id)
@@ -75,6 +77,7 @@ class Catalogs:
                 created_by=actor.subject,
             )
             await tx.catalogs.insert(catalog)
+            await reserve(tx, owner.id, catalog.id, "catalog", name)
             await AuditWriter(tx.audit, self._clock).record(
                 actor,
                 Action.CATALOG_CREATE,
@@ -164,6 +167,7 @@ class Catalogs:
                     f"catalog {name!r} has {count} namespaces", {"namespace_count": count}
                 )
             await tx.grants.delete_scope(Scope.catalog(catalog.id))
+            await check_storage(tx, catalog.id, deleting=True)
             await tx.catalogs.delete(catalog.id)
             await AuditWriter(tx.audit, self._clock).record(
                 actor,
@@ -251,7 +255,13 @@ async def _view(tx: Transaction, catalog: Catalog) -> CatalogView:
     schema = await tx.schemas.get(catalog.schema_id)
     assert organization is not None and schema is not None
     count = await tx.catalogs.namespace_count(catalog.id)
-    return CatalogView(catalog, organization.name, schema.ref, count)
+    return CatalogView(
+        catalog,
+        organization.name,
+        schema.ref,
+        count,
+        await tx.directories.get(catalog.id) is not None,
+    )
 
 
 async def _schema_for(

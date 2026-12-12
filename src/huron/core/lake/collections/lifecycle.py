@@ -30,6 +30,7 @@ from huron.core.lake.lookups import (
     page_of,
 )
 from huron.core.lake.schemas.errors import SchemaScope
+from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Forbidden, NotFound
 from huron.pkg.identifiers import new_id
@@ -107,6 +108,7 @@ class Collections:
                 updated_at=now,
             )
             await tx.collections.insert(collection)
+            await reserve(tx, parent.id, collection.id, "collection", name)
             detail = {"identifier": identifier}
             if schema_id is not None:
                 detail["schema_id"] = str(schema_id)
@@ -233,6 +235,7 @@ class Collections:
                     "metadata does not satisfy the schema", problems_context(problems)
                 )
             now = self._clock.now()
+            await check_storage(tx, collection.id)
             activated = replace(
                 collection,
                 state=State.ACTIVE,
@@ -261,6 +264,7 @@ class Collections:
             )
             await self._require_delete(authz, actor, collection, catalog)
             check_version(collection.version, expected_version)
+            await check_storage(tx, collection.id, deleting=True)
             if dry_run:
                 return
             await tx.collections.delete(collection.id)

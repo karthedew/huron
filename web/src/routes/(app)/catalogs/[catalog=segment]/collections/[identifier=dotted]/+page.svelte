@@ -56,7 +56,16 @@
 				params
 			)}>Edit metadata</a
 		>
-		<ManageLink task="activate" {...params} />
+		{#if !collection.storage || collection.storage === 'ready'}<ManageLink
+				task="activate"
+				{...params}
+			/>{/if}
+	</div>{/if}
+{#if collection.storage}<div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
+		<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: collection.id })}
+			>{collection.storage === 'ready' ? 'Files' : 'Storage'}</a
+		>
+		Directory {collection.storage}
 	</div>{/if}
 <div class="mb-5">
 	<Badge tone={shown.tone}>{shown.label}</Badge>

@@ -87,6 +87,7 @@ class CollectionView:
     namespace_path: str
     schema: SchemaRef
     problems: list[dict[str, str]] = field(default_factory=list)
+    storage: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""
@@ -109,4 +110,5 @@ class CollectionView:
             "updated_at": c.updated_at.isoformat(),
             "activated_at": None if c.activated_at is None else c.activated_at.isoformat(),
             "problems": self.problems,
+            **({"storage": self.storage} if self.storage else {}),
         }

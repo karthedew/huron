@@ -16,6 +16,7 @@ from huron.core.metastore.memory import MemoryState
 from huron.core.metastore.namespaces.memory import MemoryNamespaces
 from huron.core.metastore.organizations.memory import MemoryOrganizations
 from huron.core.metastore.schemas.memory import MemorySchemas
+from huron.core.metastore.storage.store import MemoryDirectories
 
 if TYPE_CHECKING:
     import uuid
@@ -33,6 +34,7 @@ class MemoryTransaction:
         self.catalogs = MemoryCatalogs(state)
         self.namespaces = MemoryNamespaces(state)
         self.collections = MemoryCollections(state)
+        self.directories = MemoryDirectories(state)
         self.discovery = MemoryDiscovery(state)
         self.schemas = MemorySchemas(state)
         self.audit = MemoryAudit(state)

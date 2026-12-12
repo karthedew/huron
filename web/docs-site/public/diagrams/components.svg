@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="720" height="584" viewBox="0 0 720 584" role="img" aria-labelledby="title desc">
   <title id="title">Huron components</title>
-  <desc id="desc">The CLI and web use the catalog API. The API verifies company tokens and optionally reads LDAP groups. Users access raw data through their storage provider.</desc>
+  <desc id="desc">The CLI and web use the catalog API. The API verifies company tokens and optionally reads LDAP groups. The API can use a read-only service for downloads. Writers copy directly over NFS.</desc>
   <style>
     svg { --panel: #f5f8f8; --card: #ffffff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
     .panel { fill: var(--panel); stroke: var(--border); }
@@ -35,7 +35,7 @@
   <text class="detail" x="94" y="121">Session cookie</text>
   <rect class="card" x="204" y="76" width="132" height="60" rx="10" />
   <text x="270" y="102">Huron web</text>
-  <text class="detail" x="270" y="121">Read-only catalog</text>
+  <text class="detail" x="270" y="121">Read and change</text>
   <rect class="card" x="204" y="152" width="132" height="44" rx="10" />
   <text x="270" y="180">Huron CLI</text>
   <rect class="primary" x="380" y="76" width="132" height="60" rx="10" />
@@ -44,7 +44,7 @@
   <rect class="card" x="556" y="76" width="128" height="60" rx="10" />
   <text x="620" y="102">PostgreSQL</text>
   <text class="detail" x="620" y="121">Catalog of record</text>
-  <text class="note" x="28" y="214">The clients call the API over HTTPS. File bytes take a separate path.</text>
+  <text class="note" x="28" y="214">Both clients use HTTPS. The API can stream downloads through a private reader.</text>
   <rect class="panel" x="8" y="248" width="704" height="148" rx="16" />
   <text class="heading" x="28" y="280">02 · IDENTITY AT TOKEN EXCHANGE</text>
   <path class="edge" d="M 292 340 H 214" />
@@ -61,12 +61,12 @@
   <text x="596" y="336">Group directory</text>
   <text class="detail" x="596" y="355">Optional LDAP groups</text>
   <rect class="panel" x="8" y="416" width="704" height="152" rx="16" />
-  <text class="heading" x="28" y="450">03 · FILE ACCESS</text>
+  <text class="heading" x="28" y="450">03 · DIRECT COPIES</text>
   <path class="edge" d="M 212 508 H 506" />
-  <text class="detail" x="360" y="494">Storage credentials</text>
+  <text class="detail" x="360" y="494">Writer permissions</text>
   <rect class="card" x="28" y="478" width="184" height="60" rx="10" />
-  <text x="120" y="504">Storage client</text>
-  <text class="detail" x="120" y="523">Outside Huron</text>
+  <text x="120" y="504">Writer client</text>
+  <text class="detail" x="120" y="523">NFS group</text>
   <rect class="primary" x="508" y="478" width="176" height="60" rx="10" />
   <text x="596" y="504">Raw storage</text>
   <text class="detail" x="596" y="523">Bytes and permissions</text>

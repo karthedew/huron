@@ -35,6 +35,11 @@ describe('ACTION_LABELS', () => {
 
 /** One case per action: the action, its object type, a detail, the label and the summary. */
 const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]> = [
+	['storage.bind', 'organization', {}, 'Bound storage', ''],
+	['storage.retry', 'catalog', {}, 'Requested a storage retry', ''],
+	['storage.prepare', 'namespace', {}, 'Checked directory permissions', ''],
+	['files.list', 'collection', {}, 'Requested a file listing', ''],
+	['files.download', 'collection', {}, 'Requested a download', ''],
 	[
 		'platform.grant',
 		'platform',

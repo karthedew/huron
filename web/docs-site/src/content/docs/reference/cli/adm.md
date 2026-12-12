@@ -19,6 +19,13 @@ huron adm [OPTIONS] COMMAND [ARGS]...
 
 ## Commands
 
+**Storage**
+
+| Command                                               | Description                                             |
+| ----------------------------------------------------- | ------------------------------------------------------- |
+| [`huron adm bind-storage`](#huron-adm-bind-storage)   | Bind an empty organization to one approved NFS profile. |
+| [`huron adm retry-storage`](#huron-adm-retry-storage) | Retry a blocked directory after its cause is resolved.  |
+
 **Access**
 
 | Command                                 | Description                                                      |
@@ -32,6 +39,35 @@ huron adm [OPTIONS] COMMAND [ARGS]...
 | ----------------------------------------- | ----------------------------- |
 | [`huron adm publish`](#huron-adm-publish) | Publish a schema.             |
 | [`huron adm assign`](#huron-adm-assign)   | Assign a schema to a catalog. |
+
+## `huron adm bind-storage`
+
+Bind an empty organization to one approved NFS profile.
+
+```text
+huron adm bind-storage [OPTIONS] ORGANIZATION PROFILE
+```
+
+### Arguments
+
+| Argument       | Type | Description |
+| -------------- | ---- | ----------- |
+| `ORGANIZATION` | str  | Required.   |
+| `PROFILE`      | str  | Required.   |
+
+## `huron adm retry-storage`
+
+Retry a blocked directory after its cause is resolved.
+
+```text
+huron adm retry-storage [OPTIONS] RESOURCE
+```
+
+### Arguments
+
+| Argument   | Type | Description |
+| ---------- | ---- | ----------- |
+| `RESOURCE` | uuid | Required.   |
 
 ## `huron adm grant`
 

@@ -57,5 +57,6 @@ class CollectionOut(BaseModel):
     updated_at: datetime
     activated_at: datetime | None
     problems: list[ProblemOut]
+    storage: str | None = None
 
     model_config = {"populate_by_name": True}

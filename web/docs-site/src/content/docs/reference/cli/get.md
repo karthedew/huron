@@ -30,6 +30,8 @@ huron get [OPTIONS] COMMAND [ARGS]...
 | [`huron get grants`](#huron-get-grants)           | List who holds each role on a catalog and why, or list the groups of an organization.    |
 | [`huron get meta`](#huron-get-meta)               | Show the metadata of a collection, its local draft and its schema override.              |
 | [`huron get user-grants`](#huron-get-user-grants) | List direct user assignments and the scopes they come from.                              |
+| [`huron get storage`](#huron-get-storage)         | Show the directory status for a resource ID.                                             |
+| [`huron get files`](#huron-get-files)             | List live files, or download one file through Huron.                                     |
 
 ## `huron get orgs`
 
@@ -171,3 +173,38 @@ huron get user-grants [OPTIONS]
 | `--org`      | str  |         |             |
 | `--catalog`  | str  |         |             |
 | `--platform` | flag |         |             |
+
+## `huron get storage`
+
+Show the directory status for a resource ID.
+
+```text
+huron get storage [OPTIONS] RESOURCE
+```
+
+### Arguments
+
+| Argument   | Type | Description |
+| ---------- | ---- | ----------- |
+| `RESOURCE` | uuid | Required.   |
+
+## `huron get files`
+
+List live files, or download one file through Huron.
+
+```text
+huron get files [OPTIONS] [IDENTIFIER]
+```
+
+### Arguments
+
+| Argument     | Type | Description                            |
+| ------------ | ---- | -------------------------------------- |
+| `IDENTIFIER` | str  | The default is the current collection. |
+
+### Options
+
+| Option      | Type | Default | Description                            |
+| ----------- | ---- | ------- | -------------------------------------- |
+| `--path`    | str  |         | A collection-relative folder or file.  |
+| `--save-to` | path |         | Download the file to a new local path. |

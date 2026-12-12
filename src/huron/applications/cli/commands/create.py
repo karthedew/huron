@@ -83,13 +83,17 @@ def create_catalog(
         "description": description,
     }
     try:
-        api(ctx).post(f"/api/v1/organizations/{owner}/catalogs", json=body)
+        view = api(ctx).post(f"/api/v1/organizations/{owner}/catalogs", json=body)
     except ApiError as error:
         explain_missing_organization(ctx, owner, error)
         if error.code != "NAME_TAKEN":
             raise
-        if api(ctx).get(f"/api/v1/catalogs/{name}")["organization"] != owner:
+        view = api(ctx).get(f"/api/v1/catalogs/{name}")
+        if view["organization"] != owner:
             raise
+    if view.get("storage"):
+        say(ctx, f"Check the directory with `huron get storage {view['id']}`.")
+        return
     say(ctx, f"Catalog {name} is ready. To select it, run `huron catalog {name}`")
 
 
@@ -113,10 +117,17 @@ def create_namespace(
     for depth in range(1, len(segments)):
         ancestor = ".".join(segments[:depth])
         if parents:
-            _ensure(ctx, parsed.catalog, ancestor, False)
+            parent = _ensure(ctx, parsed.catalog, ancestor, False)
+            if parent.get("storage"):
+                operation = api(ctx).get(f"/api/v1/operations/{parent['id']}")
+                if operation["state"] != "ready":
+                    raise UsageError(f"check `huron get storage {parent['id']}` before continuing")
         else:
             api(ctx).get(f"/api/v1/catalogs/{parsed.catalog}/namespaces/{ancestor}")
     view = _ensure(ctx, parsed.catalog, parsed.namespace, allow_collections)
+    if view.get("storage"):
+        say(ctx, f"Check the directory with `huron get storage {view['id']}`.")
+        return
     say(ctx, f"namespace {view['identifier']} ready")
 
 
@@ -145,6 +156,14 @@ def create_collection(
     )
     if document is None:
         collection = _walk_through(ctx, collection)
+    if collection.get("storage") in {"pending", "blocked"}:
+        checkout(found, collection)
+        say(
+            ctx,
+            f"Draft reserved. Check the directory with `huron get storage {collection['id']}`. "
+            "When it is ready, run `huron activate collection`.",
+        )
+        return
     if draft:
         checkout(found, collection)
         say(

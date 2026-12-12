@@ -44,6 +44,71 @@ organizations:
       reader: [huron-geo-readers]
 ```
 
+### Optional NFS directories and downloads
+
+Leave `raw_profiles` empty for a metadata catalog. Migration `0005_raw_directories` creates an empty queue.
+It changes no files. The API checks every saved binding at startup. Keep the original profile name and volume identity.
+Rollback stops if the queue has any entries, including completed operations.
+
+Add the profile to the common configuration file for the API, owner and reader.
+Give the owner and reader only their own profile and the required common identity settings.
+
+```yaml
+raw_profiles:
+  helio-nfs:
+    filesystem: helio-volume
+    source: nfs.internal:/helio
+    mount: /lake
+    owner_uid: 2100
+    reader_uid: 2101
+    writer_group: helio-contributors
+    writer_gid: 4201
+    reader_url: https://reader-helio.internal
+    reader_secret_env: HURON_READER_HELIO
+```
+
+1. Provide a dedicated NFS filesystem for each organization. Restrict the writable export to trusted clients.
+   Verify the numeric group on the NFS server. Keep root squashing enabled.
+2. Prepare the volume root with UID 2100, GID 4201 and mode `2750`.
+   On the server, create the regular file `.huron-volume` there with UID 0 and mode `0444`.
+   Use the filesystem name followed by one line feed as its entire content. Do not link this file.
+3. Give both service accounts GID 4201. Run each in its own Linux pod without root privileges.
+   Use the exact source and mount point from the configuration.
+   Both mounts require `nodev,nosuid,noexec` and access to the process mount information in `/proc`.
+4. Give the owner a writable mount and the database connection in `HURON_DATABASE_URL`.
+   Run `python -m huron.applications.storage owner helio-nfs`.
+   Use one owner per profile. Verify that the export supports the exclusive lock on `.huron-owner`.
+   Stop the old owner and revoke its write access before failover.
+5. Give the reader a read-only export and mount. Block its access to writable exports.
+   Give it no database credentials. Run `python -m huron.applications.storage reader helio-nfs`.
+   Proxy the private HTTPS address to `127.0.0.1:8091`. Allow only the API to reach this proxy.
+   Disable proxy caching, compression and logging of credentials.
+6. Set `HURON_READER_HELIO` on the reader and API only. Use a unique random secret of 32 to 256 base64url characters without padding.
+   The API and web require no mount. Set `HURON_CONFIG_FILE` for each Python service.
+7. As a Platform Admin, open **Storage** on an empty organization and select **Bind profile**.
+   The CLI equivalent is `huron adm bind-storage helio helio-nfs`. This binding is permanent.
+   Existing catalogs require a separate migration. Huron never adopts existing directories.
+
+In group mode, grant the contributor role to `helio-contributors` in `helio`. In internal mode, assign Huron accounts separately.
+The directory team controls writer membership in both cases.
+Remove both grants and LDAP membership when access ends. Check cached credentials, group lists and open handles.
+
+#### Check a directory
+
+Run `huron get storage UUID` with the resource ID. Wait for **Ready** before creating a child or activating a collection.
+The owner sets mode `2750` on structural directories and `2770` on collection roots, including drafts.
+The API records the operation in the same transaction as the new resource.
+
+For **Blocked**, check the export, mount options, service identities, ownership and protected receipts at the volume root.
+Keep each `.huron-UUID` receipt with the filesystem backup. Never fabricate a receipt or recursively change permissions.
+After review, an administrator can run `huron adm retry-storage UUID`.
+An interrupted operation can resume only if the directory and receipt agree or neither exists.
+Huron blocks deletion of all reserved resources. There is no automatic retirement or periodic permission repair.
+
+Before production use, test on a disposable export with two contributors, a reader and an unrelated account.
+Check group inheritance, direct draft copies, denied parent writes, denied draft reads and downloads after activation.
+Test mount loss, worker restart, private files, name collisions and failover. Keep NFS audit logs for direct writes.
+
 ### Declared organizations
 
 An `organizations` key, also an empty list, puts the service in managed mode. In managed mode, the

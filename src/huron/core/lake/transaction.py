@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from huron.core.lake.namespaces.ports import NamespaceStore
     from huron.core.lake.organizations.ports import OrganizationStore
     from huron.core.lake.schemas.ports import SchemaStore
+    from huron.core.lake.storage.models import DirectoryStore
     from huron.core.security.broker.keys import KeyStore
     from huron.core.security.rbac.grants import Scope
     from huron.core.security.rbac.roles import Role
@@ -66,6 +67,11 @@ class Transaction(Protocol):
     @property
     def namespaces(self) -> NamespaceStore:
         """The namespaces store."""
+        ...
+
+    @property
+    def directories(self) -> DirectoryStore:
+        """Reservations for organizations with a Raw binding."""
         ...
 
     @property

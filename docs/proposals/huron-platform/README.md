@@ -1,6 +1,11 @@
 # Huron management console and data lake
 
-**Design proposal · 12 December 2026 · For review before implementation**
+**Platform design · 12 December 2026**
+
+The console, API and CLI support catalog management, protected edits, schema history, scoped search and optional NFS directories.
+See the [operator guide](../../operator.md) for the configuration that runs today.
+The sections below also describe planned work. Remote Icechunk catalogs, live module switching, directory retirement and automatic drift checks remain proposals.
+The console uses the existing shared Svelte controls. The shadcn-svelte migration remains open.
 
 A scientist should be able to find data by topic, see who can use it and open the files.
 An administrator should be able to create the entire hierarchy and manage access in the same workspace.

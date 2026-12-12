@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
 import typer
 
@@ -289,6 +291,42 @@ def get_user_grants(
             Column("USER ID", lambda r: r["user_id"]),
             Column("ROLE", lambda r: r["role"]),
             Column("SOURCE", lambda r: r["scope"]),
+        ],
+    )
+
+
+@get_app.command("storage")
+def get_storage(ctx: typer.Context, resource: UUID) -> None:
+    """Show the directory status for a resource ID."""
+    show(ctx, api(ctx).get(f"/api/v1/operations/{resource}"))
+
+
+@get_app.command("files")
+def get_files(
+    ctx: typer.Context,
+    identifier: CollectionArgument = None,
+    path: Annotated[str, typer.Option(help="A collection-relative folder or file.")] = "",
+    save_to: Annotated[
+        Path | None, typer.Option(help="Download the file to a new local path.")
+    ] = None,
+) -> None:
+    """List live files, or download one file through Huron."""
+    collection = fetch_collection(ctx, identifier)
+    if save_to is not None:
+        if not path:
+            raise UsageError("specify the file with --path")
+        api(ctx).download(collection["id"], path, save_to)
+        say(ctx, "Download complete.")
+        return
+    rows = api(ctx).pages(f"/api/v1/collections/{collection['id']}/files", {"path": path})
+    show_list(
+        ctx,
+        rows,
+        [
+            Column("NAME", lambda f: f["name"]),
+            Column("TYPE", lambda f: "folder" if f["directory"] else "file"),
+            Column("BYTES", lambda f: str(f["size"])),
+            Column("READABLE", lambda f: "yes" if f["readable"] else "no"),
         ],
     )
 

@@ -18,6 +18,15 @@ test('visual review of management pages', async ({ page }) => {
 	const query = '?catalog=heliophysics';
 	const record = query + '&identifier=' + draft;
 	const pages: Record<string, string> = {
+		gettingStarted: '/docs/getting-started/',
+		how: '/docs/concepts/how-huron-works/',
+		roles: '/docs/concepts/access-and-roles/',
+		architecture: '/docs/concepts/architecture/',
+		searchGuide: '/docs/concepts/search/',
+		configuration: '/docs/administration/configuration/',
+		guide: '/docs/guides/user-guide/',
+		cliStorage: '/docs/reference/cli/get/',
+		cliAdmin: '/docs/reference/cli/adm/',
 		search: '/search?organization=helio&q=solar',
 		discover: '/search/all?organization=helio&q=wind+solar',
 		suggestions: '/catalogs/heliophysics',
@@ -52,6 +61,33 @@ test('visual review of management pages', async ({ page }) => {
 		settings: catalog + '/settings',
 		edit: meta + '/edit'
 	};
+	if (process.env.HURON_E2E_RAW === '1') {
+		await page.goto('/catalogs/surface/collections/fields.run');
+		const files = await page.getByRole('link', { name: 'Files', exact: true }).getAttribute('href');
+		if (!files) throw new Error('Missing files link');
+		pages.files = files;
+		pages.rawCollection = '/catalogs/surface/collections/fields.run';
+		pages.rawCatalog = '/catalogs/surface';
+		pages.rawNamespace = '/catalogs/surface/namespaces/fields';
+		pages.rawOrg = '/orgs/surface';
+		await page.goto('/orgs/surface');
+		const connection = await page
+			.getByRole('link', { name: 'Storage', exact: true })
+			.getAttribute('href');
+		if (!connection) throw new Error('Missing storage link');
+		pages.storage = connection;
+		await page.goto('/orgs/water');
+		const binding = await page
+			.getByRole('link', { name: 'Storage', exact: true })
+			.getAttribute('href');
+		if (!binding) throw new Error('Missing binding link');
+		pages.binding = binding;
+		await page.goto('/orgs/astro');
+		const legacy = await page
+			.getByRole('link', { name: 'Storage', exact: true })
+			.getAttribute('href');
+		if (legacy) pages.legacy = legacy;
+	}
 	for (const [name, path] of Object.entries(pages)) {
 		if (process.env.HURON_VISUAL_PAGES && !process.env.HURON_VISUAL_PAGES.split(',').includes(name))
 			continue;

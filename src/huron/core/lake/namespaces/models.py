@@ -43,6 +43,7 @@ class NamespaceView:
     organization: str
     namespace_count: int
     collection_count: int
+    storage: bool = False
 
     @property
     def identifier(self) -> str:
@@ -70,4 +71,5 @@ class NamespaceView:
             "created_by": namespace.created_by,
             "namespace_count": self.namespace_count,
             "collection_count": self.collection_count,
+            **({"storage": True} if self.storage else {}),
         }

@@ -43,6 +43,9 @@ async def whoami(actor: ActorDep, runtime: RuntimeDep) -> WhoAmI:
         groups=sorted(actor.groups),
         authorization_mode=actor.authorization_mode,
         organizations_managed=runtime.settings.declarations.managed,
+        raw_profiles=sorted(runtime.settings.raw_profiles)
+        if any(str(role) == "platform_admin" for _, role in roles)
+        else [],
         roles=[
             RoleOut(
                 scope=str(scope.type),

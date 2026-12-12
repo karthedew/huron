@@ -11,6 +11,7 @@ from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_namespace
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
 from huron.core.lake.namespaces.models import Namespace, NamespaceView
+from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
@@ -60,6 +61,7 @@ class Namespaces:
                 created_by=actor.subject,
             )
             await tx.namespaces.insert(namespace)
+            await reserve(tx, parent_id or found.id, namespace.id, "namespace", name)
             await self._audit(tx, actor, Action.NAMESPACE_CREATE, found, namespace)
             return await _view(tx, actor, found, namespace)
 
@@ -141,6 +143,7 @@ class Namespaces:
                     f"namespace {catalog}.{path} is not empty",
                     {"namespace_count": namespaces, "collection_count": collections},
                 )
+            await check_storage(tx, namespace.id, deleting=True)
             await tx.namespaces.delete(namespace.id)
             await self._audit(tx, actor, Action.NAMESPACE_DELETE, found, namespace)
 
@@ -183,4 +186,7 @@ async def _view(
     )
     if not drafts_visible:
         collections -= await tx.namespaces.draft_count(namespace.id)
-    return NamespaceView(namespace, catalog.name, organization.name, namespaces, collections)
+    storage = await tx.directories.get(namespace.id) is not None
+    return NamespaceView(
+        namespace, catalog.name, organization.name, namespaces, collections, storage
+    )

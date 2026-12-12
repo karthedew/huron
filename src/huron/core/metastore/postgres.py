@@ -18,6 +18,7 @@ from huron.core.metastore.keys.postgres import PostgresKeys
 from huron.core.metastore.namespaces.postgres import PostgresNamespaces
 from huron.core.metastore.organizations.postgres import PostgresOrganizations
 from huron.core.metastore.schemas.postgres import PostgresSchemas
+from huron.core.metastore.storage.store import PostgresDirectories
 from huron.pkg.errors import Unavailable
 
 if TYPE_CHECKING:
@@ -47,6 +48,7 @@ class PostgresTransaction:
         self.catalogs = PostgresCatalogs(connection)
         self.namespaces = PostgresNamespaces(connection)
         self.collections = PostgresCollections(connection)
+        self.directories = PostgresDirectories(connection)
         self.discovery = PostgresDiscovery(connection)
         self.schemas = PostgresSchemas(connection)
         self.audit = PostgresAudit(connection)

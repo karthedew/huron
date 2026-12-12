@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.lake.organizations.models import Organization
     from huron.core.lake.schemas.models import SchemaEntry
+    from huron.core.lake.storage.models import Directory
     from huron.core.security.broker.keys import SigningKey
     from huron.core.security.rbac import Role, Scope
 
@@ -24,6 +25,7 @@ __all__ = ["MemoryState"]
 class MemoryState:
     """Every table as a dictionary keyed by primary key."""
 
+    directories: dict[uuid.UUID, Directory] = field(default_factory=dict)
     organizations: dict[uuid.UUID, Organization] = field(default_factory=dict)
     catalogs: dict[uuid.UUID, Catalog] = field(default_factory=dict)
     namespaces: dict[uuid.UUID, Namespace] = field(default_factory=dict)
@@ -39,6 +41,7 @@ class MemoryState:
         """A copy whose tables can change without touching this state."""
         return replace(
             self,
+            directories=dict(self.directories),
             organizations=dict(self.organizations),
             catalogs=dict(self.catalogs),
             namespaces=dict(self.namespaces),

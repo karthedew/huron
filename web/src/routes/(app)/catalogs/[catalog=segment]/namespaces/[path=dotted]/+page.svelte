@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import ManageLink from '$design/components/ManageLink.svelte';
 	import { catalogCapabilities } from '$lib/capabilities';
 
@@ -45,6 +46,10 @@
 		{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
 			<ManageLink task="namespace" catalog={data.catalog.name} path={namespace.path} />
 			<ManageLink task="policy" catalog={data.catalog.name} path={namespace.path} />
+			{#if data.catalog.storage}<a
+					class="action"
+					href={resolve('/(app)/storage/[id=uuid]', { id: namespace.id })}>Storage</a
+				>{/if}
 		{/if}
 	</div>
 {/if}

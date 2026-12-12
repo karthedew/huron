@@ -39,3 +39,4 @@ class NamespaceOut(BaseModel):
     created_by: str
     namespace_count: int
     collection_count: int
+    storage: bool = False

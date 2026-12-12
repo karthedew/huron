@@ -27,6 +27,13 @@ export interface AuditOut {
 	organization_id: string | null;
 }
 
+/** A selection of one deployment-approved profile for an empty organization. */
+export interface BindStorage {
+	/** Format: uuid. */
+	organization_id: string;
+	profile: string;
+}
+
 /** A new catalog. */
 export interface CatalogIn {
 	description?: string;
@@ -48,6 +55,7 @@ export interface CatalogOut {
 	namespace_count: number;
 	organization: string;
 	schema: SchemaRefOut;
+	storage?: boolean;
 	version: number;
 }
 
@@ -93,6 +101,7 @@ export interface CollectionOut {
 	schema_id?: string | null;
 	schema_override: Record<string, unknown> | null;
 	state: string;
+	storage?: string | null;
 	/** Format: date-time. */
 	updated_at: string;
 	version: number;
@@ -145,6 +154,20 @@ export interface ExchangeOut {
 	name: string;
 	subject: string;
 	token_type?: string;
+}
+
+/** One immediate item on the collection's read-only export. */
+export interface FileOut {
+	directory: boolean;
+	name: string;
+	readable: boolean;
+	size: number;
+}
+
+/** A bounded page from a live directory. */
+export interface FilesOut {
+	items: FileOut[];
+	next_cursor: string | null;
 }
 
 /** The result of replacing a role's groups. */
@@ -231,7 +254,22 @@ export interface NamespaceOut {
 	organization: string;
 	parent: string;
 	path: string;
+	storage?: boolean;
 	version: number;
+}
+
+/** An operation reference and safe instructions for the current user. */
+export interface OperationOut {
+	/** Format: uuid. */
+	catalog_id: string | null;
+	/** Format: uuid. */
+	id: string;
+	kind: string;
+	/** Format: uuid. */
+	organization_id: string;
+	path: string;
+	state: string;
+	writer_group: string;
 }
 
 /**
@@ -369,6 +407,7 @@ export interface WhoAmI {
 	groups: string[];
 	name: string;
 	organizations_managed?: boolean;
+	raw_profiles?: string[];
 	roles: RoleOut[];
 	subject: string;
 	/** Format: uuid. */

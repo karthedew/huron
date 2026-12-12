@@ -1,7 +1,7 @@
 # How Huron works
 
 Huron helps scientists find and describe raw data. It records collection metadata and controls
-access to the catalog. The storage owner controls access to the data itself.
+access to the catalog and file downloads. The storage owner controls direct NFS access.
 
 ## What Huron is for
 
@@ -51,13 +51,13 @@ nothing in the current catalog, the CLI reads it as written. Thus `solar-wind.ac
 
 ## The three parts
 
-The CLI sends metadata changes to the API. The web reads the catalog with the same permissions.
+Both the CLI and the web send metadata changes to the API. Huron applies the same permissions to both.
 The API uses PostgreSQL for the catalog and its history. Neither client needs a data mount.
 See [Architecture](../architecture.md) for the request and sign-in paths.
 
 ## Who does what
 
-Operators run the service and the web. They can declare the organizations in the service
+Operators run the service and the web. The role table describes the default directory mode. They can declare the organizations in the service
 configuration (see [Configuration](../operator.md#configuration)). Five roles govern catalog operations:
 
 | Role | Can do |
@@ -68,14 +68,17 @@ configuration (see [Configuration](../operator.md#configuration)). Five roles go
 | Contributor | Creates collections, publishes metadata and deletes collections they created. |
 | Reader | Browses, searches and reads the audit log. |
 
-An account or a group can hold Catalog Admin, Contributor or Reader in one catalog or throughout an organization.
+In the other two modes, administrators grant Catalog Admin on a catalog. They grant Reader and Contributor on an organization.
+No role can delete a resource with a reserved directory.
 [Access and roles](access-and-roles.md) describes the scopes and delegation rules.
 
 ## The collection lifecycle
 
 A Contributor reserves a name with a draft, supplies metadata and activates the record. Readers see
 active and incomplete collections. A new catalog requirement can make an active collection incomplete.
-A valid metadata change makes it active again. Deletion removes the record and preserves its audit history.
+A valid metadata change makes it active again.
+For managed storage, Huron requests a writable directory at draft creation. Activation waits for the directory.
+Readers use [Files](../user-guide.md#files-on-managed-storage) after activation. Deletion of an unbound record preserves its audit history.
 
 ```bash
 huron login

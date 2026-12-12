@@ -12,6 +12,8 @@ import type {
 	OrganizationIn,
 	SchemaIn,
 	SchemaComparison,
+	StorageOperation,
+	StorageFiles,
 	RecomputeOut,
 	Role,
 	Catalog,
@@ -523,6 +525,53 @@ export class HuronApi {
 		}
 	}
 
+	bindStorage(organization: string, id: string, profile: string) {
+		return this.#write(
+			'PUT',
+			['organizations', organization, 'bindings'],
+			{ organization_id: id, profile },
+			operation
+		);
+	}
+
+	storage(id: string) {
+		return this.#get(['operations', id], [], operation);
+	}
+
+	retryStorage(id: string) {
+		return this.#write('POST', ['operations', id, 'retry'], undefined, operation);
+	}
+
+	files(id: string, path: string, cursor: string | null) {
+		return this.#get(
+			['collections', id, 'files'],
+			[['path', path], ...pageQuery({ cursor })],
+			files
+		);
+	}
+
+	async download(id: string, path: string, signal: AbortSignal) {
+		const url = this.#url(['collections', id, 'download'], [['path', path]]);
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
+		let response: Response;
+		try {
+			response = await this.#fetch(url, {
+				...this.#init('GET'),
+				credentials: 'omit',
+				redirect: 'error',
+				signal: AbortSignal.any([signal, controller.signal])
+			});
+		} catch {
+			throw unreachable();
+		} finally {
+			clearTimeout(timer);
+		}
+		if (!response.ok) await readText(response, this.#maxAnswerBytes);
+		if (response.status !== 200 || !response.body) throw malformed();
+		return response.body;
+	}
+
 	async #versioned<T>(segments: string[], decode: Decoder<T>) {
 		const { body, tag } = await this.#read(segments, [], { exact: true });
 		if (!tag || !/^"[a-f0-9]+"$/.test(tag)) throw malformed();
@@ -835,6 +884,7 @@ const organization: Decoder<Organization> = (value, path) => {
 const catalog: Decoder<Catalog> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
+		...(f.raw('storage') === undefined ? {} : { storage: f.boolean('storage') }),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
 		description: f.string('description'),
@@ -876,6 +926,7 @@ const collection: Decoder<Collection> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
 		activated_at: f.nullableString('activated_at'),
+		...(f.raw('storage') === undefined ? {} : { storage: f.nullableString('storage') }),
 		catalog: f.string('catalog'),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
@@ -907,6 +958,37 @@ const auditEntry: Decoder<AuditEntry> = (value, path) => {
 		object_id: f.nullableString('object_id'),
 		object_type: f.string('object_type'),
 		organization_id: f.nullableString('organization_id')
+	};
+};
+
+const operation: Decoder<StorageOperation> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		id: f.string('id'),
+		organization_id: f.string('organization_id'),
+		catalog_id: f.nullableString('catalog_id'),
+		kind: f.get('kind', asOneOf(['organization', 'catalog', 'namespace', 'collection'] as const)),
+		path: f.string('path'),
+		state: f.get('state', asOneOf(['pending', 'ready', 'blocked'] as const)),
+		writer_group: f.string('writer_group')
+	};
+};
+const files: Decoder<StorageFiles> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		next_cursor: f.nullableString('next_cursor'),
+		items: f.get(
+			'items',
+			asArray((item, key) => {
+				const row = new JsonFields(item, key);
+				return {
+					name: row.string('name'),
+					size: row.integer('size'),
+					directory: row.boolean('directory'),
+					readable: row.boolean('readable')
+				};
+			})
+		)
 	};
 };
 
@@ -1023,6 +1105,7 @@ const discovery: Decoder<Discovery> = (value, path) => {
 const whoAmI: Decoder<WhoAmI> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
+		...(f.raw('raw_profiles') === undefined ? {} : { raw_profiles: f.strings('raw_profiles') }),
 		...(f.raw('authorization_mode') === undefined
 			? {}
 			: { authorization_mode: f.string('authorization_mode') }),

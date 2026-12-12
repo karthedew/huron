@@ -1,12 +1,13 @@
 # Huron
 
 Huron catalogs raw scientific collections. The API stores the hierarchy, metadata, schemas, grants
-and audit history in PostgreSQL. Browse and search in the web or use the `huron` CLI to publish
-metadata. Neither client needs access to the data storage.
+and audit history in PostgreSQL. Use the web console or the `huron` CLI to search, edit metadata,
+manage access and administer catalogs. Both clients support downloads through an optional private reader.
 
 Each catalog selects a registry schema version. A collection can also pin a version and add an
 inline override. Sign in through the company OIDC provider. Administrators can grant roles to LDAP
-groups or directly to a signed-in account. Raw bytes and their permissions belong to the storage system.
+groups or directly to a signed-in account. For direct copies into drafts, configure the
+[optional NFS services](docs/operator.md#optional-nfs-directories-and-downloads).
 
 ## Quick start
 

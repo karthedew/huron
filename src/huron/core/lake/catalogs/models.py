@@ -39,6 +39,7 @@ class CatalogView:
     organization: str
     schema: SchemaRef
     namespace_count: int
+    storage: bool = False
 
     def fingerprint(self) -> str:
         """Identify this representation, including the immutable ID and revision."""
@@ -58,4 +59,5 @@ class CatalogView:
             "created_at": catalog.created_at.isoformat(),
             "created_by": catalog.created_by,
             "namespace_count": self.namespace_count,
+            "storage": self.storage,
         }

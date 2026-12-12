@@ -2,30 +2,32 @@
 
 Huron manages collection metadata and controls access to that metadata. The CLI and web app
 use the same API. PostgreSQL holds the catalog, schemas, accounts, grants and audit history.
-Raw data and storage permissions stay with the storage owner.
+An optional owner service prepares NFS directories. A separate read-only service streams authorized downloads.
 
 ## Components
 
 <figure class="architecture-components">
   <picture>
     <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/components-compact.svg" width="360" height="920" />
-    <img src="/docs/diagrams/components.svg" width="720" height="584" alt="The CLI and web call the API. PostgreSQL holds catalog records. Raw storage is independent." />
+    <img src="/docs/diagrams/components.svg" width="720" height="584" alt="The CLI and web call the API. PostgreSQL holds catalog records. Contributors copy files over NFS." />
   </picture>
   <figcaption>Catalog requests, identity checks and file access follow separate paths.</figcaption>
 </figure>
 
 The CLI and web sign in with the company OIDC provider. Each exchanges its company ID token at the
-API for a Huron token. The API verifies the ID token. It reads LDAP groups only when a directory is configured.
+API for a Huron token. The API verifies the ID token. The deployment selects internal grants, a verified group claim or the directory.
 
 | Part | Runs on | Does |
 | --- | --- | --- |
 | `huron-api` | OpenShift, from the Helm chart or the kustomize base | Exchanges company ID tokens for Huron tokens. Records the catalog, schema registry, grants and audit log. |
 | PostgreSQL | OpenShift or a managed server | Holds the schema `huron`, which is the catalog of record. |
 | `huron` CLI | A user's machine | Browses records, publishes metadata and administers grants and schemas. |
-| `huron-web` | A Node.js server, next to the API | Signs people in with the company OIDC provider and shows the catalog. It only reads. It also serves this documentation at `/docs`. |
+| `huron-web` | A Node.js server, next to the API | Signs people in and submits authorized catalog changes. It also serves this documentation at `/docs`. |
 | Company OIDC provider | External | Issues the company ID token that the CLI and the web exchange. |
 | Group directory | External | Answers `GET <group_directory_url>/users/{username}/groups` with `{"groups": [...]}`. |
-| Raw storage | External | Holds data and enforces its own permissions. |
+| Directory owner | One Linux worker per profile | Applies pending permissions on a dedicated NFS volume. |
+| File reader | Private Linux service | Verifies directory identity and streams files from a read-only mount. |
+| Raw storage | External | Holds data and enforces direct access through the writer group. |
 
 ## The service
 
@@ -108,8 +110,9 @@ server and never reaches the browser. The server renders each page from its own 
 token of the user. Thus the grants of the API, and its 404 for hidden objects, apply without
 change.
 
-The web only reads. Its API client sends GET requests only, apart from the token exchange. Where
-the user could make a change, the page shows the `huron` command to run.
+The server sends typed reads and writes through one request client. Form actions check the origin and a session-bound token.
+The API checks the current grants and edit preconditions before saving. The client never retries writes automatically.
+The CLI uses the same operations. Both clients request files through the API.
 
 One process holds every session, so these limits apply:
 

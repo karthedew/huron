@@ -60,6 +60,25 @@ def register(app: typer.Typer, panel: str) -> None:
     app.add_typer(adm_app, name="adm", rich_help_panel=panel)
 
 
+@adm_app.command("bind-storage", rich_help_panel="Storage")
+def bind_storage(ctx: typer.Context, organization: str, profile: str) -> None:
+    """Bind an empty organization to one approved NFS profile."""
+    org = api(ctx).get(f"/api/v1/organizations/{organization}")
+    show(
+        ctx,
+        api(ctx).put(
+            f"/api/v1/organizations/{organization}/bindings",
+            json={"organization_id": org["id"], "profile": profile},
+        ),
+    )
+
+
+@adm_app.command("retry-storage", rich_help_panel="Storage")
+def retry_storage(ctx: typer.Context, resource: UUID) -> None:
+    """Retry a blocked directory after its cause is resolved."""
+    show(ctx, api(ctx).post(f"/api/v1/operations/{resource}/retry"))
+
+
 @adm_app.command("grant", rich_help_panel=ACCESS)
 def grant(
     ctx: typer.Context,

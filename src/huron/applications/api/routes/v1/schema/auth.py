@@ -45,3 +45,4 @@ class WhoAmI(BaseModel):
     roles: list[RoleOut]
     authorization_mode: str = "directory"
     organizations_managed: bool = False
+    raw_profiles: list[str] = []

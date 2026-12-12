@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, PrivateAttr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -25,8 +25,10 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
+from huron.applications.storage.volume import Volume
 from huron.core.lake.organizations.declarations import Declarations, DeclaredOrganization
 from huron.core.lake.organizations.models import OrganizationGroups
+from huron.core.lake.storage.models import Profile
 from huron.pkg.canonical import document_sha256
 from huron.pkg.errors import HuronError
 
@@ -117,6 +119,54 @@ class OrganizationEntry(BaseModel):
         )
 
 
+class RawProfile(BaseModel):
+    """An operator-approved export. The reader secret is resolved only in its service and API."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    filesystem: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,100}$")
+    source: str = Field(pattern=r"^[^\s]+:/[^\s]*$")
+    mount: str = Field(pattern=r"^/[^\s]+$")
+    owner_uid: int = Field(gt=0, lt=2**31)
+    reader_uid: int = Field(gt=0, lt=2**31)
+    writer_gid: int = Field(gt=0, lt=2**31)
+    writer_group: str = Field(min_length=1, max_length=255)
+    reader_url: str = Field(pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$")
+    reader_secret_env: str = Field(pattern=r"^HURON_READER_[A-Z0-9_]+$")
+
+    @model_validator(mode="after")
+    def _check(self) -> RawProfile:
+        if (
+            self.owner_uid == self.reader_uid
+            or ".." in Path(self.mount).parts
+            or self.mount != str(Path(self.mount))
+        ):
+            raise ValueError("use distinct service identities and a canonical mount")
+        return self
+
+    def volume(self) -> Volume:
+        """Map the operator settings to the expected filesystem."""
+        return Volume(
+            self.filesystem,
+            self.source,
+            self.mount,
+            self.owner_uid,
+            self.reader_uid,
+            self.writer_gid,
+            self.writer_group,
+        )
+
+    def identity(self, name: str) -> Profile:
+        """Build the non-secret binding for the lake."""
+        return Profile(name, self.volume().signature, self.writer_group)
+
+    def reader_secret(self) -> str:
+        """Read the separate credential for this private reader."""
+        secret = os.environ.get(self.reader_secret_env, "")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{32,256}", secret):
+            raise ValueError("missing or invalid private reader credential")
+        return secret
+
+
 class Settings(BaseSettings):
     """Everything the service reads from its environment and its configuration file.
 
@@ -128,6 +178,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="HURON_", extra="ignore")
 
+    raw_profiles: dict[str, RawProfile] = {}
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"
     instance_id: uuid.UUID
@@ -173,6 +224,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _declare(self) -> Settings:
+        if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", key) for key in self.raw_profiles):
+            raise ValueError("choose a valid profile name")
+        for attr in ("source", "filesystem", "reader_url", "reader_secret_env"):
+            if len({getattr(p, attr) for p in self.raw_profiles.values()}) != len(
+                self.raw_profiles
+            ):
+                raise ValueError("use a distinct volume, export and reader for each profile")
         entries = self.organizations
         try:
             declared = None if entries is None else [entry.declared() for entry in entries]

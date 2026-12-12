@@ -77,6 +77,10 @@ Use the configured grant source. Change direct assignments at their original sco
 Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
 Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
 
+**Accepted amendment (2026-12-12, Raw files).** Allow a platform admin to bind a configured storage profile.
+Expose directory status and authorized retries. Offer file listing and attachment downloads on bound collections only.
+Use the session-bound server client. Stream attachment bytes with no caching and keep all reader credentials in the services.
+
 **Accepted amendment (2026-12-12, schema registry).** Keep links to all published versions.
 Allow exact name filtering and the latest version per name. Compare resolved versions of a schema within one scope.
 List only visible catalog assignments and direct pins. The validation action checks publication rules without writing a version.

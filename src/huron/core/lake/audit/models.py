@@ -16,6 +16,11 @@ __all__ = ["Action", "AuditEntry", "ObjectType"]
 class Action(StrEnum):
     """Every action the audit log records."""
 
+    STORAGE_BIND = "storage.bind"
+    STORAGE_PREPARE = "storage.prepare"
+    STORAGE_RETRY = "storage.retry"
+    FILE_LIST = "files.list"
+    FILE_DOWNLOAD = "files.download"
     PLATFORM_GRANT = "platform.grant"
     PLATFORM_REVOKE = "platform.revoke"
     ORGANIZATION_CREATE = "organization.create"

@@ -42,6 +42,7 @@ class CatalogOut(BaseModel):
     created_at: datetime
     created_by: str
     namespace_count: int
+    storage: bool = False
 
     model_config = {"populate_by_name": True}
 

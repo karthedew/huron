@@ -21,11 +21,13 @@ from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, 
 from huron.core.lake.namespaces.models import Namespace
 from huron.core.lake.organizations.models import Organization
 from huron.core.lake.schemas.models import SchemaEntry
+from huron.core.lake.storage.models import Directory, Profile
+from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.canonical import canonical_bytes
-from huron.pkg.errors import Invalid
+from huron.pkg.errors import Conflict, Invalid
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import InvalidCursor
 from tests.support.clock import START, frozen
@@ -602,3 +604,38 @@ async def test_discovery_projects_only_visible_sources_and_invalidates_stale_cur
         await tx.grants.replace(Scope.catalog(cat.id), Role.CONTRIBUTOR, ["team"], "admin")
     with pytest.raises(InvalidCursor):
         await search.search(reader, query, first.next_cursor, 2)
+
+
+async def test_directories_are_durable_exclusive_and_transactional(uow: UnitOfWork) -> None:
+    org, cat, _ = await tree(uow)
+    profile = Profile("helio-nfs", "signature", "writers")
+    root = Directory(
+        org.id, org.id, None, "organization", profile.name, profile.signature, org.name
+    )
+    async with uow.transaction() as tx:
+        await tx.directories.insert(root)
+    with pytest.raises(Conflict):
+        async with uow.transaction() as tx:
+            await reserve(tx, org.id, cat.id, "catalog", cat.name)
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.directories.insert(replace(root, id=new_id(), path="another"))
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.directories.insert(replace(root, id=new_id(), path="new", profile="alias"))
+    async with uow.transaction() as tx:
+        assert await tx.directories.bindings() == (root,)
+        assert await tx.directories.pending(profile) == root
+        assert await tx.directories.pending(replace(profile, signature="wrong")) is None
+        await tx.directories.update(replace(root, state="ready", inode=2**63 + 7))
+    with pytest.raises(Conflict):
+        async with uow.transaction() as tx:
+            await reserve(tx, org.id, cat.id, "catalog", cat.name)
+            await check_storage(tx, cat.id, deleting=True)
+    async with uow.transaction() as tx:
+        assert await tx.directories.get(cat.id) is None
+        await reserve(tx, org.id, cat.id, "catalog", cat.name)
+    async with uow.transaction() as tx:
+        row = await tx.directories.get(cat.id, lock=True)
+        assert row and row.path == "helio/heliophysics" and row.parents == (2**63 + 7,)
+        assert row == await tx.directories.pending(profile)

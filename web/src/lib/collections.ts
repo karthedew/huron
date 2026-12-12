@@ -56,6 +56,7 @@ export function collectionRow(collection: Collection): CollectionRow {
  * its metadata stays on the server (see `CollectionRow`).
  */
 export interface CollectionSummary {
+	storage?: string;
 	id: string;
 	/** The full identifier, `catalog.namespace.path.name`. */
 	identifier: string;
@@ -97,6 +98,7 @@ export function collectionSummary(collection: Collection): CollectionSummary {
 		state: collection.state,
 		title: title?.text ?? null,
 		description: description?.text ?? null,
+		...(collection.storage ? { storage: collection.storage } : {}),
 		shortened: (title?.cut ?? false) || (description?.cut ?? false),
 		revision: collection.version,
 		createdAt: collection.created_at,

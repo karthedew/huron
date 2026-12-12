@@ -22,6 +22,12 @@
 {#if capabilities(data.roles, { organizationId: organization.id }).administerOrganization}
 	<div class="mb-4 flex flex-wrap gap-2">
 		<ManageLink task="catalog" org={organization.name} />
+		{#if data.rawProfiles?.length}<a
+				class="action"
+				href={resolve('/(app)/storage/[id=uuid]', { id: organization.id }) +
+					'?org=' +
+					organization.name}>Storage</a
+			>{/if}
 		{#if !organization.declared}<a
 				class="action"
 				href={resolve('/(app)/orgs/[org=segment]/settings', { org: organization.name })}

@@ -95,7 +95,9 @@ async def collection_view(
     namespace = await tx.namespaces.get(collection.namespace_id)
     schema = await tx.schemas.get(collection.schema_id or catalog.schema_id)
     assert organization is not None and namespace is not None and schema is not None
+    directory = await tx.directories.get(collection.id)
     return CollectionView(
+        storage=directory.state if directory else None,
         collection=collection,
         organization=organization.name,
         catalog=catalog.name,

@@ -3,8 +3,10 @@ title: Getting started
 description: The first steps with the huron CLI, each linking to where the guides explain it.
 ---
 
-The `huron` CLI manages collection metadata. The web shows the same catalog,
-read-only. These steps follow the [user guide](/docs/guides/user-guide/), which explains each step.
+Use the web or the `huron` CLI to find collections and manage metadata.
+In the web, [open a catalog](/docs/guides/user-guide/#manage-the-catalog-in-the-web-app) to see the actions for your role.
+Open **Files** on a collection with managed storage to [download data](/docs/guides/user-guide/#files-on-managed-storage).
+For the CLI, follow these steps from the [user guide](/docs/guides/user-guide/).
 Its [glossary](/docs/guides/user-guide/#glossary) defines the Huron terms. To learn the model of
 Huron first, read [How Huron works](/docs/concepts/how-huron-works/).
 

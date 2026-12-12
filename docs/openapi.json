@@ -117,6 +117,29 @@
         "title": "AuditOut",
         "type": "object"
       },
+      "BindStorage": {
+        "additionalProperties": false,
+        "description": "A selection of one deployment-approved profile for an empty organization.",
+        "properties": {
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "profile": {
+            "maxLength": 63,
+            "minLength": 1,
+            "title": "Profile",
+            "type": "string"
+          }
+        },
+        "required": [
+          "organization_id",
+          "profile"
+        ],
+        "title": "BindStorage",
+        "type": "object"
+      },
       "CatalogIn": {
         "description": "A new catalog.",
         "properties": {
@@ -193,6 +216,11 @@
           },
           "schema": {
             "$ref": "#/components/schemas/SchemaRefOut"
+          },
+          "storage": {
+            "default": false,
+            "title": "Storage",
+            "type": "boolean"
           },
           "version": {
             "title": "Version",
@@ -391,6 +419,17 @@
           "state": {
             "title": "State",
             "type": "string"
+          },
+          "storage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage"
           },
           "updated_at": {
             "format": "date-time",
@@ -656,6 +695,67 @@
           "groups"
         ],
         "title": "ExchangeOut",
+        "type": "object"
+      },
+      "FileOut": {
+        "description": "One immediate item on the collection's read-only export.",
+        "properties": {
+          "directory": {
+            "title": "Directory",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 255,
+            "title": "Name",
+            "type": "string"
+          },
+          "readable": {
+            "title": "Readable",
+            "type": "boolean"
+          },
+          "size": {
+            "minimum": 0.0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "directory",
+          "readable",
+          "size"
+        ],
+        "title": "FileOut",
+        "type": "object"
+      },
+      "FilesOut": {
+        "description": "A bounded page from a live directory.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FileOut"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "FilesOut",
         "type": "object"
       },
       "GrantChangeOut": {
@@ -987,6 +1087,11 @@
             "title": "Path",
             "type": "string"
           },
+          "storage": {
+            "default": false,
+            "title": "Storage",
+            "type": "boolean"
+          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -1008,6 +1113,60 @@
           "collection_count"
         ],
         "title": "NamespaceOut",
+        "type": "object"
+      },
+      "OperationOut": {
+        "description": "An operation reference and safe instructions for the current user.",
+        "properties": {
+          "catalog_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalog Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "writer_group": {
+            "title": "Writer Group",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "organization_id",
+          "catalog_id",
+          "kind",
+          "state",
+          "path",
+          "writer_group"
+        ],
+        "title": "OperationOut",
         "type": "object"
       },
       "OrganizationGroupsOut": {
@@ -1670,6 +1829,14 @@
             "default": false,
             "title": "Organizations Managed",
             "type": "boolean"
+          },
+          "raw_profiles": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Raw Profiles",
+            "type": "array"
           },
           "roles": {
             "items": {
@@ -3393,6 +3560,116 @@
         ]
       }
     },
+    "/api/v1/collections/{collection_id}/download": {
+      "get": {
+        "description": "Download a regular group-readable file from the current verified collection.",
+        "operationId": "download_api_v1_collections__collection_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download",
+        "tags": [
+          "storage"
+        ]
+      }
+    },
+    "/api/v1/collections/{collection_id}/files": {
+      "get": {
+        "description": "List immediate children on the read-only export.",
+        "operationId": "files_api_v1_collections__collection_id__files_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Cursor",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FilesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Files",
+        "tags": [
+          "storage"
+        ]
+      }
+    },
     "/api/v1/collections/{collection_id}/log": {
       "get": {
         "description": "Audit entries about the collection, newest first.",
@@ -3560,6 +3837,94 @@
         "summary": "Get Collection Schema",
         "tags": [
           "collections"
+        ]
+      }
+    },
+    "/api/v1/operations/{resource}": {
+      "get": {
+        "description": "Show the directory operation for a visible resource.",
+        "operationId": "operation_api_v1_operations__resource__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Operation",
+        "tags": [
+          "storage"
+        ]
+      }
+    },
+    "/api/v1/operations/{resource}/retry": {
+      "post": {
+        "description": "Retry verification after the operator corrects a blocked operation.",
+        "operationId": "retry_api_v1_operations__resource__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry",
+        "tags": [
+          "storage"
         ]
       }
     },
@@ -3816,6 +4181,59 @@
         "summary": "Update Organization",
         "tags": [
           "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization}/bindings": {
+      "put": {
+        "description": "Reserve a profile for an empty organization by ID. Existing bindings cannot change.",
+        "operationId": "bind_api_v1_organizations__organization__bindings_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "title": "Organization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindStorage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bind",
+        "tags": [
+          "storage"
         ]
       }
     },

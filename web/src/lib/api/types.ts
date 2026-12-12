@@ -28,6 +28,8 @@ export type {
 	SchemaIn,
 	RecomputeOut
 } from './openapi';
+export type StorageOperation = import('./openapi').OperationOut;
+export type StorageFiles = import('./openapi').FilesOut;
 export type SchemaComparison = import('./openapi').Comparison;
 export type Discovery = import('./openapi').DiscoveryOut;
 export type DiscoveryHit = import('./openapi').MatchOut;
@@ -96,6 +98,11 @@ export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
 /** The closed audit vocabulary of `src/huron/core/lake/audit/models.py`. */
 export const AUDIT_ACTIONS = [
+	'storage.bind',
+	'storage.prepare',
+	'storage.retry',
+	'files.list',
+	'files.download',
 	'platform.grant',
 	'platform.revoke',
 	'organization.create',

@@ -41,6 +41,10 @@
 	{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
 		<div class="flex flex-wrap gap-2">
 			<ManageLink task="namespace" catalog={catalog.name} />
+			{#if catalog.storage}<a
+					class="action"
+					href={resolve('/(app)/storage/[id=uuid]', { id: catalog.id })}>Storage</a
+				>{/if}
 			<a
 				class="action"
 				href={resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', {

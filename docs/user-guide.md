@@ -141,7 +141,7 @@ For example, an Org Admin can run `huron adm grant reader --user <user-id> --org
 The next request uses this grant. LDAP membership changes take effect at the next exchange.
 
 [Access and roles](concepts/access-and-roles.md) explains which roles each administrator can grant.
-Huron roles control catalog access. Ask the storage owner about access to the raw data.
+Huron roles control catalog access and downloads. The storage owner controls direct NFS access.
 
 ## In a browser
 
@@ -205,8 +205,32 @@ huron unset schema       # clear the pin and keep the inline override
 [Metadata and schemas](concepts/metadata-and-schemas.md) explains the schemas, the overrides and
 what Huron does when metadata does not match its schema.
 
+## Files on managed storage
+
+Open **Files** on a collection to check its directory. **Pending** means that the owner is preparing the directory.
+For **Blocked**, give the operation ID to your administrator. Collections without a storage binding have no Files action.
+
+When the directory is **Ready**, contributors in the writer group can copy data to the relative path on their NFS mount.
+This includes drafts. A Huron role alone gives no direct write access.
+Use group-readable files and traversable directories. Ask the file owner to correct a private file.
+Copying can preserve private permissions. Huron leaves your files unchanged.
+
+Readers can list and download files from active and incomplete collections. Contributors and administrators can also open drafts.
+Use **Files** or select the catalog in the CLI and run these commands.
+
+```sh
+huron catalog sun
+huron get files psp.fields.run042
+huron get files psp.fields.run042 --path measurements
+huron get files psp.fields.run042 --path measurements/run.csv --save-to run.csv
+```
+
+Choose a new local filename. Downloads use the reader service. You need no NFS mount.
+The directory is live. Activation does not freeze the files. Check with the contributor before using a file during a copy.
+
 ## Deleting
 
+Huron blocks deletion of resources with reserved directories. For a collection without a storage binding,
 `huron delete collection solar-wind.run7` removes the catalog record. Raw data, storage permissions
 and audit history survive. A Contributor can delete a collection they created with their account.
 A Catalog Admin can also delete records created before Huron recorded account IDs.

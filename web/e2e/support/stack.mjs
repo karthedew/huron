@@ -151,7 +151,9 @@ export function apiCommand(stack) {
 		'--offline',
 		'--no-sync',
 		'uvicorn',
-		'huron.applications.api.main:app',
+		process.env.HURON_E2E_RAW === '1'
+			? 'tests.support.rawserver:app'
+			: 'huron.applications.api.main:app',
 		'--host',
 		LOOPBACK,
 		'--port',

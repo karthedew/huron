@@ -130,7 +130,7 @@ def test_namespaces_collections_search_and_log(seeded_cli: Cli) -> None:
     assert "Run 7" in cli.ok("describe", "collection", "solar-wind.run7").stdout
     assert "run7" in cli.ok("search", "-q", "solar", "-l", "site=a", "--state", "active").stdout
     assert "run7" in cli.ok("--catalog", "heliophysics", "search").stdout
-    assert cli.run("get", "files").exit_code == 2
+    assert cli.run("get", "files", "heliophysics.solar-wind.run7").exit_code == 5
     assert "collection.activate" in cli.ok("get", "log", "solar-wind.run7").stdout
     assert cli.run("describe", "collection").exit_code == 2
     assert cli.run("describe", "collection", "solar-wind.missing").exit_code == 5

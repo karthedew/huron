@@ -25,6 +25,9 @@ export const load = (async (event) => {
 		organizationsUnavailable: !organizations.ok,
 		roles: whoami.ok ? whoami.value.roles : [],
 		rolesUnavailable: !whoami.ok,
+		...(whoami.ok && whoami.value.raw_profiles?.length
+			? { rawProfiles: whoami.value.raw_profiles }
+			: {}),
 		...(whoami.ok && whoami.value.authorization_mode
 			? {
 					authorizationMode: whoami.value.authorization_mode,

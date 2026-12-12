@@ -127,6 +127,7 @@ async def build_runtime(
         settings.key_overlap,
         declarations,
         settings.platform_admin_user_id,
+        tuple(v.identity(k) for k, v in settings.raw_profiles.items()),
     )
     _report(await bootstrap(store, clock, lake_settings))
     owns_http = http is None
