@@ -5,6 +5,16 @@ import json
 from tests.support.cli import Cli
 
 
+def test_capabilities_distinguish_features_from_personal_grants(seeded_cli: Cli) -> None:
+    cli = seeded_cli
+    cli.login_as("mallory")
+    assert "directory" in cli.ok("whoami").stdout
+    assert "raw" in cli.ok("get", "capabilities").stdout
+    capabilities = json.loads(cli.ok("-o", "json", "get", "capabilities").stdout)
+    assert capabilities["modules"] == ["raw"]
+    assert capabilities["user_assignments"] and not capabilities["collection_files"]
+
+
 def test_organizations_and_grants(seeded_cli: Cli) -> None:
     cli = seeded_cli
     cli.login_as("alice")

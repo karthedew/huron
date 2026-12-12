@@ -66,6 +66,7 @@ def whoami(ctx: typer.Context) -> None:
             "subject": me["subject"],
             "user_id": me.get("user_id"),
             "name": me["name"],
+            "authorization_mode": me.get("authorization_mode", "directory"),
             "groups": ", ".join(me["groups"]),
         },
     )

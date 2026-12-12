@@ -88,7 +88,14 @@
 			sort={data.namespaceSort}
 		/>
 	{:else if firstPage}
-		<EmptyState title="No namespaces yet." />
+		<EmptyState title="No namespaces yet.">
+			{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
+				<p class="mx-auto mt-3 mb-0 max-w-lg text-sm">
+					Create a namespace to group related collections. Select <strong>Allow collections</strong> to
+					add drafts there.
+				</p>
+			{/if}
+		</EmptyState>
 	{:else}<p class="m-0 text-app-muted">No namespaces on this page.</p>{/if}
 	<Pager label="Namespace pages" next={data.nextCursor} />
 </section>

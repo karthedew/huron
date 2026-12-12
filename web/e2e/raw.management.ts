@@ -16,7 +16,11 @@ test('a bound draft has a ready file directory before activation', async ({ page
 		return response.json();
 	}
 	const org = await call('POST', 'organizations', { name: 'surface' });
-	if (process.env.HURON_VISUAL_DIR) await call('POST', 'organizations', { name: 'water' });
+	if (process.env.HURON_VISUAL_DIR) {
+		await call('POST', 'organizations', { name: 'water' });
+		await call('POST', 'organizations', { name: 'basecamp' });
+		await call('POST', 'organizations/basecamp/catalogs', { name: 'emptycat' });
+	}
 	await signIn(page, 'alice', { returnTo: '/orgs/surface' });
 	await page.getByRole('link', { name: 'Storage', exact: true }).click();
 	await page.getByLabel('Storage profile').selectOption('demo');

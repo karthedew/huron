@@ -13,6 +13,7 @@ import {
 	whoamiFixture
 } from '$lib/testing/api-fixtures';
 import { signedInLoadEvent } from '$lib/testing/sessions';
+import { serializePageData } from '$lib/testing/page-data';
 import { load } from './+page.server';
 
 vi.mock('$env/dynamic/private', () => ({
@@ -37,6 +38,14 @@ afterEach(() => {
 	globalThis.huronWebSessions = undefined;
 });
 
+const deployment = {
+	modules: ['raw'],
+	authorization_mode: 'directory',
+	organizations_managed: false,
+	group_assignments: true,
+	user_assignments: true,
+	collection_files: true
+};
 const HELIO = organizationFixture();
 const HELIOPHYSICS = catalogFixture();
 
@@ -52,6 +61,7 @@ function accountEvent() {
 describe('/account load', () => {
 	it('describes the roles with the names of their scopes', async () => {
 		const api = fakeApi({
+			'/capabilities': jsonResponse({ ...deployment, unknown: 'ignored' }),
 			'/auth/whoami': jsonResponse(
 				whoamiFixture({
 					roles: [
@@ -64,7 +74,10 @@ describe('/account load', () => {
 			'/catalogs?limit=500': jsonResponse(pageFixture([HELIOPHYSICS]))
 		});
 		vi.stubGlobal('fetch', api.fetch);
-		expect(await load(accountEvent().event)).toEqual({
+		const data = await load(accountEvent().event);
+		expect(serializePageData(data).join('')).not.toContain('ignored');
+		expect(data).toEqual({
+			deployment,
 			organization: 'helio',
 			userId: whoamiFixture().user_id,
 			roleSentences: [
@@ -92,7 +105,7 @@ describe('/account load', () => {
 				}
 			]
 		});
-		expect(api.calls).toHaveLength(3);
+		expect(api.calls).toHaveLength(4);
 	});
 
 	it('still shows the account when the API fails, and logs the failures', async () => {
@@ -100,6 +113,7 @@ describe('/account load', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
+				'/capabilities': problemResponse(503, 'DEPENDENCY_UNAVAILABLE'),
 				'/auth/whoami': problemResponse(503, 'DEPENDENCY_UNAVAILABLE'),
 				'/organizations?limit=500': problemResponse(503, 'DEPENDENCY_UNAVAILABLE'),
 				'/catalogs?limit=500': problemResponse(503, 'DEPENDENCY_UNAVAILABLE')
@@ -108,9 +122,10 @@ describe('/account load', () => {
 		expect(await load(accountEvent().event)).toEqual({
 			organization: 'helio',
 			userId: null,
+			deployment: null,
 			roleSentences: null
 		});
-		expect(log).toHaveBeenCalledTimes(3);
+		expect(log).toHaveBeenCalledTimes(4);
 	});
 
 	it('names what it can when only the catalogs are missing', async () => {
@@ -118,6 +133,7 @@ describe('/account load', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
+				'/capabilities': jsonResponse({ ...deployment, unknown: 'ignored' }),
 				'/auth/whoami': jsonResponse(
 					whoamiFixture({
 						roles: [{ scope: 'catalog', scope_id: HELIOPHYSICS.id, role: 'reader' }]
@@ -138,6 +154,7 @@ describe('/account load', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
+				'/capabilities': jsonResponse(deployment),
 				'/auth/whoami': problemResponse(401, 'TOKEN_INVALID'),
 				'/organizations?limit=500': jsonResponse(pageFixture([HELIO])),
 				'/catalogs?limit=500': jsonResponse(pageFixture([]))

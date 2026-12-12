@@ -13,12 +13,13 @@ const SCOPE_LIMIT = 500;
  */
 export const load = (async (event) => {
 	const client = api(event);
-	const [whoami, organizations, catalogs] = await Promise.all([
+	const [whoami, organizations, catalogs, features] = await Promise.all([
 		settled(client.whoami()),
 		settled(client.organizations({ limit: SCOPE_LIMIT })),
-		settled(client.catalogs({ limit: SCOPE_LIMIT }))
+		settled(client.catalogs({ limit: SCOPE_LIMIT })),
+		settled(client.deployment())
 	]);
-	for (const outcome of [whoami, organizations, catalogs]) {
+	for (const outcome of [whoami, organizations, catalogs, features]) {
 		if (!outcome.ok) degrade(event, outcome.failure);
 	}
 	const scopes = {
@@ -26,6 +27,7 @@ export const load = (async (event) => {
 		catalogs: catalogs.ok ? catalogs.value.items : []
 	};
 	return {
+		deployment: features.ok ? features.value : null,
 		userId: whoami.ok ? (whoami.value.user_id ?? null) : null,
 		organization: requestCookies(event).rememberedOrganization(),
 		roleSentences: whoami.ok ? describeRoles(whoami.value.roles, scopes) : null

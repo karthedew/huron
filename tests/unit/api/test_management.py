@@ -29,6 +29,8 @@ async def test_group_mode_reads_a_verified_nested_claim_and_ignores_user_roles()
         identity = await api.client.get("/api/v1/auth/whoami", headers=auth)
         assert identity.json()["roles"][0]["role"] == "platform_admin"
         assert identity.json()["authorization_mode"] == "oidc_groups"
+        enabled = (await api.client.get("/api/v1/capabilities", headers=auth)).json()
+        assert enabled["group_assignments"] and not enabled["user_assignments"]
         user = identity.json()["user_id"]
         refused = await api.client.put(
             f"/api/v1/platform/user-grants/platform_admin/{user}", headers=auth
@@ -61,6 +63,8 @@ async def test_internal_mode_ignores_groups_and_uses_direct_assignments() -> Non
     ) as api:
         actual = await api.headers("alice")
         viewer = await api.headers("erin")
+        enabled = (await api.client.get("/api/v1/capabilities", headers=viewer)).json()
+        assert enabled["user_assignments"] and not enabled["group_assignments"]
         url = "/api/v1/auth/whoami"
         profile = (await api.client.get(url, headers=viewer)).json()
         assert profile["groups"] == profile["roles"] == []

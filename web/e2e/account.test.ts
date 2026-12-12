@@ -17,6 +17,10 @@ test.describe('the account page', () => {
 		expect(profile.body).toHaveProperty('user_id');
 		const id = (profile.body as { user_id: string }).user_id;
 		await expect(you.getByRole('definition').filter({ hasText: id })).toHaveText(id);
+		await expect(you.getByRole('button', { name: 'Copy account ID' })).toBeVisible();
+		await expect(main.getByRole('region', { name: 'Service features' })).toContainText(
+			'Accounts and groups'
+		);
 		await expect(you.getByText(USERS.dave.name, { exact: true })).toBeVisible();
 		await expect(you.getByText('dave', { exact: true })).toBeVisible();
 		await expect(you.locator('time')).toHaveText(TIMESTAMP);

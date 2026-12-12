@@ -8,10 +8,24 @@ import Page from './+page.svelte';
 const state = vi.hoisted(() => ({ page: { url: new URL('http://localhost:4173/account') } }));
 vi.mock('$app/state', () => state);
 
-async function show(roleSentences: RoleSentence[] | null, groups = ['helio-contributors']) {
+async function show(
+	roleSentences: RoleSentence[] | null,
+	groups = ['helio-contributors'],
+	internal = false
+) {
 	render(Page, {
 		props: {
 			data: {
+				deployment: internal
+					? {
+							modules: ['raw'],
+							authorization_mode: 'internal',
+							organizations_managed: true,
+							group_assignments: false,
+							user_assignments: true,
+							collection_files: false
+						}
+					: null,
 				userId: '0192f2a4-0000-7000-8000-000000000123',
 				user: fakeUser({ name: 'Dave Diaz', subject: 'dave', groups }),
 				organizations: [],
@@ -88,6 +102,18 @@ describe('/account page', () => {
 		expect(groups).toHaveTextContent(
 			'Groups are read when you sign in; if you were just added to a group, sign out and sign in again.'
 		);
+	});
+
+	it('directs users to their account ID when the service assigns roles internally', async () => {
+		await show([], [], true);
+		expect(screen.getByRole('region', { name: 'Account access' })).toHaveTextContent(
+			'give your account ID'
+		);
+		expect(screen.queryByRole('region', { name: 'Groups' })).toBeNull();
+		expect(screen.getByRole('region', { name: 'Service features' })).toHaveTextContent(
+			'Not configured'
+		);
+		expect(screen.getByText('0192f2a4-0000-7000-8000-000000000123')).toBeVisible();
 	});
 
 	it('says when Huron received no groups', async () => {

@@ -365,6 +365,12 @@ Publication and validation share authorization and composition rules. Only publi
 Require the catalog and parent namespace to match in PostgreSQL. Migration `0004_catalog_membership` validates existing references.
 Stop the upgrade on any mismatch. Never infer a replacement parent.
 
+### Amendment (2026-12-12): deployment capabilities
+
+An authenticated `GET /api/v1/capabilities` identifies available modules, supported assignment sources,
+organization management and file support. It exposes no secrets or service addresses.
+The CLI and Account page distinguish enabled features from the roles of the current user.
+
 ### Amendment (2026-12-12): opt-in Raw exports
 
 The [Raw storage workflow](docs/proposals/huron-platform/raw.md) applies to an explicitly bound, empty organization.

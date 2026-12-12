@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { signIn, stack, test, VIEWPORTS, horizontalOverflow } from './support/harness.ts';
+import { logOut, signIn, stack, test, VIEWPORTS, horizontalOverflow } from './support/harness.ts';
 import { seed } from './support/seed.mjs';
 
 test('visual review of management pages', async ({ page }) => {
@@ -18,6 +18,8 @@ test('visual review of management pages', async ({ page }) => {
 	const query = '?catalog=heliophysics';
 	const record = query + '&identifier=' + draft;
 	const pages: Record<string, string> = {
+		emptyOrg: '/orgs/planetary',
+		emptyCat: '/catalogs/' + (process.env.HURON_E2E_RAW === '1' ? 'emptycat' : 'heliophysics'),
 		gettingStarted: '/docs/getting-started/',
 		how: '/docs/concepts/how-huron-works/',
 		roles: '/docs/concepts/access-and-roles/',
@@ -88,9 +90,18 @@ test('visual review of management pages', async ({ page }) => {
 			.getAttribute('href');
 		if (legacy) pages.legacy = legacy;
 	}
+	if (process.env.HURON_VISUAL_PAGES?.includes('noAccess')) {
+		pages.noAccess = '/';
+		pages.noOrgs = '/orgs';
+		pages.noSearch = '/search';
+	}
 	for (const [name, path] of Object.entries(pages)) {
 		if (process.env.HURON_VISUAL_PAGES && !process.env.HURON_VISUAL_PAGES.split(',').includes(name))
 			continue;
+		if (name === 'noAccess') {
+			await logOut(page);
+			await signIn(page, 'mallory');
+		}
 		const photos: string[] = [];
 		for (const theme of ['light', 'dark', 'contrast']) {
 			await page.emulateMedia({

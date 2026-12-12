@@ -42,6 +42,17 @@
 		Declared in the service configuration.
 	</p>{/if}
 {#if data.catalogs.length > 0}<CatalogList catalogs={data.catalogs} sort={data.catalogSort} />
-{:else if firstPage}<EmptyState title="No catalogs you can see in this organization." />
+{:else if firstPage}<EmptyState title="No catalogs you can see in this organization.">
+		{#if capabilities(data.roles, { organizationId: organization.id }).administerOrganization}
+			<p class="mx-auto mt-3 mb-0 max-w-lg text-sm">
+				{#if data.rawProfiles?.length}
+					For NFS files, open <strong>Storage</strong> before you create a catalog. Wait for the
+					directory to be ready. For metadata alone, choose <strong>New catalog</strong>.
+				{:else}
+					Choose <strong>New catalog</strong> to group related data under a shared schema.
+				{/if}
+			</p>
+		{/if}
+	</EmptyState>
 {:else}<p class="text-app-muted">No catalogs on this page.</p>{/if}
 <Pager label="Catalog pages" next={data.nextCursor} />

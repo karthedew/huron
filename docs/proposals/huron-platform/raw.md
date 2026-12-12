@@ -2,6 +2,11 @@
 
 [Design proposal](README.md) · [Deployment profiles](deployment.md) · [Console](console.md)
 
+For the current deployment procedure, see [Optional NFS directories and downloads](../../operator.md#optional-nfs-directories-and-downloads).
+The implementation uses one fenced owner with a volume lock, durable requests keyed by resource ID and explicit retry.
+Request keys, leases, periodic checks, range reads and retirement below describe future work.
+Test on your own disposable NFS export before using this with production data.
+
 The owner process creates every directory from the organization through the collection.
 Contributors copy bytes directly over NFS, including into drafts.
 Org Readers use an authenticated read-only service. The storage design requires no ACLs.

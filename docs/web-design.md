@@ -77,6 +77,11 @@ Use the configured grant source. Change direct assignments at their original sco
 Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
 Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
 
+**Accepted amendment (2026-12-12, account and first visit).** Show deployment features on Account.
+Use the assignment mode for access instructions and let the user copy the account ID.
+Distinguish an empty deployment for administrators from a signed-in user who has no organization grants.
+Offer storage setup before the first catalog when the deployment permits it.
+
 **Accepted amendment (2026-12-12, Raw files).** Allow a platform admin to bind a configured storage profile.
 Expose directory status and authorized retries. Offer file listing and attachment downloads on bound collections only.
 Use the session-bound server client. Stream attachment bytes with no caching and keep all reader credentials in the services.

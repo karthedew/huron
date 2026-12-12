@@ -221,6 +221,12 @@ organization. A Platform Admin grants `org_admin`. An Org Admin or a Platform Ad
 catalog roles. An organization-wide Catalog Admin administers each catalog of the organization,
 together with its member grants. But that Catalog Admin does not grant organization-wide roles.
 
+### Check enabled features
+
+Use `huron get capabilities` or the authenticated `GET /api/v1/capabilities` endpoint.
+The response lists available modules and assignment sources. It contains no profile names, service addresses or credentials.
+The `collection_files` field indicates that you configured storage. Check the operation for each directory separately.
+
 ### Choose one assignment source
 
 Company OIDC handles sign-in in each mode. Keep the issuer and audience settings.

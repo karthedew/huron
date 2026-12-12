@@ -295,6 +295,15 @@ def get_user_grants(
     )
 
 
+@get_app.command("capabilities")
+def get_capabilities(ctx: typer.Context) -> None:
+    """Show enabled modules, role sources and file support for this service."""
+    info = api(ctx).get("/api/v1/capabilities")
+    if table_mode(ctx):
+        info = {**info, "modules": ", ".join(info["modules"])}
+    show(ctx, info)
+
+
 @get_app.command("storage")
 def get_storage(ctx: typer.Context, resource: UUID) -> None:
     """Show the directory status for a resource ID."""

@@ -34,6 +34,16 @@ export interface BindStorage {
 	profile: string;
 }
 
+/** Non-secret deployment features. Roles and resource policy still control each action. */
+export interface CapabilitiesOut {
+	authorization_mode: string;
+	collection_files: boolean;
+	group_assignments: boolean;
+	modules: string[];
+	organizations_managed: boolean;
+	user_assignments: boolean;
+}
+
 /** A new catalog. */
 export interface CatalogIn {
 	description?: string;

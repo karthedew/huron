@@ -26,11 +26,9 @@ export const ROLE_NAMES: Readonly<Record<Role, string>> = {
 export const ROLE_ABILITIES: Readonly<Record<Role, string>> = {
 	platform_admin:
 		'create organizations, publish platform schemas and administer every organization and catalog',
-	org_admin:
-		'create and delete catalogs, grant catalog administrators, publish organization schemas and administer every catalog of the organization',
-	catalog_admin:
-		'create and configure namespaces, grant contributors and readers, assign the schema and delete any collection',
-	contributor: 'create collections, edit their metadata and delete the collections they created',
+	org_admin: 'create catalogs, grant catalog administrators and publish organization schemas',
+	catalog_admin: 'edit catalog details, configure namespaces and assign schemas',
+	contributor: 'create collections, edit metadata and activate drafts',
 	reader: 'browse namespaces, collections and activity'
 };
 

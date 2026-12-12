@@ -19,19 +19,20 @@ huron get [OPTIONS] COMMAND [ARGS]...
 
 ## Commands
 
-| Command                                           | Description                                                                              |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [`huron get orgs`](#huron-get-orgs)               | List the organizations that you can see.                                                 |
-| [`huron get catalogs`](#huron-get-catalogs)       | List the catalogs of the current organization.                                           |
-| [`huron get namespaces`](#huron-get-namespaces)   | List the child namespaces of a catalog or namespace. The default is the current catalog. |
-| [`huron get collections`](#huron-get-collections) | List the collections directly in a namespace, or all collections of the current catalog. |
-| [`huron get log`](#huron-get-log)                 | Show the audit log of a collection, newest entry first.                                  |
-| [`huron get schemas`](#huron-get-schemas)         | List the schemas of an organization or of the platform.                                  |
-| [`huron get grants`](#huron-get-grants)           | List who holds each role on a catalog and why, or list the groups of an organization.    |
-| [`huron get meta`](#huron-get-meta)               | Show the metadata of a collection, its local draft and its schema override.              |
-| [`huron get user-grants`](#huron-get-user-grants) | List direct user assignments and the scopes they come from.                              |
-| [`huron get storage`](#huron-get-storage)         | Show the directory status for a resource ID.                                             |
-| [`huron get files`](#huron-get-files)             | List live files, or download one file through Huron.                                     |
+| Command                                             | Description                                                                              |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`huron get orgs`](#huron-get-orgs)                 | List the organizations that you can see.                                                 |
+| [`huron get catalogs`](#huron-get-catalogs)         | List the catalogs of the current organization.                                           |
+| [`huron get namespaces`](#huron-get-namespaces)     | List the child namespaces of a catalog or namespace. The default is the current catalog. |
+| [`huron get collections`](#huron-get-collections)   | List the collections directly in a namespace, or all collections of the current catalog. |
+| [`huron get log`](#huron-get-log)                   | Show the audit log of a collection, newest entry first.                                  |
+| [`huron get schemas`](#huron-get-schemas)           | List the schemas of an organization or of the platform.                                  |
+| [`huron get grants`](#huron-get-grants)             | List who holds each role on a catalog and why, or list the groups of an organization.    |
+| [`huron get meta`](#huron-get-meta)                 | Show the metadata of a collection, its local draft and its schema override.              |
+| [`huron get user-grants`](#huron-get-user-grants)   | List direct user assignments and the scopes they come from.                              |
+| [`huron get capabilities`](#huron-get-capabilities) | Show enabled modules, role sources and file support for this service.                    |
+| [`huron get storage`](#huron-get-storage)           | Show the directory status for a resource ID.                                             |
+| [`huron get files`](#huron-get-files)               | List live files, or download one file through Huron.                                     |
 
 ## `huron get orgs`
 
@@ -173,6 +174,14 @@ huron get user-grants [OPTIONS]
 | `--org`      | str  |         |             |
 | `--catalog`  | str  |         |             |
 | `--platform` | flag |         |             |
+
+## `huron get capabilities`
+
+Show enabled modules, role sources and file support for this service.
+
+```text
+huron get capabilities [OPTIONS]
+```
 
 ## `huron get storage`
 

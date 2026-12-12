@@ -140,6 +140,48 @@
         "title": "BindStorage",
         "type": "object"
       },
+      "CapabilitiesOut": {
+        "description": "Non-secret deployment features. Roles and resource policy still control each action.",
+        "properties": {
+          "authorization_mode": {
+            "title": "Authorization Mode",
+            "type": "string"
+          },
+          "collection_files": {
+            "title": "Collection Files",
+            "type": "boolean"
+          },
+          "group_assignments": {
+            "title": "Group Assignments",
+            "type": "boolean"
+          },
+          "modules": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Modules",
+            "type": "array"
+          },
+          "organizations_managed": {
+            "title": "Organizations Managed",
+            "type": "boolean"
+          },
+          "user_assignments": {
+            "title": "User Assignments",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "modules",
+          "authorization_mode",
+          "organizations_managed",
+          "group_assignments",
+          "user_assignments",
+          "collection_files"
+        ],
+        "title": "CapabilitiesOut",
+        "type": "object"
+      },
       "CatalogIn": {
         "description": "A new catalog.",
         "properties": {
@@ -2013,6 +2055,28 @@
         "summary": "Whoami",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/capabilities": {
+      "get": {
+        "description": "Report enabled modules, assignment sources and optional file support.",
+        "operationId": "capabilities_api_v1_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapabilitiesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities",
+        "tags": [
+          "deployment"
         ]
       }
     },

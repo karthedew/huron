@@ -28,6 +28,7 @@ export type {
 	SchemaIn,
 	RecomputeOut
 } from './openapi';
+export type Deployment = import('./openapi').CapabilitiesOut;
 export type StorageOperation = import('./openapi').OperationOut;
 export type StorageFiles = import('./openapi').FilesOut;
 export type SchemaComparison = import('./openapi').Comparison;

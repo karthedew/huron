@@ -6,6 +6,7 @@ import type {
 	AuditEntry,
 	Discovery,
 	DiscoveryHit,
+	Deployment,
 	CatalogIn,
 	CollectionIn,
 	NamespaceIn,
@@ -176,6 +177,10 @@ export class HuronApi {
 		this.#maxAnswerBytes = maxAnswerBytes;
 		this.#json = memoize ? new Map() : undefined;
 		this.#text = memoize ? new Map() : undefined;
+	}
+
+	deployment(): Promise<Deployment> {
+		return this.#get(['capabilities'], [], deployment);
 	}
 
 	whoami(): Promise<WhoAmI> {
@@ -1102,6 +1107,18 @@ const discovery: Decoder<Discovery> = (value, path) => {
 		drafts_allowed: f.boolean('drafts_allowed')
 	};
 };
+const deployment: Decoder<Deployment> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		modules: f.strings('modules'),
+		authorization_mode: f.string('authorization_mode'),
+		organizations_managed: f.boolean('organizations_managed'),
+		group_assignments: f.boolean('group_assignments'),
+		user_assignments: f.boolean('user_assignments'),
+		collection_files: f.boolean('collection_files')
+	};
+};
+
 const whoAmI: Decoder<WhoAmI> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {

@@ -71,6 +71,8 @@ async def test_owner_retries_and_reader_only_downloads_verified_published_files(
         admin = await api.headers("alice")
         reader = await api.headers("erin")
         writer = await api.headers("dave")
+        features = await client.get("/api/v1/capabilities", headers=reader)
+        assert features.json()["collection_files"] and raw.reader_url not in features.text
         org = (await lake.organizations.create(PLATFORM_ADMIN, "helio")).organization
         for role, group in [(Role.READER, "helio-readers"), (Role.CONTRIBUTOR, raw.writer_group)]:
             await lake.grants.set_organization_role(PLATFORM_ADMIN, "helio", role, [group])

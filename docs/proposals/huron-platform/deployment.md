@@ -5,6 +5,13 @@
 Use one Huron API and one PostgreSQL database. Each catalog chooses one module when an Org Admin creates it.
 The deployment controls which modules are available. The Datalake Admin controls which connections an organization may use.
 
+## Current implementation
+
+Run `huron get capabilities` or open **Account** to check the deployment.
+The current module is Raw. Use [raw_profiles](../../operator.md#optional-nfs-directories-and-downloads) for optional directory management and downloads.
+Use [authorization_mode](../../operator.md#choose-one-assignment-source) for group or account assignments.
+See [OpenAPI](../../openapi.json) for the implemented routes. The module switches and Icechunk adapter below are proposals.
+
 ## Configuration
 
 Point `HURON_CONFIG_FILE` at the deployment file. Supply `HURON_DATABASE_URL` separately as a secret.

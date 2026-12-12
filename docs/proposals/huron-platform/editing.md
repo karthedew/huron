@@ -2,9 +2,11 @@
 
 [Platform proposal](README.md) · [Console design](console.md) · **Accepted editing workflow, 12 December 2026**
 
-Start with **Edit metadata** on a collection. The API already checks permission, validates the change, checks the version and records the edit.
-Then add **Edit catalog** to both clients. That operation needs a new API endpoint.
-Neither edit needs a filesystem mount.
+**Implemented.** Open **Metadata** on a collection and select **Edit metadata**. Open a catalog and select **Edit catalog**.
+The CLI protects a draft with its original version and document. A conflicting publication keeps the local edits.
+For other actions, see [Manage the catalog](../../user-guide.md#manage-the-catalog-in-the-web-app).
+The assessment and proposed steps below record the original design. The console uses the existing shared Svelte components.
+Deletion remains separate. Huron blocks removal on storage-bound resources.
 
 ## Starting point before implementation
 
@@ -48,8 +50,8 @@ For a new collection, `huron create collection psp.fields.run043 --metadata meta
 
 ### Protect another editor's work
 
-The [publish command](../../../src/huron/applications/cli/commands/change.py) reads the latest record and compares it with the entire local document.
-It sends the version from that latest read. This can erase a change made while the local file was open.
+The earlier CLI compared the latest record with the entire local document and used the version from that latest read.
+This could erase another editor's change. The [publish command](../../../src/huron/applications/cli/commands/change.py) now checks the original version first.
 
 | Event | Result |
 | --- | --- |

@@ -108,6 +108,13 @@ Open **Access** on the organization or catalog to review your roles. Managers ca
 Choose a role and enter the exact group name or Huron account ID. Get the ID from the person's **Account** page.
 Datalake admins can manage platform access from their own **Account** page.
 
+## Service features
+
+Open **Account** or run `huron get capabilities` to check how your service assigns roles and whether it supports file downloads.
+These settings apply to the service. Run `huron whoami` to see your own account ID and roles.
+With internal assignments, copy the ID from **Account** and give it to your organization administrator.
+For OIDC group assignments, ask the administrator for the correct group. Sign in again after the group changes.
+
 ## Who has access
 
 Huron grants roles to groups and accounts. `huron whoami` shows your account ID, groups and effective

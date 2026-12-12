@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { capabilities } from '$lib/capabilities';
 	import { resolve } from '$app/paths';
 	import CatalogSearch from '$design/components/CatalogSearch.svelte';
 	import OrganizationSearch from '$design/components/OrganizationSearch.svelte';
@@ -30,7 +31,12 @@
 		</p>
 	</header>
 	{#if data.selectedOrganization === null}
-		<NoOrganizations groups={data.user.groups} />
+		<NoOrganizations
+			groups={data.user.groups}
+			mode={data.authorizationMode}
+			admin={capabilities(data.roles).platformAdmin}
+			managed={data.managed}
+		/>
 	{:else}
 		<form
 			method="GET"

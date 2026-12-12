@@ -35,6 +35,17 @@ class RoleOut(BaseModel):
     role: str
 
 
+class CapabilitiesOut(BaseModel):
+    """Non-secret deployment features. Roles and resource policy still control each action."""
+
+    modules: list[str]
+    authorization_mode: str
+    organizations_managed: bool
+    group_assignments: bool
+    user_assignments: bool
+    collection_files: bool
+
+
 class WhoAmI(BaseModel):
     """The caller, their groups and their effective roles."""
 
