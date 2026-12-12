@@ -79,6 +79,13 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		'Created the catalog',
 		'heliophysics with schema huron-base v1'
 	],
+	[
+		'catalog.update',
+		'catalog',
+		{ name: 'sun', fields: ['description'] },
+		'Updated the catalog',
+		'sun (description)'
+	],
 	['catalog.delete', 'catalog', { name: 'old' }, 'Deleted the catalog', 'old'],
 	[
 		'catalog.grant',

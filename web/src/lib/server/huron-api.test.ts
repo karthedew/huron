@@ -612,3 +612,33 @@ describe('exchange', () => {
 		expect(calls).toHaveLength(1);
 	});
 });
+
+describe('edits', () => {
+	it('binds the catalog revision to its GET and drops stale reads after saving', async () => {
+		const first = jsonResponse(catalogFixture());
+		first.headers.set('etag', '"abc123"');
+		const update = catalogFixture({ description: 'New', version: 2 });
+		const { api, calls } = client([first, jsonResponse(update), jsonResponse(update)], {
+			memoize: true
+		});
+		const { tag, value } = await api.catalogForEdit('heliophysics');
+		expect(tag).toBe('"abc123"');
+		expect(value.description).toBe('');
+		await api.catalogForEdit('heliophysics');
+		await api.updateCatalog('heliophysics', tag, { description: 'New' });
+		expect(calls[1].init?.method).toBe('PATCH');
+		expect(new Headers(calls[1].init?.headers).get('if-match')).toBe(tag);
+		expect(calls[1].init?.body).toBe('{"description":"New"}');
+		expect((await api.catalog('heliophysics')).description).toBe('New');
+		expect(calls).toHaveLength(3);
+	});
+	it('never retries an uncertain write or uses an unversioned response', async () => {
+		const { api, calls } = client([jsonResponse(collectionFixture()), connectionReset()]);
+		await expect(api.collectionForEdit('sun', 'fields.run1')).rejects.toBeInstanceOf(HuronApiError);
+		await expect(
+			api.updateCollection('id', '"3"', { metadata: { title: 'Sun' } })
+		).rejects.toMatchObject({ status: 503 });
+		expect(calls).toHaveLength(2);
+		expect(calls[1].init?.body).toBe('{"metadata":{"title":"Sun"}}');
+	});
+});

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import CliHint from './CliHint.svelte';
 
 const COMMAND = 'huron create catalog <name> --org helio';
-const READ_ONLY = 'This website is read-only. Use the huron CLI to make changes.';
+const READ_ONLY = 'Run this command in a terminal with the huron CLI.';
 
 function withClipboard(writeText: (text: string) => Promise<void>) {
 	Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });

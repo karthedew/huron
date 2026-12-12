@@ -1,9 +1,9 @@
 # Huron web
 
-A read-only SvelteKit client of the Huron API. People sign in with the company OIDC provider,
+A SvelteKit client of the Huron API. People sign in with the company OIDC provider,
 switch between the organizations they can see, browse catalogs, namespaces and collections, and
-search a catalog or a whole organization. Where the signed-in user could change a record, the
-page shows the corresponding `huron` command.
+search a catalog or a whole organization. Contributors can edit collection metadata. Administrators
+can edit catalog details. Form actions use the same API as the CLI.
 
 The SvelteKit server is a backend for the browser. It runs the sign-in (code flow with PKCE),
 exchanges the ID token at `POST /api/v1/auth/exchange` for a Huron token, and keeps that token in

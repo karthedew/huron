@@ -56,7 +56,9 @@ def test_metadata_overrides_and_publish(ready: Cli, tmp_path: Path) -> None:
     refused = ready.run("set", "override", str(override))
     assert refused.exit_code == 7 and "METADATA_INVALID" in refused.stderr
     current = json.loads(ready.ok("-o", "json", "describe", "collection").stdout)["metadata"]
-    ready.state.write_draft(ready.config_current(), {**current, "run": 7})
+    draft = tmp_path / "draft.json"
+    draft.write_text(json.dumps({**current, "run": 7}))
+    ready.ok("edit", "meta", "--file", str(draft))
     ready.ok("set", "override", str(override))
     shown = json.loads(ready.ok("-o", "json", "get", "meta").stdout)
     assert shown["metadata"]["run"] == 7 and shown["draft"] is None

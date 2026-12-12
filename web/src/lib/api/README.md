@@ -1,6 +1,6 @@
 # API seam
 
-The web is a read-only client of the Huron API (`src/huron/applications/api`); its contract is
+The web is a server-side client of the Huron API (`src/huron/applications/api`); its contract is
 `docs/openapi.json`.
 
 - `openapi.ts` is generated from `docs/openapi.json` by `scripts/generate-api-types.mjs`: one

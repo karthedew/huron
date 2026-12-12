@@ -47,7 +47,7 @@ describe('AccountMenu', () => {
 		const form = logOut.closest('form');
 		expect(form).toHaveAttribute('method', 'POST');
 		expect(form).toHaveAttribute('action', '/logout');
-		expect(screen.getByText('Read-only · changes are made with the huron CLI')).toBeInTheDocument();
+		expect(screen.getByText('Use Huron from the terminal')).toBeInTheDocument();
 	});
 
 	it('falls back to the subject without a name', () => {

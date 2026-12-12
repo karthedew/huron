@@ -44,7 +44,7 @@
 		{ icon: Users, text: 'See who can read each catalog' },
 		{
 			icon: Terminal,
-			text: 'Read-only — use the huron CLI to create collections and edit metadata.'
+			text: 'Browse catalogs and manage collection metadata with your team.'
 		}
 	];
 

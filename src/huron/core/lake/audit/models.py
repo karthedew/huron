@@ -24,6 +24,7 @@ class Action(StrEnum):
     ORGANIZATION_GRANT = "organization.grant"
     ORGANIZATION_REVOKE = "organization.revoke"
     CATALOG_CREATE = "catalog.create"
+    CATALOG_UPDATE = "catalog.update"
     CATALOG_DELETE = "catalog.delete"
     CATALOG_GRANT = "catalog.grant"
     CATALOG_REVOKE = "catalog.revoke"

@@ -236,7 +236,7 @@ The API mounts no share in either one. On the first start, the service does thes
 
 ## Deploying the web
 
-The web app (`web/`) is an optional, read-only view of the catalog in a browser. Build its image
+The web app (`web/`) is an optional browser client for catalog management. Build its image
 from `web/Containerfile` (Node, a non-root user, port 3000) and run it next to the API. The Helm
 chart can deploy it (off by default). The Kustomize base does not deploy it.
 

@@ -270,8 +270,8 @@
 			{@render sidebarLink(docs)}
 			{@render sidebarLink(account)}
 			<p class="m-0 flex items-start gap-2 px-3 py-2 text-xs text-app-muted">
-				<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"
-				></span>Read-only · changes are made with the huron CLI
+				<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>Use
+				Huron from the terminal
 			</p>
 		</div>
 	</aside>

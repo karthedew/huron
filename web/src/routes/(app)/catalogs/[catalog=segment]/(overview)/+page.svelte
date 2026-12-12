@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { Pencil, CircleCheck } from '@lucide/svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import EmptyState from '$design/components/EmptyState.svelte';
@@ -21,7 +24,28 @@
 
 <svelte:head><title>{title}</title></svelte:head>
 <PageExpiredNotice />
-{#if catalog.description}<p class="mt-0 mb-4 max-w-3xl wrap-anywhere">{catalog.description}</p>{/if}
+{#if page.url.searchParams.get('saved') === '1'}
+	<p
+		role="status"
+		class="mb-4 flex items-center gap-2 rounded-md border border-app-note-line bg-app-note p-3 text-sm"
+	>
+		<CircleCheck size={16} />Changes saved
+	</p>
+{/if}
+<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+	{#if catalog.description}<p class="m-0 min-w-0 flex-1 wrap-anywhere">
+			{catalog.description}
+		</p>{/if}
+	{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
+		<a
+			class="action"
+			href={resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', {
+				catalog: catalog.name
+			})}><Pencil size={14} />Edit catalog</a
+		>
+	{/if}
+</div>
+
 <dl class="mt-0 mb-6 flex flex-wrap gap-x-6 gap-y-3 text-sm">
 	<div>
 		<dt class="text-xs text-app-muted">Organization</dt>

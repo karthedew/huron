@@ -18,6 +18,7 @@ export const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
 	'organization.delete': 'Deleted the organization',
 	'organization.grant': 'Granted an organization role',
 	'organization.revoke': 'Revoked an organization role',
+	'catalog.update': 'Updated the catalog',
 	'catalog.create': 'Created the catalog',
 	'catalog.delete': 'Deleted the catalog',
 	'catalog.grant': 'Granted a catalog role',
@@ -141,6 +142,7 @@ function summary(entry: AuditEntry, schemas: Readonly<Record<string, SchemaName>
 		case 'organization.delete':
 		case 'catalog.delete':
 			return stringField(detail, 'name') ?? '';
+		case 'catalog.update':
 		case 'organization.update':
 			return join(' ', [stringField(detail, 'name'), aside([changedFields(detail)])]);
 		case 'catalog.create': {

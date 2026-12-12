@@ -22,6 +22,8 @@ import type {
 
 export type Organization = OrganizationOut;
 export type Catalog = CatalogOut;
+export type CatalogChanges = import('./openapi').CatalogPatch;
+export type CollectionChanges = import('./openapi').CollectionPatch;
 export type Namespace = NamespaceOut;
 export type Collection = CollectionOut;
 export type CollectionState = State;
@@ -91,6 +93,7 @@ export const AUDIT_ACTIONS = [
 	'organization.grant',
 	'organization.revoke',
 	'catalog.create',
+	'catalog.update',
 	'catalog.delete',
 	'catalog.grant',
 	'catalog.revoke',

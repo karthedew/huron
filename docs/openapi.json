@@ -214,6 +214,24 @@
         "title": "CatalogOut",
         "type": "object"
       },
+      "CatalogPatch": {
+        "additionalProperties": false,
+        "description": "Editable text fields. Omit a field to preserve it.",
+        "properties": {
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "display_name": {
+            "default": "",
+            "title": "Display Name",
+            "type": "string"
+          }
+        },
+        "title": "CatalogPatch",
+        "type": "object"
+      },
       "CollectionIn": {
         "description": "A new draft collection.",
         "properties": {
@@ -1825,6 +1843,73 @@
           }
         },
         "summary": "Get Catalog",
+        "tags": [
+          "catalogs"
+        ]
+      },
+      "patch": {
+        "description": "Change the display name or description at the supplied revision.",
+        "operationId": "update_catalog_api_v1_catalogs__catalog__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Catalog",
         "tags": [
           "catalogs"
         ]

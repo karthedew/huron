@@ -12,7 +12,7 @@ from typing import Any
 
 from huron.applications.cli.errors import CliError, ExitCode
 
-__all__ = ["StateDir", "Tokens", "WorkingCopy", "state_root"]
+__all__ = ["MetadataDraft", "StateDir", "Tokens", "WorkingCopy", "state_root"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +32,16 @@ class WorkingCopy:
     collection_id: str
     identifier: str
     version: int
+
+
+@dataclass(frozen=True, slots=True)
+class MetadataDraft:
+    """One atomic local edit, including the snapshot the author actually saw."""
+
+    collection_id: str
+    version: int | None
+    original: dict[str, Any]
+    document: dict[str, Any]
 
 
 class StateDir:
@@ -89,15 +99,36 @@ class StateDir:
 
     def read_draft(self, collection_id: str) -> dict[str, Any] | None:
         """The local metadata draft of a working copy."""
-        return self._read(self.collection_dir(collection_id) / "metadata.draft.json")
+        draft = self.read_edit(collection_id)
+        return None if draft is None else draft.document
+
+    def read_edit(self, collection_id: str) -> MetadataDraft | None:
+        """Keep old unversioned documents readable, even if they contain envelope keys."""
+        directory = self.collection_dir(collection_id)
+        stored = self._read(directory / "metadata.edit.json")
+        if stored is not None:
+            draft = MetadataDraft(**stored)
+            if draft.collection_id != collection_id:
+                raise CliError("the draft belongs to another collection", ExitCode.CONFLICT)
+            return draft
+        legacy = self._read(directory / "metadata.draft.json")
+        return None if legacy is None else MetadataDraft(collection_id, None, {}, legacy)
+
+    def write_edit(self, draft: MetadataDraft) -> None:
+        """Save the original revision and draft together."""
+        directory = self.collection_dir(draft.collection_id)
+        self._write(directory / "metadata.edit.json", asdict(draft))
+        (directory / "metadata.draft.json").unlink(missing_ok=True)
 
     def write_draft(self, collection_id: str, document: dict[str, Any]) -> None:
         """Store a local metadata draft."""
-        self._write(self.collection_dir(collection_id) / "metadata.draft.json", document)
+        self.write_edit(MetadataDraft(collection_id, None, {}, document))
 
     def delete_draft(self, collection_id: str) -> None:
         """Forget the local metadata draft."""
-        (self.collection_dir(collection_id) / "metadata.draft.json").unlink(missing_ok=True)
+        directory = self.collection_dir(collection_id)
+        (directory / "metadata.draft.json").unlink(missing_ok=True)
+        (directory / "metadata.edit.json").unlink(missing_ok=True)
 
     def _read(self, path: Path) -> dict[str, Any] | None:
         if not path.exists():

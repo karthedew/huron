@@ -20,7 +20,7 @@ src/huron/
     cli/           Typer CLI; commands/ holds one module per verb group
 migrations/        Alembic environment and versions
 tests/             unit/ contract/ integration/ fakes/ support/
-web/               SvelteKit web app, a read-only client of the API (see Frontend: web/ below)
+web/               SvelteKit web app, a client of the API (see Frontend: web/ below)
 docker/            seed/: the one-shot seed of the Docker application stack
 docker-compose.app.yml   the whole application in Docker (make app); docker-compose.yml is make up
 ```
@@ -102,7 +102,7 @@ integration tier.
 
 ## Frontend: `web/`
 
-`web/` is the SvelteKit app (Svelte 5 runes, Tailwind 4, adapter-node): a read-only client of the
+`web/` is the SvelteKit app (Svelte 5 runes, Tailwind 4, adapter-node): a client of the
 API that signs people in with the company IdP and lets them switch organizations, browse and
 search. Paths in this section are repository-relative; npm commands run from `web/`, as
 [web/README.md](web/README.md) describes. Load the skills of the `web/` row in
@@ -129,8 +129,9 @@ and design tokens.
   (`web/src/lib/server/sessions.ts`) and calls the API with that session's Huron token, which
   never leaves the server: `locals.user` holds plain data, `api(event)` is the only way to the
   token, and no load returns a client, a session or a token.
-- The web is read-only: its API client sends GETs only, apart from the token exchange. Where the
-  signed-in user could change something, a `CliHint` shows the `huron` command.
+- Use named server form actions and the request's `HuronApi` for edits. Follow the
+  [editing workflow](docs/proposals/huron-platform/editing.md) for origin checks, CSRF tokens,
+  version checks and conflicts. Keep writes out of the GET cache and retry loop.
 - The server names and sets its cookies in `web/src/lib/server/cookies.ts`: `huron_session` (an
   opaque id) and `huron_oidc_<state prefix>` (a sealed sign-in in progress). `huron_org` (the
   remembered organization) takes its name and attributes from `web/src/lib/organization-cookie.ts`,

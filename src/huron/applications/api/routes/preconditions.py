@@ -9,7 +9,14 @@ from fastapi import Header, Response
 
 from huron.pkg.errors import HuronError, register
 
-__all__ = ["IfMatch", "PreconditionRequired", "etag", "expected_version", "set_etag"]
+__all__ = [
+    "IfMatch",
+    "PreconditionRequired",
+    "etag",
+    "expected_tag",
+    "expected_version",
+    "set_etag",
+]
 
 PRECONDITION_REQUIRED = register("PRECONDITION_REQUIRED", 428, "Precondition required")
 
@@ -30,6 +37,14 @@ def etag(version: int) -> str:
 def set_etag(response: Response, version: int) -> None:
     """Attach the collection version's ETag to ``response``."""
     response.headers["ETag"] = etag(version)
+
+
+def expected_tag(if_match: str | None) -> str:
+    """Require a single strong quoted entity tag for a resource identified by name."""
+    match = re.fullmatch(r'"([!#-~\x80-\xff]*)"', (if_match or "").strip())
+    if match is None:
+        raise PreconditionRequired("send one strong ETag in If-Match")
+    return match.group(1)
 
 
 def expected_version(if_match: str | None) -> int:

@@ -198,7 +198,7 @@ test.describe('an organization', () => {
 		const hint = main.getByRole('region', { name: 'Create a catalog in this organization' });
 		await expect(hint.getByText('huron create catalog <name> --org planetary')).toBeVisible();
 		await expect(
-			hint.getByText('This website is read-only. Use the huron CLI to make changes.')
+			hint.getByText('Run this command in a terminal with the huron CLI.')
 		).toBeVisible();
 		await hint.getByRole('button', { name: 'Copy: Create a catalog in this organization' }).click();
 		await expect(hint.getByRole('status')).toHaveText('Copied');

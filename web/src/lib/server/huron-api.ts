@@ -4,6 +4,8 @@ import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
 	AuditEntry,
 	Catalog,
+	CatalogChanges,
+	CollectionChanges,
 	Collection,
 	CollectionProblem,
 	GrantSource,
@@ -30,6 +32,11 @@ import {
 	parseJsonExactly,
 	type Decoder
 } from './json';
+
+interface ReadAnswer {
+	body: JsonValue;
+	tag: string | null;
+}
 
 export interface PageRequest {
 	cursor?: string | null;
@@ -133,7 +140,7 @@ export class HuronApi {
 	readonly #fetch: typeof fetch;
 	readonly #timeoutMs: number;
 	readonly #maxAnswerBytes: number;
-	readonly #json: Map<string, Promise<JsonValue>> | undefined;
+	readonly #json: Map<string, Promise<ReadAnswer>> | undefined;
 	readonly #text: Map<string, Promise<string>> | undefined;
 
 	constructor({
@@ -301,22 +308,93 @@ export class HuronApi {
 		return this.#get(['schemas', id, 'resolved'], [], schemaDocument, { exact: true });
 	}
 
+	/** Load the edit revision together with the values that produced it. */
+	catalogForEdit(name: string) {
+		return this.#versioned(['catalogs', name], catalog);
+	}
+
+	collectionForEdit(name: string, identifier: string) {
+		return this.#versioned(['catalogs', name, 'collections', identifier], collection);
+	}
+
+	updateCatalog(name: string, tag: string, changes: CatalogChanges) {
+		return this.#write('PATCH', ['catalogs', name], changes, catalog, tag);
+	}
+
+	updateCollection(id: string, tag: string, changes: CollectionChanges) {
+		return this.#write('PATCH', ['collections', id], changes, collection, tag);
+	}
+
+	async #write<T>(
+		method: 'PATCH' | 'POST' | 'PUT' | 'DELETE',
+		segments: string[],
+		body: unknown,
+		decode: Decoder<T>,
+		tag?: string
+	): Promise<T> {
+		const init: RequestInit = {
+			method,
+			headers: {
+				accept: 'application/json',
+				authorization: `Bearer ${this.#token}`,
+				'content-type': 'application/json',
+				...(tag ? { 'if-match': tag } : {})
+			},
+			body: JSON.stringify(body)
+		};
+		try {
+			const response = await request(
+				this.#fetch,
+				this.#url(segments, []),
+				init,
+				this.#timeoutMs,
+				false
+			);
+			return decodeAnswer(await readJson(response, this.#maxAnswerBytes), decode);
+		} finally {
+			this.#json?.clear();
+			this.#text?.clear();
+		}
+	}
+
+	async #versioned<T>(segments: string[], decode: Decoder<T>) {
+		const { body, tag } = await this.#read(segments, [], { exact: true });
+		if (!tag || !/^"[a-f0-9]+"$/.test(tag)) throw malformed();
+		return { value: decodeAnswer(body, decode), tag };
+	}
+
 	async #get<T>(
 		segments: readonly string[],
 		query: Query,
 		decode: Decoder<T>,
-		{ signal, exact = false }: RequestOptions = {}
+		options: RequestOptions = {}
 	): Promise<T> {
+		return decodeAnswer((await this.#read(segments, query, options)).body, decode);
+	}
+
+	async #read(
+		segments: readonly string[],
+		query: Query,
+		{ signal, exact = false }: RequestOptions
+	): Promise<ReadAnswer> {
 		const url = this.#url(segments, query);
 		const cache = signal === undefined ? this.#json : undefined;
 		// An exact parse keeps what a plain one rounds: the two never share an answer.
 		const key = exact ? `exact ${url.href}` : url.href;
-		const body = await this.#memo(cache, key, () =>
-			request(this.#fetch, url, this.#init('GET'), this.#timeoutMs, true, signal).then((response) =>
-				readJson(response, this.#maxAnswerBytes, exact)
-			)
-		);
-		return decodeAnswer(body, decode);
+		return this.#memo(cache, key, async () => {
+			const response = await request(
+				this.#fetch,
+				url,
+				this.#init('GET'),
+				this.#timeoutMs,
+				true,
+				signal
+			);
+			return {
+				body: await readJson(response, this.#maxAnswerBytes, exact),
+				tag: response.headers.get('etag')
+			};
+		});
 	}
 
 	#url(segments: readonly string[], query: Query): URL {

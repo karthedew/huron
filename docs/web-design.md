@@ -60,6 +60,14 @@ Activity continues to render historical commit events.
 - No CI job and no OpenShift manifests for the web (record as follow-ups). No backend change beyond the
   JWKS fix above. No change to `docs/openapi.json`.
 
+**Accepted amendment (2026-12-12, management clients).** This amendment supersedes the read-only limits in sections 1–4 and 7–8.
+Implement the [editing workflow](proposals/huron-platform/editing.md) through named server form actions.
+Keep API tokens on the server. Validate origin and a session-bound token for each form.
+Only per-request reads may use the cache. Keep write retries off. Require the original version for edits.
+Show conflicts and preserve input. Keep CLI commands available as an alternate workflow.
+Use the [console design](proposals/huron-platform/console.md) for new controls and the workspace shell.
+Test real writes on isolated records. Keep public documentation independent of sessions.
+
 ## 3. Architecture
 
 Backend-for-frontend: the browser talks only to the SvelteKit server; the SvelteKit server holds

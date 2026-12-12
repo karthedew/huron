@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING, Any
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.catalogs.errors import CatalogNotEmpty
 from huron.core.lake.catalogs.models import Catalog, CatalogView
+from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_organization
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.core.security.rbac import Authorizer, Privilege, Scope
-from huron.pkg.errors import NotFound
+from huron.pkg.errors import Invalid, NotFound
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
 from huron.schema.naming import check_segment
@@ -118,6 +119,38 @@ class Catalogs:
             views = [await _view(tx, catalog) for catalog in rows]
         return ordering.page(views, size, lambda view: view.catalog)
 
+    async def update(
+        self,
+        actor: Actor,
+        name: str,
+        expected: str,
+        display_name: str | None,
+        description: str | None,
+    ) -> CatalogView:
+        """Edit only display details under the catalog lock."""
+        if display_name is None and description is None:
+            raise Invalid("supply a display name or description")
+        if display_name is not None and not display_name.strip():
+            raise Invalid("the display name cannot be blank")
+        async with self._uow.transaction() as tx:
+            locked = await self._readable(tx, actor, name)
+            await tx.lock_catalog(locked.id)
+            current = await self._readable(tx, actor, name)
+            await Authorizer(tx.grants).require(
+                actor, Privilege.CATALOG_UPDATE, Scope.catalog(current.id)
+            )
+            view = await _view(tx, current)
+            if locked.id != current.id or view.fingerprint() != expected:
+                raise VersionConflict(current.version)
+            candidate = replace(
+                current,
+                display_name=display_name if display_name is not None else current.display_name,
+                description=description if description is not None else current.description,
+            )
+            if candidate == current:
+                return view
+            return await self._save_details(tx, actor, current, candidate)
+
     async def delete(self, actor: Actor, name: str) -> None:
         """Delete a catalog without namespaces; needs ``CATALOG_DELETE``."""
         async with self._uow.transaction() as tx:
@@ -172,6 +205,27 @@ class Catalogs:
         async with self._uow.transaction() as tx:
             catalog = await self._readable(tx, actor, name)
             return await self._resolver.resolve(tx.schemas, catalog.schema_id)
+
+    async def _save_details(
+        self, tx: Transaction, actor: Actor, current: Catalog, candidate: Catalog
+    ) -> CatalogView:
+        updated = replace(candidate, version=current.version + 1)
+        fields = [
+            key
+            for key in ("display_name", "description")
+            if getattr(current, key) != getattr(updated, key)
+        ]
+        await tx.catalogs.update(updated)
+        await AuditWriter(tx.audit, self._clock).record(
+            actor,
+            Action.CATALOG_UPDATE,
+            ObjectType.CATALOG,
+            updated.id,
+            catalog_id=updated.id,
+            organization_id=updated.organization_id,
+            detail={"name": updated.name, "fields": fields, "version": updated.version},
+        )
+        return await _view(tx, updated)
 
     async def _readable(self, tx: Transaction, actor: Actor, name: str) -> Catalog:
         authz = Authorizer(tx.grants)

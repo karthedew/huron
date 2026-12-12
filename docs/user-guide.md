@@ -108,7 +108,7 @@ Huron roles control catalog access. Ask the storage owner about access to the ra
 
 ## In a browser
 
-The Huron web app shows the same catalog, read-only. Open its address (your operators have it).
+The web app uses the same catalog as the CLI. Ask your operator for its address.
 Choose **Sign in with your company account** and use the same account as for the CLI. In the web
 app, you can:
 
@@ -116,9 +116,21 @@ app, you can:
 - browse catalogs, namespaces and collections with their metadata, schema and activity.
 - search a catalog or a whole organization.
 
-You make changes with the CLI. Where you could make a change, the page shows the `huron` command to
-run. The web reads your groups when you sign in. After a change to your groups, sign out and sign in
-again.
+Open a collection and select **Metadata**. Contributors and administrators can select **Edit metadata** to change the title and description.
+Select **Save changes** or **Cancel**. A draft stays a draft when you save.
+Catalog administrators can select **Edit catalog** on the catalog overview. The identifier stays the same.
+After a change to your groups, sign out and sign in again.
+
+### If another person saves first
+
+The editor shows the latest values beside your changes. Review both before saving.
+The CLI keeps your draft when its version no longer matches. Older drafts without a version also need review.
+
+1. Run `huron -o json get meta` to compare your draft with the published fields.
+2. Run `huron describe collection` to check the revision. Confirm it matches the version in the conflict message.
+3. Save the complete merged metadata object in `reviewed.json`. Keep the other person's changes.
+4. Run `huron edit meta --file reviewed.json --reviewed-version 4`. Replace `4` with the version you reviewed.
+5. Run `huron validate meta` and then `huron publish meta`.
 
 ## Creating a collection
 

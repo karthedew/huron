@@ -179,3 +179,29 @@ async def test_a_collection_deleted_between_listing_and_recompute_is_skipped(
     assert view.collection.state is State.INCOMPLETE
     with pytest.raises(NotFound):
         await lake.collections.get(CONTRIBUTOR, cid)
+
+
+async def test_catalog_edit_uses_one_revision_only_once(lake: Lake) -> None:
+    before = await lake.catalogs.get(CATALOG_ADMIN, "heliophysics")
+    results = await asyncio.gather(
+        *(
+            lake.catalogs.update(actor, "heliophysics", before.fingerprint(), None, description)
+            for actor, description in [(CATALOG_ADMIN, "Fields"), (ORG_ADMIN, "Particles")]
+        ),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(value, VersionConflict) for value in results) == 1
+    after = await lake.catalogs.get(CATALOG_ADMIN, "heliophysics")
+    assert after.catalog.description in {"Fields", "Particles"}
+    assert after.catalog.version == before.catalog.version + 1
+    assert after.catalog.id == before.catalog.id
+
+
+async def test_reused_name_cannot_receive_a_previous_catalog_edit(lake: Lake) -> None:
+    old = await lake.catalogs.create(ORG_ADMIN, "helio", "temporary")
+    await lake.catalogs.delete(ORG_ADMIN, "temporary")
+    new = await lake.catalogs.create(ORG_ADMIN, "helio", "temporary")
+    assert new.catalog.version == old.catalog.version
+    with pytest.raises(VersionConflict):
+        await lake.catalogs.update(ORG_ADMIN, "temporary", old.fingerprint(), "Obsolete", None)
+    assert (await lake.catalogs.get(ORG_ADMIN, "temporary")) == new

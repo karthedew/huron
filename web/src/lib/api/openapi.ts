@@ -51,6 +51,12 @@ export interface CatalogOut {
 	version: number;
 }
 
+/** Editable text fields. Omit a field to preserve it. */
+export interface CatalogPatch {
+	description?: string;
+	display_name?: string;
+}
+
 /** A new draft collection. */
 export interface CollectionIn {
 	metadata?: Record<string, unknown> | null;

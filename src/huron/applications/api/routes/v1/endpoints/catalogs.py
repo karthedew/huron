@@ -4,17 +4,19 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import LakeDep
 from huron.applications.api.routes.pagination import Cursor, Limit, Order, Sort
+from huron.applications.api.routes.preconditions import IfMatch, expected_tag
 from huron.applications.api.routes.v1.schema.admin import AuditOut
 from huron.applications.api.routes.v1.schema.catalogs import (
     AssignIn,
     AssignOut,
     CatalogIn,
     CatalogOut,
+    CatalogPatch,
     RecomputeOut,
 )
 from huron.applications.api.routes.v1.schema.common import Page, page_of
@@ -56,9 +58,34 @@ async def create_catalog(
 
 
 @router.get("/catalogs/{catalog}")
-async def get_catalog(catalog: str, actor: ActorDep, lake: LakeDep) -> CatalogOut:
+async def get_catalog(
+    catalog: str, actor: ActorDep, lake: LakeDep, response: Response
+) -> CatalogOut:
     """One catalog."""
     view = await lake.catalogs.get(actor, catalog)
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
+    return CatalogOut.model_validate(view.as_dict())
+
+
+@router.patch("/catalogs/{catalog}")
+async def update_catalog(
+    catalog: str,
+    body: CatalogPatch,
+    actor: ActorDep,
+    lake: LakeDep,
+    response: Response,
+    if_match: IfMatch = None,
+) -> CatalogOut:
+    """Change the display name or description at the supplied revision."""
+    fields = body.model_fields_set
+    view = await lake.catalogs.update(
+        actor,
+        catalog,
+        expected_tag(if_match),
+        body.display_name if "display_name" in fields else None,
+        body.description if "description" in fields else None,
+    )
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
     return CatalogOut.model_validate(view.as_dict())
 
 

@@ -26,8 +26,9 @@
 				params
 			),
 			current:
-				page.route.id ===
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata'
+				page.route.id?.startsWith(
+					'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata'
+				) ?? false
 		},
 		{
 			label: 'Activity',

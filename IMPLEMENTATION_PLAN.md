@@ -342,6 +342,15 @@ The decisions below describe the target. They take precedence over older storage
 - **Polaris.** Evaluate discovery from Polaris against the companion repository's Generic Table API and Icechunk extension.
   The integration method remains open. Huron does not require Polaris to operate its catalog.
 
+### Amendment (2026-12-12): management clients
+
+The [editing workflow](docs/proposals/huron-platform/editing.md) extends sections 3–9.
+The web and CLI may change catalog records through the same API. The API checks privileges and records changes.
+Use the original revision for edits. Preserve conflicting drafts until the author reviews the latest record.
+Catalog Admins and higher may change a catalog display name or description. Keep its identity and storage location fixed.
+Use a strong tag for catalog details and the existing version tag for collections.
+These rules supersede the read-only web restriction and the old CLI-only write path.
+
 ## 4. Architecture
 
 ### 4.1 Components

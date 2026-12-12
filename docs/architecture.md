@@ -1,7 +1,7 @@
 # Architecture
 
-Huron manages collection metadata and controls access to that metadata. The CLI and read-only
-web use the same API. PostgreSQL holds the catalog, schemas, accounts, grants and audit history.
+Huron manages collection metadata and controls access to that metadata. The CLI and web app
+use the same API. PostgreSQL holds the catalog, schemas, accounts, grants and audit history.
 Raw data and storage permissions stay with the storage owner.
 
 ## Components

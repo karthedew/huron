@@ -319,12 +319,10 @@ describe('the shell', () => {
 		expect(field).toHaveValue('typed');
 	});
 
-	it('notes that the website is read-only', () => {
+	it('mentions the terminal workflow', () => {
 		show();
 		const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
-		expect(
-			within(sidebar).getByText(/Read-only · changes are made with the huron CLI/)
-		).toBeInTheDocument();
+		expect(within(sidebar).getByText(/Use Huron from the terminal/)).toBeInTheDocument();
 	});
 
 	it('remembers a visible organization after a navigation', async () => {
