@@ -20,8 +20,11 @@ from huron.core.security.rbac import (
     Privilege,
     Role,
     Scope,
+    ScopeType,
     check_grant,
+    scope_types_of,
 )
+from huron.pkg.errors import NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -66,11 +69,13 @@ class GrantAdministration:
         clock: Clock,
         platform_admin_group: str,
         declarations: Declarations = UNMANAGED,
+        platform_admin_user_id: uuid.UUID | None = None,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._platform_group = platform_admin_group
         self._declarations = declarations
+        self._platform_user = platform_admin_user_id
 
     async def platform_admins(self, actor: Actor) -> list[str]:
         """Groups holding Platform Admin; needs ``ORGANIZATION_GRANT``."""
@@ -84,7 +89,7 @@ class GrantAdministration:
         wanted = sorted(set(groups))
         async with self._uow.transaction() as tx:
             await Authorizer(tx.grants).require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
-            if self._platform_group not in wanted:
+            if self._platform_group and self._platform_group not in wanted:
                 raise GrantInvalid(
                     "you cannot revoke the Platform Admin role from the configured"
                     " platform admin group",
@@ -147,6 +152,53 @@ class GrantAdministration:
             found = await find_catalog(tx, authz, actor, catalog)
             await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
             return await authz.grant_sources(Scope.catalog(found.id))
+
+    async def user_grants(
+        self, actor: Actor, kind: ScopeType, name: str
+    ) -> list[tuple[Scope, Role, uuid.UUID]]:
+        """Return direct user grants that apply to this organization or catalog."""
+        async with self._uow.transaction() as tx:
+            authz = Authorizer(tx.grants)
+            scope = await _named_scope(tx, authz, actor, kind, name)
+            privilege = _READ_PRIVILEGES[kind]
+            await authz.require(actor, privilege, scope)
+            grants = {
+                (source, role, user)
+                for source in await tx.grants.enclosing(scope)
+                for role, user in await tx.grants.users_at(source)
+            }
+            if self._platform_user is not None:
+                grants.add((PLATFORM, Role.PLATFORM_ADMIN, self._platform_user))
+            return sorted(grants)
+
+    async def change_user_role(
+        self, actor: Actor, kind: ScopeType, name: str, role: Role, user_id: uuid.UUID, grant: bool
+    ) -> None:
+        """Grant or revoke one user assignment without replacing any other grant."""
+        if kind not in scope_types_of(role):
+            raise GrantInvalid(
+                "this role does not apply at this scope", {"role": role, "scope": kind}
+            )
+        async with self._uow.transaction() as tx:
+            authz = Authorizer(tx.grants)
+            scope = await _named_scope(tx, authz, actor, kind, name)
+            await authz.require(actor, _grant_privilege(kind, role), scope)
+            if kind is ScopeType.PLATFORM and user_id == self._platform_user:
+                raise GrantInvalid("the service configuration sets this Platform Admin", {})
+            if not await tx.grants.user_exists(user_id):
+                raise NotFound("the user has not signed in", {"user_id": str(user_id)})
+            if await tx.grants.change_user_role(scope, role, user_id, grant):
+                object_type = ObjectType(kind.value)
+                added, removed = _ACTIONS[object_type]
+                await AuditWriter(tx.audit, self._clock).record(
+                    actor,
+                    added if grant else removed,
+                    object_type,
+                    scope.id,
+                    catalog_id=scope.id if kind is ScopeType.CATALOG else None,
+                    organization_id=scope.id if kind is ScopeType.ORGANIZATION else None,
+                    detail={"role": str(role), "user_id": str(user_id)},
+                )
 
     async def set_catalog_role(
         self, actor: Actor, catalog: str, role: Role, groups: Iterable[str]
@@ -222,3 +274,27 @@ _ACTIONS = {
     ObjectType.ORGANIZATION: (Action.ORGANIZATION_GRANT, Action.ORGANIZATION_REVOKE),
     ObjectType.CATALOG: (Action.CATALOG_GRANT, Action.CATALOG_REVOKE),
 }
+
+_READ_PRIVILEGES = {
+    ScopeType.PLATFORM: Privilege.ORGANIZATION_GRANT,
+    ScopeType.ORGANIZATION: Privilege.ORGANIZATION_READ,
+    ScopeType.CATALOG: Privilege.CATALOG_READ,
+}
+
+
+async def _named_scope(
+    tx: Transaction, authz: Authorizer, actor: Actor, kind: ScopeType, name: str
+) -> Scope:
+    if kind is ScopeType.ORGANIZATION:
+        return Scope.organization((await find_organization(tx, authz, actor, name)).id)
+    if kind is ScopeType.CATALOG:
+        return Scope.catalog((await find_catalog(tx, authz, actor, name)).id)
+    return PLATFORM
+
+
+def _grant_privilege(kind: ScopeType, role: Role) -> Privilege:
+    if role in (Role.PLATFORM_ADMIN, Role.ORG_ADMIN):
+        return Privilege.ORGANIZATION_GRANT
+    if kind is ScopeType.ORGANIZATION or role is Role.CATALOG_ADMIN:
+        return Privilege.CATALOG_GRANT_ADMIN
+    return Privilege.CATALOG_GRANT_MEMBER

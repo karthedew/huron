@@ -194,18 +194,6 @@
           "schema": {
             "$ref": "#/components/schemas/SchemaRefOut"
           },
-          "share_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null.",
-            "title": "Share Root"
-          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -221,8 +209,7 @@
           "version",
           "created_at",
           "created_by",
-          "namespace_count",
-          "share_root"
+          "namespace_count"
         ],
         "title": "CatalogOut",
         "type": "object"
@@ -247,6 +234,18 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "schema_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Id"
           }
         },
         "required": [
@@ -283,10 +282,6 @@
             "title": "Created By",
             "type": "string"
           },
-          "file_count": {
-            "title": "File Count",
-            "type": "integer"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -312,17 +307,6 @@
             "title": "Organization",
             "type": "string"
           },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Path"
-          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/ProblemOut"
@@ -332,6 +316,18 @@
           },
           "schema": {
             "$ref": "#/components/schemas/SchemaRefOut"
+          },
+          "schema_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Id"
           },
           "schema_override": {
             "anyOf": [
@@ -344,18 +340,6 @@
               }
             ],
             "title": "Schema Override"
-          },
-          "share_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null.",
-            "title": "Share Root"
           },
           "state": {
             "title": "State",
@@ -383,20 +367,17 @@
           "metadata",
           "schema_override",
           "schema",
-          "file_count",
           "created_at",
           "created_by",
           "updated_at",
           "activated_at",
-          "path",
-          "problems",
-          "share_root"
+          "problems"
         ],
         "title": "CollectionOut",
         "type": "object"
       },
       "CollectionPatch": {
-        "description": "A metadata merge patch and/or a schema override (``null`` clears the override).",
+        "description": "Update metadata, the registry pin, or the inline override. Null clears an assignment.",
         "properties": {
           "metadata": {
             "anyOf": [
@@ -409,6 +390,18 @@
               }
             ],
             "title": "Metadata"
+          },
+          "schema_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Id"
           },
           "schema_override": {
             "anyOf": [
@@ -424,100 +417,6 @@
           }
         },
         "title": "CollectionPatch",
-        "type": "object"
-      },
-      "CommitOut": {
-        "description": "An applied commit.",
-        "properties": {
-          "actor": {
-            "title": "Actor",
-            "type": "string"
-          },
-          "adds": {
-            "title": "Adds",
-            "type": "integer"
-          },
-          "base_version": {
-            "title": "Base Version",
-            "type": "integer"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "host": {
-            "title": "Host",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          },
-          "new_version": {
-            "title": "New Version",
-            "type": "integer"
-          },
-          "removes": {
-            "title": "Removes",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "base_version",
-          "new_version",
-          "adds",
-          "removes",
-          "host",
-          "message",
-          "actor",
-          "created_at"
-        ],
-        "title": "CommitOut",
-        "type": "object"
-      },
-      "CommitResultOut": {
-        "description": "What a successful commit answers; a dry run answers what the commit would make.",
-        "properties": {
-          "commit_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The commit's id; null for a dry run.",
-            "title": "Commit Id"
-          },
-          "file_count": {
-            "title": "File Count",
-            "type": "integer"
-          },
-          "version": {
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "file_count",
-          "commit_id"
-        ],
-        "title": "CommitResultOut",
         "type": "object"
       },
       "EffectiveGroupsOut": {
@@ -625,46 +524,6 @@
           "groups"
         ],
         "title": "ExchangeOut",
-        "type": "object"
-      },
-      "FileOut": {
-        "description": "A recorded file.",
-        "properties": {
-          "commit_id": {
-            "title": "Commit Id",
-            "type": "string"
-          },
-          "recorded_at": {
-            "format": "date-time",
-            "title": "Recorded At",
-            "type": "string"
-          },
-          "recorded_by": {
-            "title": "Recorded By",
-            "type": "string"
-          },
-          "rel_path": {
-            "title": "Rel Path",
-            "type": "string"
-          },
-          "sha256": {
-            "title": "Sha256",
-            "type": "string"
-          },
-          "size": {
-            "title": "Size",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "rel_path",
-          "size",
-          "sha256",
-          "recorded_at",
-          "recorded_by",
-          "commit_id"
-        ],
-        "title": "FileOut",
         "type": "object"
       },
       "GrantChangeOut": {
@@ -812,7 +671,7 @@
         "type": "object"
       },
       "Health": {
-        "description": "The liveness answer.\n\n``organizations_managed`` is whether the service configuration declares the organizations:\nthe CLI then looks for an organization's directory only where its declaration puts it.",
+        "description": "Service identity, health and organization configuration mode.",
         "properties": {
           "instance_id": {
             "title": "Instance Id",
@@ -904,10 +763,6 @@
             "title": "Created By",
             "type": "string"
           },
-          "disk_path": {
-            "title": "Disk Path",
-            "type": "string"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -936,18 +791,6 @@
             "title": "Path",
             "type": "string"
           },
-          "share_root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null.",
-            "title": "Share Root"
-          },
           "version": {
             "title": "Version",
             "type": "integer"
@@ -966,9 +809,7 @@
           "created_at",
           "created_by",
           "namespace_count",
-          "collection_count",
-          "disk_path",
-          "share_root"
+          "collection_count"
         ],
         "title": "NamespaceOut",
         "type": "object"
@@ -1069,18 +910,6 @@
             "title": "Display Name",
             "type": "string"
           },
-          "export": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The NFS export the configuration names, if any.",
-            "title": "Export"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -1088,30 +917,6 @@
           "name": {
             "title": "Name",
             "type": "string"
-          },
-          "path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The organization's directory, root/name.",
-            "title": "Path"
-          },
-          "root": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The configured parent of the organization's directory.",
-            "title": "Root"
           },
           "version": {
             "title": "Version",
@@ -1127,10 +932,7 @@
           "created_at",
           "created_by",
           "catalog_count",
-          "declared",
-          "root",
-          "path",
-          "export"
+          "declared"
         ],
         "title": "OrganizationOut",
         "type": "object"
@@ -1214,60 +1016,6 @@
           "items"
         ],
         "title": "Page[CollectionOut]",
-        "type": "object"
-      },
-      "Page_CommitOut_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/CommitOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Page[CommitOut]",
-        "type": "object"
-      },
-      "Page_FileOut_": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/FileOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Page[FileOut]",
         "type": "object"
       },
       "Page_NamespaceOut_": {
@@ -1398,6 +1146,18 @@
         ],
         "title": "RecomputeOut",
         "type": "object"
+      },
+      "Role": {
+        "description": "A fixed bundle of privileges granted to LDAP groups.",
+        "enum": [
+          "platform_admin",
+          "org_admin",
+          "catalog_admin",
+          "contributor",
+          "reader"
+        ],
+        "title": "Role",
+        "type": "string"
       },
       "RoleOut": {
         "description": "One role the caller holds.",
@@ -1626,6 +1386,31 @@
         "title": "State",
         "type": "string"
       },
+      "UserGrantOut": {
+        "description": "One direct user assignment and where it was granted.",
+        "properties": {
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "scope": {
+            "title": "Scope",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "role",
+          "user_id"
+        ],
+        "title": "UserGrantOut",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1690,6 +1475,18 @@
           "subject": {
             "title": "Subject",
             "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
           }
         },
         "required": [
@@ -1704,7 +1501,7 @@
     }
   },
   "info": {
-    "summary": "Catalog and access control for raw scientific data on NFS.",
+    "summary": "Metadata catalog for raw scientific collections.",
     "title": "Huron",
     "version": "1.0.0"
   },
@@ -1826,7 +1623,7 @@
     },
     "/api/v1/auth/whoami": {
       "get": {
-        "description": "The caller, their groups and the roles those groups hold now.",
+        "description": "The caller's account, groups and current roles.",
         "operationId": "whoami_api_v1_auth_whoami_get",
         "responses": {
           "200": {
@@ -3048,7 +2845,7 @@
     },
     "/api/v1/collections/{collection_id}": {
       "delete": {
-        "description": "Delete a collection that has no recorded files.",
+        "description": "Delete the collection record.",
         "operationId": "delete_collection_api_v1_collections__collection_id__delete",
         "parameters": [
           {
@@ -3153,7 +2950,7 @@
         ]
       },
       "patch": {
-        "description": "Merge-patch the metadata and/or set the schema override (``null`` clears it).",
+        "description": "Update metadata, the registry pin, or the inline override. Null clears an assignment.",
         "operationId": "update_collection_api_v1_collections__collection_id__patch",
         "parameters": [
           {
@@ -3281,236 +3078,6 @@
         ]
       }
     },
-    "/api/v1/collections/{collection_id}/commits": {
-      "get": {
-        "description": "Commits, newest first.",
-        "operationId": "list_commits_api_v1_collections__collection_id__commits_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "collection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Collection Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The next_cursor of the previous page.",
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The next_cursor of the previous page.",
-              "title": "Cursor"
-            }
-          },
-          {
-            "description": "Page size, 1 to 500.",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 500,
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Page size, 1 to 500.",
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_CommitOut_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Commits",
-        "tags": [
-          "files"
-        ]
-      },
-      "post": {
-        "description": "Record added and removed files in one transaction, or refuse the whole commit.",
-        "operationId": "commit_api_v1_collections__collection_id__commits_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "collection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Collection Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Check the commit exactly as a real one (right, state, base version, paths) and answer what it would make; change nothing. Adds may leave out sha256.",
-            "in": "query",
-            "name": "dry_run",
-            "required": false,
-            "schema": {
-              "default": false,
-              "description": "Check the commit exactly as a real one (right, state, base version, paths) and answer what it would make; change nothing. Adds may leave out sha256.",
-              "title": "Dry Run",
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommitResultOut"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Commit",
-        "tags": [
-          "files"
-        ]
-      }
-    },
-    "/api/v1/collections/{collection_id}/files": {
-      "get": {
-        "description": "Recorded files, sorted by case-folded path.",
-        "operationId": "list_files_api_v1_collections__collection_id__files_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "collection_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Collection Id",
-              "type": "string"
-            }
-          },
-          {
-            "description": "The next_cursor of the previous page.",
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The next_cursor of the previous page.",
-              "title": "Cursor"
-            }
-          },
-          {
-            "description": "Page size, 1 to 500.",
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maximum": 500,
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Page size, 1 to 500.",
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Page_FileOut_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Files",
-        "tags": [
-          "files"
-        ]
-      }
-    },
     "/api/v1/collections/{collection_id}/log": {
       "get": {
         "description": "Audit entries about the collection, newest first.",
@@ -3595,8 +3162,8 @@
     },
     "/api/v1/collections/{collection_id}/metadata.json": {
       "get": {
-        "description": "The canonical ``metadata.json`` the CLI writes beside the files.",
-        "operationId": "get_sidecar_api_v1_collections__collection_id__metadata_json_get",
+        "description": "Export the collection metadata as JSON.",
+        "operationId": "get_metadata_export_api_v1_collections__collection_id__metadata_json_get",
         "parameters": [
           {
             "in": "path",
@@ -3629,7 +3196,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Sidecar",
+        "summary": "Get Metadata Export",
         "tags": [
           "collections"
         ]
@@ -4342,6 +3909,104 @@
         ]
       }
     },
+    "/api/v1/platform/user-grants": {
+      "get": {
+        "description": "List direct Platform Admin assignments.",
+        "operationId": "platform_user_grants_api_v1_platform_user_grants_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserGrantOut"
+                  },
+                  "title": "Response Platform User Grants Api V1 Platform User Grants Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Platform User Grants",
+        "tags": [
+          "grants"
+        ]
+      }
+    },
+    "/api/v1/platform/user-grants/platform_admin/{user_id}": {
+      "delete": {
+        "description": "Remove a direct Platform Admin assignment.",
+        "operationId": "revoke_platform_user_api_v1_platform_user_grants_platform_admin__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Platform User",
+        "tags": [
+          "grants"
+        ]
+      },
+      "put": {
+        "description": "Give a signed-in user the Platform Admin role.",
+        "operationId": "grant_platform_user_api_v1_platform_user_grants_platform_admin__user_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grant Platform User",
+        "tags": [
+          "grants"
+        ]
+      }
+    },
     "/api/v1/schemas/{schema_id}": {
       "get": {
         "description": "One registry entry.",
@@ -4432,9 +4097,201 @@
         ]
       }
     },
+    "/api/v1/{resource}/{name}/user-grants": {
+      "get": {
+        "description": "List the user assignments at this scope and its enclosing scopes.",
+        "operationId": "list_user_grants_api_v1__resource___name__user_grants_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "enum": [
+                "organizations",
+                "catalogs"
+              ],
+              "title": "Resource",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserGrantOut"
+                  },
+                  "title": "Response List User Grants Api V1  Resource   Name  User Grants Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List User Grants",
+        "tags": [
+          "grants"
+        ]
+      }
+    },
+    "/api/v1/{resource}/{name}/user-grants/{role}/{user_id}": {
+      "delete": {
+        "description": "Remove one direct user grant at this scope.",
+        "operationId": "revoke_user_role_api_v1__resource___name__user_grants__role___user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "enum": [
+                "organizations",
+                "catalogs"
+              ],
+              "title": "Resource",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke User Role",
+        "tags": [
+          "grants"
+        ]
+      },
+      "put": {
+        "description": "Give a signed-in user a role at this scope.",
+        "operationId": "grant_user_role_api_v1__resource___name__user_grants__role___user_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "enum": [
+                "organizations",
+                "catalogs"
+              ],
+              "title": "Resource",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "role",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grant User Role",
+        "tags": [
+          "grants"
+        ]
+      }
+    },
     "/healthz": {
       "get": {
-        "description": "The service is up; reports the instance the share marker must name.",
+        "description": "Report liveness, the service instance ID and the organization management mode.",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {

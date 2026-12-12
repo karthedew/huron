@@ -18,7 +18,6 @@ async def test_namespaces_nest_to_any_depth(seeded: World) -> None:
     assert parent.count(".") == 11
     deepest = await ns.get(READER, "heliophysics", parent)
     assert deepest.identifier == f"heliophysics.{parent}"
-    assert deepest.disk_path.startswith("helio/heliophysics/solar-wind/l0/")
     assert deepest.as_dict()["parent"] == parent.rsplit(".", 1)[0]
 
 

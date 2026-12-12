@@ -22,10 +22,9 @@ HELIO = DeclaredOrganization(
     "Heliophysics",
     "Sun",
     OrganizationGroups(org_admin=("helio-org-admins",)),
-    "/data1/huron",
 )
 GEO = DeclaredOrganization(
-    "geo", "Geoscience", "", OrganizationGroups(org_admin=("geo-org-admins",)), "/data2/huron"
+    "geo", "Geoscience", "", OrganizationGroups(org_admin=("geo-org-admins",))
 )
 
 

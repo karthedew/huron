@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -29,6 +31,12 @@ class CompanyIdentity:
     subject: str
     username: str
     display_name: str
+    issuer: str
+
+    @property
+    def user_id(self) -> uuid.UUID:
+        """A stable Huron account ID for this issuer and subject pair."""
+        return uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([self.issuer, self.subject]))
 
 
 class CompanyTokenVerifier:
@@ -122,4 +130,4 @@ def _identity(payload: dict[str, Any]) -> CompanyIdentity:
     subject = str(payload["sub"])
     username = str(payload.get("preferred_username") or subject)
     name = str(payload.get("name") or username)
-    return CompanyIdentity(subject, username, name)
+    return CompanyIdentity(subject, username, name, payload["iss"])

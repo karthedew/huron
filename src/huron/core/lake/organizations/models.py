@@ -90,10 +90,5 @@ class OrganizationView:
             "created_at": organization.created_at.isoformat(),
             "created_by": organization.created_by,
             "catalog_count": self.catalog_count,
-            **self._declared(),
+            "declared": self.declaration is not None,
         }
-
-    def _declared(self) -> dict[str, Any]:
-        if self.declaration is None:
-            return {"declared": False, "root": None, "path": None, "export": None}
-        return self.declaration.as_dict()

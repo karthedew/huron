@@ -35,6 +35,7 @@ class Action(StrEnum):
     COLLECTION_CREATE = "collection.create"
     COLLECTION_UPDATE_METADATA = "collection.update_metadata"
     COLLECTION_SET_SCHEMA_OVERRIDE = "collection.set_schema_override"
+    COLLECTION_ASSIGN_SCHEMA = "collection.assign_schema"
     COLLECTION_ACTIVATE = "collection.activate"
     COLLECTION_MARK_INCOMPLETE = "collection.mark_incomplete"
     COLLECTION_MARK_ACTIVE = "collection.mark_active"

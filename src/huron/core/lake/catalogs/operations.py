@@ -151,6 +151,7 @@ class Catalogs:
             catalog = await find_catalog(tx, authz, actor, name)
             await authz.require(actor, Privilege.SCHEMA_ASSIGN, Scope.catalog(catalog.id))
             await tx.lock_catalog(catalog.id)
+            catalog = await find_catalog(tx, authz, actor, name)
             schema = await _schema_for(tx, catalog.organization_id, schema_id)
             updated = replace(catalog, schema_id=schema.id, version=catalog.version + 1)
             await tx.catalogs.update(updated)

@@ -57,11 +57,21 @@ class SchemaResolver:
         return resolved
 
     async def for_collection(
-        self, store: SchemaStore, catalog_schema_id: uuid.UUID, override: dict[str, Any] | None
+        self,
+        store: SchemaStore,
+        catalog_schema_id: uuid.UUID,
+        override: dict[str, Any] | None,
+        schema_id: uuid.UUID | None = None,
     ) -> dict[str, Any]:
-        """The schema a collection validates against: the catalog's, composed with its override."""
+        """Compose catalog, pinned registry version and inline override in that order."""
         base = await self.resolve(store, catalog_schema_id)
-        return base if override is None else compose(base, override)
+        if schema_id is None:
+            return base if override is None else compose(base, override)
+        pinned = await self.resolve(store, schema_id)
+        combined = compose(base, pinned)
+        result = compose(combined, override) if override is not None else combined
+        # A pin may add constraints, but cannot weaken a catalog or registry constraint.
+        return {**result, "allOf": [base, pinned]}
 
     async def problems(
         self,
@@ -69,15 +79,16 @@ class SchemaResolver:
         catalog_schema_id: uuid.UUID,
         override: dict[str, Any] | None,
         metadata: dict[str, Any],
+        schema_id: uuid.UUID | None = None,
     ) -> list[Problem]:
         """Validation problems of ``metadata`` against the collection's schema."""
         try:
-            document = await self.for_collection(store, catalog_schema_id, override)
+            document = await self.for_collection(store, catalog_schema_id, override, schema_id)
         except SchemaIncompatible as error:
             return [
                 Problem(
                     "/",
-                    f"the schema override is incompatible: {error.message}",
+                    f"the collection schemas are incompatible: {error.message}",
                     "schema_incompatible",
                 )
             ]

@@ -1,4 +1,4 @@
-"""Collections: the leaves that hold files and metadata."""
+"""Collections: metadata records at the leaves of the catalog hierarchy."""
 
 from __future__ import annotations
 
@@ -46,15 +46,16 @@ class Collection:
     version: int
     metadata: dict[str, Any]
     schema_override: dict[str, Any] | None
-    file_count: int
     created_at: datetime
     created_by: str
     updated_at: datetime
     activated_at: datetime | None = None
+    schema_id: uuid.UUID | None = None
+    creator_id: uuid.UUID | None = None
 
     @property
     def settled(self) -> bool:
-        """Whether the collection has a directory (active or incomplete)."""
+        """Whether the collection has been activated."""
         return self.state is not State.DRAFT
 
 
@@ -69,10 +70,11 @@ class Search:
 
 @dataclass(frozen=True, slots=True)
 class Update:
-    """A metadata merge patch and/or a schema override; ``UNSET`` leaves a field alone."""
+    """Changes to metadata, the registry pin or the inline override. ``UNSET`` keeps a field."""
 
     metadata_patch: dict[str, Any] | Unset = UNSET
     schema_override: dict[str, Any] | Unset | None = UNSET
+    schema_id: uuid.UUID | Unset | None = UNSET
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,14 +87,6 @@ class CollectionView:
     namespace_path: str
     schema: SchemaRef
     problems: list[dict[str, str]] = field(default_factory=list)
-
-    @property
-    def disk_path(self) -> str | None:
-        """The directory relative to the share prefix; ``None`` for a draft."""
-        if not self.collection.settled:
-            return None
-        segments = (self.organization, self.catalog, *self.namespace_path.split("."))
-        return "/".join((*segments, self.collection.name))
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""
@@ -109,11 +103,10 @@ class CollectionView:
             "metadata": c.metadata,
             "schema_override": c.schema_override,
             "schema": self.schema.as_dict(),
-            "file_count": c.file_count,
+            "schema_id": str(c.schema_id) if c.schema_id else None,
             "created_at": c.created_at.isoformat(),
             "created_by": c.created_by,
             "updated_at": c.updated_at.isoformat(),
             "activated_at": None if c.activated_at is None else c.activated_at.isoformat(),
-            "path": self.disk_path,
             "problems": self.problems,
         }

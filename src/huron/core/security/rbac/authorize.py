@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from huron.core.security.rbac.grants import Scope
+from huron.core.security.rbac.grants import PLATFORM, Scope
 from huron.core.security.rbac.roles import ROLE_PRIVILEGES, Role, ScopeType
 from huron.pkg.errors import Forbidden
 
@@ -66,19 +66,23 @@ class GrantSource:
 class Authorizer:
     """Answers whether an actor holds a privilege at a scope.
 
-    Roles come only from the current grants for the actor's groups, never from the token.
+    Resolve the current user and group grants once per actor in this transaction.
     """
 
     def __init__(self, grants: GrantReader) -> None:
         self._grants = grants
-        self._roles: dict[frozenset[str], frozenset[tuple[Scope, Role]]] = {}
+        self._roles: dict[Actor, frozenset[tuple[Scope, Role]]] = {}
 
     async def roles_for(self, actor: Actor) -> frozenset[tuple[Scope, Role]]:
-        """Every ``(scope, role)`` the actor holds through their groups."""
-        cached = self._roles.get(actor.groups)
+        """Every scope and role the actor holds."""
+        cached = self._roles.get(actor)
         if cached is None:
             cached = frozenset(await self._grants.roles_for_groups(sorted(actor.groups)))
-            self._roles[actor.groups] = cached
+            if actor.user_id is not None:
+                cached = cached.union(await self._grants.roles_for_user(actor.user_id))
+            if actor.configured_admin:
+                cached = cached.union({(PLATFORM, Role.PLATFORM_ADMIN)})
+            self._roles[actor] = cached
         return cached
 
     async def holds(self, actor: Actor, privilege: Privilege, scope: Scope) -> bool:

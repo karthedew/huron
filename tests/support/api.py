@@ -11,7 +11,6 @@ from huron.applications.api.app import create_app
 from huron.applications.api.runtime import Runtime, build_runtime
 from huron.applications.api.settings import Settings
 from huron.core.metastore.store import MemoryStore
-from huron.core.security.broker import TokenIssuer
 from huron.pkg.clock import FrozenClock
 from tests.fakes.groups import FakeGroups
 from tests.fakes.issuer import AUDIENCE, ISSUER, FakeIssuer
@@ -55,17 +54,16 @@ class Service:
     issuer: FakeIssuer
     clock: FrozenClock
 
-    async def token(self, user: str) -> str:
-        """A Huron token for ``user`` with their configured groups."""
-        ring = await self.runtime.ring()
-        issuer = TokenIssuer(
-            ring,
-            self.clock,
-            self.runtime.settings.issuer,
-            self.runtime.settings.audience,
-            self.runtime.settings.token_ttl,
+    async def token(self, user: str, **claims: str) -> str:
+        """Exchange a signed company token with the given profile claims."""
+        response = await self.client.post(
+            "/api/v1/auth/exchange",
+            json={
+                "company_token": self.issuer.sign(user, now=self.clock.now().timestamp(), **claims)
+            },
         )
-        token, _ = issuer.issue(user, user.title(), USERS[user])
+        response.raise_for_status()
+        token: str = response.json()["huron_token"]
         return token
 
     async def headers(self, user: str, **extra: str) -> dict[str, str]:
@@ -89,11 +87,12 @@ async def service(
     """Start an in-process service over ``store``, by default a fresh in-memory one."""
     issuer = FakeIssuer()
     clock = frozen()
+    config = settings(**overrides)
     runtime = await build_runtime(
-        settings(**overrides),
+        config,
         store=store or MemoryStore(),
         http=httpx.AsyncClient(transport=issuer.transport()),
-        groups=FakeGroups(USERS),
+        groups=FakeGroups(USERS) if config.group_directory_url == "https://groups.test" else None,
         clock=clock,
     )
     app = create_app(runtime=runtime)

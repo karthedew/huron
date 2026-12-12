@@ -19,7 +19,6 @@ async def test_ping_reflects_the_pool(database_url: str) -> None:
     await store.connect()
     assert await store.ping() is True
     async with store.transaction() as tx:
-        await tx.files.upsert_many([])
         await tx.lock_catalog(uuid.uuid4())
     await store.close()
     await store.close()

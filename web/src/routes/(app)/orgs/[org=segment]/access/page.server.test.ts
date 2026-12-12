@@ -44,9 +44,18 @@ const GROUPS = {
 
 describe('/orgs/[org]/access load', () => {
 	it("returns the groups of the organization's roles", async () => {
-		vi.stubGlobal('fetch', fakeApi({ '/organizations/helio/grants': jsonResponse(GROUPS) }).fetch);
+		const users = [
+			{ user_id: '0192f2a4-0000-7000-8000-000000000123', scope: 'organization', role: 'reader' }
+		];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'/organizations/helio/grants': jsonResponse(GROUPS),
+				'/organizations/helio/user-grants': jsonResponse(users)
+			}).fetch
+		);
 		const data = await load(accessEvent());
-		expect(data).toEqual({ groups: GROUPS });
+		expect(data).toEqual({ groups: GROUPS, users });
 		expect(() => serializePageData(data)).not.toThrow();
 	});
 
@@ -55,7 +64,7 @@ describe('/orgs/[org]/access load', () => {
 			'fetch',
 			fakeApi({ '/organizations/helio/grants': problemResponse(403, 'FORBIDDEN') }).fetch
 		);
-		expect(await load(accessEvent())).toEqual({ groups: null });
+		expect(await load(accessEvent())).toEqual({ groups: null, users: [] });
 	});
 
 	it('conceals an organization that is gone as not found', async () => {

@@ -1,6 +1,7 @@
 # No moves and no file versioning
 
-Status: accepted (2026-10-29)
+Status: amended (2026-12-06). Catalog identifiers still cannot move. The storage owner now manages
+all file history and recovery. See the [metadata catalog amendment](../../IMPLEMENTATION_PLAN.md#amendment-2026-12-06-manage-raw-collection-metadata).
 
 ## Context
 

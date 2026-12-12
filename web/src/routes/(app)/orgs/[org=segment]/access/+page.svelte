@@ -2,6 +2,7 @@
 	import { Lock } from '@lucide/svelte';
 	import { ORGANIZATION_ROLES, type OrganizationRole } from '$api/types';
 	import Badge from '$design/components/Badge.svelte';
+	import UserGrants from '$design/components/UserGrants.svelte';
 	import { displayName } from '$lib/names';
 	import { ROLE_ABILITIES, ROLE_NAMES } from '$lib/roles';
 	import { pageTitle } from '$lib/title';
@@ -56,6 +57,7 @@
 				</li>
 			{/each}
 		</ul>
+		<UserGrants grants={data.users} />
 		{#if organization.declared}
 			<p class="mt-6 mb-0 max-w-3xl text-sm">
 				These groups are declared in the service configuration, as <code>groups.&lt;role&gt;</code>

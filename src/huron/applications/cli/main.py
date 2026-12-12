@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import socket
 import sys
 import time
 import webbrowser
@@ -16,7 +15,6 @@ from huron.applications.cli.config import Config, config_path
 from huron.applications.cli.prompts import QuestionaryPrompter
 from huron.applications.cli.services import Services
 from huron.applications.cli.state import StateDir, state_root
-from huron.core.storage.factory import storage_for
 from huron.pkg.clock import SystemClock
 
 __all__ = ["main"]
@@ -43,7 +41,5 @@ def main() -> None:
             prompter=QuestionaryPrompter(),
             sleep=time.sleep,
             open_browser=webbrowser.open,
-            hostname=socket.gethostname(),
-            storage_factory=lambda config: storage_for(config.acl_backend),
         )
         raise SystemExit(run(services, sys.argv[1:]))

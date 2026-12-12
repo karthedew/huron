@@ -9,7 +9,6 @@ from huron.applications.api.routes.v1.endpoints import (
     auth,
     catalogs,
     collections,
-    files,
     grants,
     namespaces,
     organizations,
@@ -27,7 +26,6 @@ for module in (
     catalogs,
     namespaces,
     collections,
-    files,
     admin,
 ):
     router.include_router(module.router)

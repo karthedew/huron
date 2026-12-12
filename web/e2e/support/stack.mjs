@@ -21,7 +21,6 @@ import {
 	CLIENT_ID,
 	CLIENT_SECRET,
 	INSTANCE_ID,
-	MOUNT_PREFIX,
 	PLATFORM_ADMIN_GROUP
 } from './fixture.mjs';
 
@@ -115,8 +114,7 @@ export function webOriginsFrom(env, fallback) {
 /**
  * Every setting of the API, on the memory store, trusting the fake IdP. No configuration file
  * (an empty `HURON_CONFIG_FILE` names none, even when the shell exports one): the API runs with
- * unmanaged organizations, which `seed.mjs` creates, and `share_root` is null throughout, so
- * share paths fall back to `MOUNT_PREFIX`.
+ * unmanaged organizations, which `seed.mjs` creates.
  * @param {Stack} stack
  * @returns {Record<string, string>}
  */
@@ -181,7 +179,6 @@ export function webEnvironment(stack) {
 		HURON_WEB_OIDC_CLIENT_SECRET: CLIENT_SECRET,
 		HURON_WEB_OIDC_SCOPES: 'openid profile email',
 		HURON_WEB_OIDC_LOGOUT: 'true',
-		HURON_WEB_MOUNT_PREFIX: MOUNT_PREFIX,
 		HURON_WEB_API_TIMEOUT_MS: '10000',
 		HURON_WEB_DOCS_DIR: stack.docsDir
 	};

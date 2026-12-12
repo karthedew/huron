@@ -320,6 +320,28 @@ text of D-1 to D-27 is unchanged apart from the pointers on D-9, D-10 and D-19.
   no organization and no `org_admin` grant; it loads the catalogs, namespaces and collections of the
   declared organizations and skips the fixture's undeclared ones (`astro`, `planetary`).
 
+### Amendment (2026-12-06): manage raw collection metadata
+
+[Epic #28](https://github.com/karthedew/huron/issues/28) tracks the transition from the NFS implementation on `main`.
+It is part of the [Huron Roadmap](https://github.com/karthedew/huron/issues/35).
+The decisions below describe the target. They take precedence over older storage and group-only requirements in sections 3–9.
+
+- **Hierarchy and lifecycle (D-1 to D-8).** Keep organizations, catalogs, nested namespaces, and collections.
+  Activation validates metadata. It requires no directory or files. Keep optimistic concurrency for metadata writes.
+- **Storage (D-17 to D-23).** Retire file inventories, commits, transfers, sidecars, mount checks, provisioning, and POSIX ACL management.
+  Keep metadata in PostgreSQL. Storage operators control access to raw bytes separately.
+  Upgrades must preserve catalog records, role mappings, schema versions, and audit history.
+  They must leave existing raw bytes and filesystem permissions intact.
+- **Authorization (D-9 to D-12).** Keep the five fixed Huron roles and OIDC login.
+  Each organization has its own role assignments. Catalogs inherit their organization's assignments.
+  Accept an LDAP group or a signed-in user as a grantee. Identify a user by the verified OIDC issuer and subject.
+  Apply the same scope and delegation checks to both. Login alone grants no role.
+- **Schema registry (D-13 to D-16).** Keep the catalog's pinned registry version as the default.
+  Allow an explicit registry version on a collection. Preserve existing inline overrides and organization boundaries.
+  A new version in the registry does not change existing assignments.
+- **Polaris.** Evaluate discovery from Polaris against the companion repository's Generic Table API and Icechunk extension.
+  The integration method remains open. Huron does not require Polaris to operate its catalog.
+
 ## 4. Architecture
 
 ### 4.1 Components

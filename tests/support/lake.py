@@ -5,8 +5,10 @@ from datetime import timedelta
 
 from huron.core.lake.bootstrap import Lake, LakeSettings, bootstrap, build_lake
 from huron.core.metastore.store import MemoryStore
+from huron.core.security.broker import CompanyIdentity
 from huron.core.security.rbac import Actor, Role
 from huron.pkg.clock import FrozenClock
+from tests.fakes.issuer import ISSUER
 from tests.support.clock import frozen
 
 PLATFORM_GROUP = "huron-platform-admins"
@@ -15,7 +17,8 @@ SETTINGS = LakeSettings(platform_admin_group=PLATFORM_GROUP, key_overlap=timedel
 
 def actor(subject: str, *groups: str) -> Actor:
     """An actor with the given groups."""
-    return Actor(subject, subject.title(), frozenset(groups))
+    identity = CompanyIdentity(f"sub-{subject}", subject, subject.title(), ISSUER)
+    return Actor(subject, subject.title(), frozenset(groups), identity.user_id)
 
 
 PLATFORM_ADMIN = actor("alice", PLATFORM_GROUP)
@@ -47,6 +50,10 @@ async def make_world(settings: LakeSettings = SETTINGS) -> World:
 async def seed(world: World) -> None:
     """Organization ``helio``, catalog ``heliophysics`` with grants, namespace ``solar-wind``."""
     lake = world.lake
+    async with world.store.transaction() as tx:
+        for account in (PLATFORM_ADMIN, ORG_ADMIN, CATALOG_ADMIN, CONTRIBUTOR, OTHER_CONTRIBUTOR):
+            assert account.user_id is not None
+            await tx.grants.remember_user(account.user_id, ISSUER, f"sub-{account.subject}")
     await lake.organizations.create(PLATFORM_ADMIN, "helio", "Heliophysics", "Sun and wind")
     await lake.grants.set_organization_role(
         PLATFORM_ADMIN, "helio", Role.ORG_ADMIN, ["helio-org-admins"]

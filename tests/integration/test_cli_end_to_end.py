@@ -1,14 +1,11 @@
-"""Section 1 of the plan, end to end: a real HTTP server over PostgreSQL, the CLI over a
-real directory standing in for the share, every role doing its part."""
+"""A CLI using company token exchange and a live HTTP service backed by PostgreSQL."""
 
 import asyncio
-import grp
 import io
 import json
-import os
 import socket
-import subprocess
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -23,18 +20,15 @@ from huron.applications.cli.config import Config
 from huron.applications.cli.services import Services
 from huron.applications.cli.state import StateDir, Tokens
 from huron.core.metastore.postgres import PostgresStore
-from huron.core.security.broker import TokenIssuer
-from huron.core.storage.factory import storage_for
 from tests.fakes.groups import FakeGroups
 from tests.fakes.issuer import FakeIssuer
 from tests.fakes.prompter import ScriptedPrompter
-from tests.support.api import INSTANCE_ID, USERS, settings
+from tests.support.api import USERS, settings
 from tests.support.cli import LoopThread
 from tests.support.clock import frozen
 from tests.support.postgres import truncate
 
 pytestmark = pytest.mark.integration
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "init-root.sh"
 
 
 class Stack:
@@ -46,11 +40,12 @@ class Stack:
         store = PostgresStore(database_url)
         self.loop.call(store.connect())
         self.clock = frozen()
+        self.issuer = FakeIssuer()
         self.runtime: Runtime = self.loop.call(
             build_runtime(
                 settings(store="postgres", database_url=database_url),
                 store=store,
-                http=httpx.AsyncClient(transport=FakeIssuer().transport()),
+                http=httpx.AsyncClient(transport=self.issuer.transport()),
                 groups=FakeGroups(USERS),
                 clock=self.clock,
             )
@@ -71,39 +66,29 @@ class Stack:
             if self.server.started:
                 break
             self.loop.call(asyncio.sleep(0.02))
-        self.share = home / "share"
-        self.share.mkdir()
-        group = grp.getgrgid(os.getgid()).gr_name
-        subprocess.run(
-            [
-                "bash",
-                str(SCRIPT),
-                str(self.share),
-                group,
-                f"http://127.0.0.1:{self.port}",
-                str(INSTANCE_ID),
-            ],
-            check=True,
-            capture_output=True,
-        )
         self.config_path = home / "config.yaml"
         Config(
             api_url=f"http://127.0.0.1:{self.port}",
             issuer="https://idp.test",
-            mount_prefix=str(self.share),
-            acl_backend="none",
         ).save(self.config_path)
         self.state = StateDir(home / "state")
         self.http = httpx.Client(timeout=10)
         self.prompter = ScriptedPrompter()
 
     def login(self, user: str) -> None:
-        ring = self.loop.call(self.runtime.ring())
-        issuer = TokenIssuer(
-            ring, self.clock, "https://huron.test", "huron", self.runtime.settings.token_ttl
+        response = self.http.post(
+            f"http://127.0.0.1:{self.port}/api/v1/auth/exchange",
+            json={"company_token": self.issuer.sign(user, now=self.clock.now().timestamp())},
         )
-        token, claims = issuer.issue(user, user, USERS[user])
-        self.state.write_tokens(Tokens(token, claims.exp.timestamp(), user, None))
+        response.raise_for_status()
+        identity = response.json()
+        self.state.write_tokens(
+            Tokens(
+                identity["huron_token"],
+                datetime.fromisoformat(identity["expires_at"]).timestamp(),
+                identity["subject"],
+            )
+        )
 
     def huron(self, *argv: str, expect: int = 0) -> str:
         out, err = io.StringIO(), io.StringIO()
@@ -119,8 +104,6 @@ class Stack:
             prompter=self.prompter,
             sleep=lambda _: None,
             open_browser=lambda _: None,
-            hostname="ws1",
-            storage_factory=lambda config: storage_for(config.acl_backend),
         )
         code = run(services, list(argv))
         assert code == expect, f"huron {' '.join(argv)} → {code}\n{err.getvalue()}"
@@ -143,7 +126,6 @@ def stack(database_url: str, tmp_path: Path) -> Iterator[Stack]:
 
 def test_every_role_end_to_end(stack: Stack, tmp_path: Path) -> None:
     stack.login("alice")
-    stack.huron("adm", "verify-mounts")
     stack.huron("create", "org", "helio")
     stack.huron("adm", "grant", "org_admin", "helio-org-admins", "--org", "helio")
     stack.login("bob")
@@ -176,40 +158,74 @@ def test_every_role_end_to_end(stack: Stack, tmp_path: Path) -> None:
     stack.huron("catalog", "heliophysics")
     stack.prompter.answers.extend(["Run 7", "Solar wind", "parker", *([False] * 7)])
     stack.huron("create", "collection", "solar-wind.run7")
-    directory = stack.share / "helio" / "heliophysics" / "solar-wind" / "run7"
-    assert json.loads((directory / "metadata.json").read_text())["metadata"]["mission"] == "parker"
-    data = tmp_path / "data"
-    data.mkdir()
-    for name in ("a.txt", "b.txt", "c.txt"):
-        (data / name).write_text(name)
-    stack.huron("add", str(data), "--recursive")
-    stack.huron("push", "-m", "three files")
-    assert sorted(p.name for p in directory.iterdir()) == [
-        "a.txt",
-        "b.txt",
-        "c.txt",
-        "metadata.json",
-    ]
     stack.prompter.answers.extend(
         [None, None, None, False, False, False, False, True, "wind, sun", False, False]
     )
     stack.huron("edit", "meta")
     stack.huron("publish", "meta")
-    (data / "d.txt").write_text("d")
-    stack.huron("add", str(data / "d.txt"))
-    copy = stack.state.read_copy(Config.load(stack.config_path, {}).current_collection or "")
-    assert copy is not None
-    stack.state.write_copy(copy.__class__(copy.collection_id, copy.identifier, 3, copy.path))
-    stack.huron("push", expect=6)
-    stack.huron("pull")
-    stack.huron("push")
-
     stack.login("erin")
     assert "run7" in stack.huron("--catalog", "heliophysics", "search", "-q", "run")
-    listed = json.loads(stack.huron("-o", "json", "get", "files", "solar-wind.run7"))
-    assert [f["rel_path"] for f in listed] == ["a.txt", "b.txt", "c.txt", "d.txt"]
-    stack.huron("checkout", "solar-wind.run7")
-    stack.huron("add", str(data / "a.txt"), "--as", "e.txt")
-    stack.huron("push", expect=4)
-    sidecar = json.loads((directory / "metadata.json").read_text())
-    assert sidecar["metadata"]["keywords"] == ["wind", "sun"]
+    meta = json.loads(stack.huron("-o", "json", "get", "meta", "solar-wind.run7"))
+    assert meta["metadata"]["keywords"] == ["wind", "sun"]
+    stack.huron("delete", "collection", "solar-wind.run7", "--yes", expect=4)
+    stack.login("dave")
+    stack.huron("delete", "collection", "solar-wind.run7", "--yes")
+    stack.huron("describe", "collection", "solar-wind.run7", expect=5)
+
+
+def test_direct_grantee_can_pin_and_clear_an_exact_schema_version(
+    stack: Stack, tmp_path: Path
+) -> None:
+    stack.login("mallory")
+    account = json.loads(stack.huron("-o", "json", "whoami"))
+    assert account["groups"] == [] and account["roles"] == []
+    user_id = account["user_id"]
+    stack.login("alice")
+    stack.huron("create", "org", "helio")
+    stack.huron("adm", "grant", "contributor", "--user", user_id, "--org", "helio")
+    stack.huron("create", "catalog", "heliophysics", "--org", "helio")
+    stack.huron("create", "namespace", "heliophysics.solar-wind", "--allow-collections")
+    inherited = json.loads(
+        stack.huron("-o", "json", "get", "user-grants", "--catalog", "heliophysics")
+    )
+    assert inherited == [{"role": "contributor", "scope": "organization", "user_id": user_id}]
+    base = json.loads(stack.huron("-o", "json", "get", "schemas"))[0]["id"]
+    schema = tmp_path / "schema.json"
+    schema.write_text(
+        json.dumps(
+            {"type": "object", "required": ["orbit"], "properties": {"orbit": {"type": "integer"}}}
+        )
+    )
+    stack.huron("adm", "publish", "schema", "helio", "orbit", str(schema), "--extends", base)
+    pin = json.loads(stack.huron("-o", "json", "get", "schemas", "helio"))[0]["id"]
+
+    stack.login("mallory")
+    stack.huron("catalog", "heliophysics")
+    metadata = tmp_path / "metadata.json"
+    original = {"title": "Orbit", "description": "A test observation", "orbit": 7}
+    metadata.write_text(json.dumps(original))
+    stack.huron(
+        "create", "collection", "solar-wind.run", "--metadata", str(metadata), "--schema", pin
+    )
+    assert json.loads(stack.huron("-o", "json", "describe", "collection"))["schema_id"] == pin
+    stack.huron("unset", "schema")
+    cleared = json.loads(stack.huron("-o", "json", "describe", "collection"))
+    assert cleared["schema_id"] is None and cleared["schema"]["id"] == base
+    metadata.write_text(json.dumps({**original, "orbit": "wrong type"}))
+    stack.huron("edit", "meta", "--file", str(metadata))
+    stack.huron("set", "schema", pin, expect=7)
+    assert json.loads(stack.huron("-o", "json", "get", "meta"))["draft"]["orbit"] == "wrong type"
+    metadata.write_text(json.dumps({**original, "orbit": 8}))
+    stack.huron("edit", "meta", "--file", str(metadata))
+    stack.huron("set", "schema", pin)
+    pinned = json.loads(stack.huron("-o", "json", "describe", "collection"))
+    assert pinned["schema_id"] == pin and pinned["metadata"]["orbit"] == 8
+    assert pinned["version"] == cleared["version"] + 1
+    assert json.loads(stack.huron("-o", "json", "get", "meta"))["draft"] is None
+
+    same_token = stack.state.read_tokens()
+    assert same_token is not None
+    stack.login("alice")
+    stack.huron("adm", "revoke", "contributor", "--user", user_id, "--org", "helio")
+    stack.state.write_tokens(same_token)
+    stack.huron("describe", "collection", "solar-wind.run", expect=5)

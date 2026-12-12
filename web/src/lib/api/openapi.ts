@@ -48,8 +48,6 @@ export interface CatalogOut {
 	namespace_count: number;
 	organization: string;
 	schema: SchemaRefOut;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
 	version: number;
 }
 
@@ -57,6 +55,8 @@ export interface CatalogOut {
 export interface CollectionIn {
 	metadata?: Record<string, unknown> | null;
 	name: string;
+	/** Format: uuid. */
+	schema_id?: string | null;
 }
 
 /** A collection. */
@@ -67,51 +67,29 @@ export interface CollectionOut {
 	/** Format: date-time. */
 	created_at: string;
 	created_by: string;
-	file_count: number;
 	id: string;
 	identifier: string;
 	metadata: Record<string, unknown>;
 	name: string;
 	namespace: string;
 	organization: string;
-	path: string | null;
 	problems: ProblemOut[];
 	schema: SchemaRefOut;
+	/** Format: uuid. */
+	schema_id?: string | null;
 	schema_override: Record<string, unknown> | null;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
 	state: string;
 	/** Format: date-time. */
 	updated_at: string;
 	version: number;
 }
 
-/** A metadata merge patch and/or a schema override (``null`` clears the override). */
+/** Update metadata, the registry pin, or the inline override. Null clears an assignment. */
 export interface CollectionPatch {
 	metadata?: Record<string, unknown> | null;
+	/** Format: uuid. */
+	schema_id?: string | null;
 	schema_override?: Record<string, unknown> | null;
-}
-
-/** An applied commit. */
-export interface CommitOut {
-	actor: string;
-	adds: number;
-	base_version: number;
-	/** Format: date-time. */
-	created_at: string;
-	host: string;
-	id: string;
-	message: string | null;
-	new_version: number;
-	removes: number;
-}
-
-/** What a successful commit answers; a dry run answers what the commit would make. */
-export interface CommitResultOut {
-	/** The commit's id; null for a dry run. */
-	commit_id: string | null;
-	file_count: number;
-	version: number;
 }
 
 /** Groups per role on a catalog, inherited ones included. */
@@ -137,17 +115,6 @@ export interface ExchangeOut {
 	name: string;
 	subject: string;
 	token_type?: string;
-}
-
-/** A recorded file. */
-export interface FileOut {
-	commit_id: string;
-	/** Format: date-time. */
-	recorded_at: string;
-	recorded_by: string;
-	rel_path: string;
-	sha256: string;
-	size: number;
 }
 
 /** The result of replacing a role's groups. */
@@ -185,12 +152,7 @@ export interface HTTPValidationError {
 	detail?: ValidationError[];
 }
 
-/**
- * The liveness answer.
- * 
- * ``organizations_managed`` is whether the service configuration declares the organizations:
- * the CLI then looks for an organization's directory only where its declaration puts it.
- */
+/** Service identity, health and organization configuration mode. */
 export interface Health {
 	instance_id: string;
 	organizations_managed: boolean;
@@ -218,7 +180,6 @@ export interface NamespaceOut {
 	/** Format: date-time. */
 	created_at: string;
 	created_by: string;
-	disk_path: string;
 	id: string;
 	identifier: string;
 	name: string;
@@ -226,8 +187,6 @@ export interface NamespaceOut {
 	organization: string;
 	parent: string;
 	path: string;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
 	version: number;
 }
 
@@ -261,14 +220,8 @@ export interface OrganizationOut {
 	declared: boolean;
 	description: string;
 	display_name: string;
-	/** The NFS export the configuration names, if any. */
-	export: string | null;
 	id: string;
 	name: string;
-	/** The organization's directory, root/name. */
-	path: string | null;
-	/** The configured parent of the organization's directory. */
-	root: string | null;
 	version: number;
 }
 
@@ -291,6 +244,9 @@ export interface RecomputeOut {
 	changed: number;
 	incomplete: number;
 }
+
+/** A fixed bundle of privileges granted to LDAP groups. */
+export type Role = 'platform_admin' | 'org_admin' | 'catalog_admin' | 'contributor' | 'reader';
 
 /** One role the caller holds. */
 export interface RoleOut {
@@ -347,6 +303,14 @@ export type SortField = 'name' | 'created_by' | 'created_at';
 /** The lifecycle state of a collection. */
 export type State = 'draft' | 'active' | 'incomplete';
 
+/** One direct user assignment and where it was granted. */
+export interface UserGrantOut {
+	role: string;
+	scope: string;
+	/** Format: uuid. */
+	user_id: string;
+}
+
 export interface ValidationError {
 	ctx?: Record<string, unknown>;
 	input?: unknown;
@@ -361,4 +325,6 @@ export interface WhoAmI {
 	name: string;
 	roles: RoleOut[];
 	subject: string;
+	/** Format: uuid. */
+	user_id?: string | null;
 }

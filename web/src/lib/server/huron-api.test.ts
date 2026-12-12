@@ -6,10 +6,8 @@ import {
 	auditFixture,
 	catalogFixture,
 	collectionFixture,
-	commitFixture,
 	connectionReset,
 	fakeFetch,
-	fileFixture,
 	hangingAnswer,
 	jsonResponse,
 	jsonTextResponse,
@@ -171,18 +169,6 @@ describe('HuronApi URLs', () => {
 		],
 		['collection', (api) => api.collection(ID), `/api/v1/collections/${ID}`, collectionFixture()],
 		['collectionSchema', (api) => api.collectionSchema(ID), `/api/v1/collections/${ID}/schema`, {}],
-		[
-			'files',
-			(api) => api.files(ID, { limit: 50 }),
-			`/api/v1/collections/${ID}/files?limit=50`,
-			pageFixture([fileFixture()], 'next')
-		],
-		[
-			'commits',
-			(api) => api.commits(ID),
-			`/api/v1/collections/${ID}/commits`,
-			pageFixture([commitFixture(), commitFixture({ message: null })])
-		],
 		['collectionLog', (api) => api.collectionLog(ID), `/api/v1/collections/${ID}/log`, page],
 		[
 			'search',

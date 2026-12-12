@@ -1,11 +1,5 @@
 import { expect } from '@playwright/test';
-import {
-	CATALOGS,
-	MOUNT_PREFIX,
-	NAMESPACES,
-	ORGANIZATIONS,
-	visibleOrganizations
-} from './support/fixture.mjs';
+import { CATALOGS, NAMESPACES, ORGANIZATIONS, visibleOrganizations } from './support/fixture.mjs';
 import { ApiSession, VIEWPORTS, horizontalOverflow, signIn, test } from './support/harness.ts';
 
 /** The `next_cursor` of an API page answer. */
@@ -106,7 +100,6 @@ test.describe('an organization', () => {
 			main.getByText('The Sun, the solar wind and the space environment.')
 		).toBeVisible();
 		// The e2e API declares no organizations, so the directory is under the mount prefix.
-		await expect(main.getByText(`${MOUNT_PREFIX}/helio`, { exact: true })).toBeVisible();
 		await expect(main.getByText('Declared in the service configuration.')).toHaveCount(0);
 		const sections = main.getByRole('navigation', { name: 'Organization' });
 		await expect(sections.getByRole('link')).toHaveText(['Catalogs2', 'Access', 'CLI']);
@@ -205,9 +198,7 @@ test.describe('an organization', () => {
 		const hint = main.getByRole('region', { name: 'Create a catalog in this organization' });
 		await expect(hint.getByText('huron create catalog <name> --org planetary')).toBeVisible();
 		await expect(
-			hint.getByText(
-				'This website is read-only; changes are made with the huron CLI on a machine that mounts the share.'
-			)
+			hint.getByText('This website is read-only. Use the huron CLI to make changes.')
 		).toBeVisible();
 		await hint.getByRole('button', { name: 'Copy: Create a catalog in this organization' }).click();
 		await expect(hint.getByRole('status')).toHaveText('Copied');

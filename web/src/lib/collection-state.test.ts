@@ -7,25 +7,23 @@ describe('statePresentation', () => {
 		expect(statePresentation('incomplete')).toEqual({
 			label: 'Incomplete',
 			tone: 'warn',
-			explanation:
-				"The catalog's schema now requires fields this collection lacks. Its files are unaffected."
+			explanation: "The catalog's schema now requires fields this collection lacks."
 		});
 		expect(statePresentation('draft')).toMatchObject({ label: 'Draft', tone: 'neutral' });
 		expect(statePresentation('draft').explanation).toBe(
-			'Reserved, not yet activated: no directory or files on the share; visible to contributors only.'
+			'Only contributors and administrators can see this draft until activation.'
 		);
 	});
 
 	it('explains an incomplete collection whose schema override no longer fits', () => {
-		expect(statePresentation('incomplete', { overrideIncompatible: true })).toEqual({
+		expect(statePresentation('incomplete', { schemaIncompatible: true })).toEqual({
 			label: 'Incomplete',
 			tone: 'warn',
-			explanation:
-				"Its schema override no longer fits the catalog's schema. Its files are unaffected."
+			explanation: 'The collection and catalog schemas have conflicting requirements.'
 		});
-		expect(statePresentation('draft', { overrideIncompatible: true }).label).toBe('Draft');
-		expect(statePresentation('incomplete', { overrideIncompatible: false }).explanation).toBe(
-			"The catalog's schema now requires fields this collection lacks. Its files are unaffected."
+		expect(statePresentation('draft', { schemaIncompatible: true }).label).toBe('Draft');
+		expect(statePresentation('incomplete', { schemaIncompatible: false }).explanation).toBe(
+			"The catalog's schema now requires fields this collection lacks."
 		);
 	});
 

@@ -4,14 +4,11 @@ import {
 	COLLECTIONS,
 	NAMESPACES,
 	ORGANIZATIONS,
-	RUN001_FILE_COUNT,
 	USERNAMES,
 	USERS,
 	collection,
 	collectionIdentifier,
-	fileSha256,
 	namespaceIdentifier,
-	recordedFiles,
 	searchMatches,
 	visibleCatalogs,
 	visibleOrganizations,
@@ -90,39 +87,9 @@ test('namespaces and collections are where the fixture puts them', async () => {
 		expect(found.body, identifier).toMatchObject({
 			identifier,
 			state: expected.state,
-			created_by: expected.createdBy,
-			file_count: recordedFiles(expected).length
+			created_by: expected.createdBy
 		});
 	}
-});
-
-test('recorded files carry the fixture sizes and hashes', async () => {
-	const erin = await ApiSession.as('erin');
-	for (const identifier of [
-		'heliophysics.solar-wind.ace.mag-l2-2024',
-		'heliophysics.fields.run001'
-	]) {
-		const expected = collection(identifier);
-		const found = await erin.get(collectionPath(identifier));
-		const id = field(found.body, 'id');
-		const files = await erin.get(`collections/${id}/files?limit=500`);
-		const recorded = items(files.body).map((file) => ({
-			relPath: field(file, 'rel_path'),
-			size: field(file, 'size'),
-			sha256: field(file, 'sha256')
-		}));
-		expect(recorded, identifier).toEqual(
-			expect.arrayContaining(
-				recordedFiles(expected).map(({ relPath, size }) => ({
-					relPath,
-					size,
-					sha256: fileSha256(identifier, relPath)
-				}))
-			)
-		);
-		expect(recorded).toHaveLength(recordedFiles(expected).length);
-	}
-	expect(recordedFiles(collection('heliophysics.fields.run001'))).toHaveLength(RUN001_FILE_COUNT);
 });
 
 test('the catalog search finds what the fixture says it finds', async () => {

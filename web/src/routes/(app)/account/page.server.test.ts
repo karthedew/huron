@@ -66,6 +66,7 @@ describe('/account load', () => {
 		vi.stubGlobal('fetch', api.fetch);
 		expect(await load(accountEvent().event)).toEqual({
 			organization: 'helio',
+			userId: whoamiFixture().user_id,
 			roleSentences: [
 				{
 					key: `organization:${HELIO.id}:org_admin`,
@@ -106,6 +107,7 @@ describe('/account load', () => {
 		);
 		expect(await load(accountEvent().event)).toEqual({
 			organization: 'helio',
+			userId: null,
 			roleSentences: null
 		});
 		expect(log).toHaveBeenCalledTimes(3);

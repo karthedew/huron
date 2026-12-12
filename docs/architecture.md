@@ -1,36 +1,31 @@
 # Architecture
 
-Huron catalogs raw scientific data on an NFS share and controls who can read and write it. The
-service records organizations, catalogs, namespaces, collections, files, grants and the audit log
-in PostgreSQL. It never opens the share. The `huron` CLI runs on the machines that mount the share,
-and it is the only part that writes files and directories there. The web is a read-only view of
-the catalog in a browser. This page describes each part, the rules between the parts, where each
-part keeps its state, and how the parts work together. The [glossary](user-guide.md#glossary)
-defines the Huron terms.
+Huron manages collection metadata and controls access to that metadata. The CLI and read-only
+web use the same API. PostgreSQL holds the catalog, schemas, accounts, grants and audit history.
+Raw data and storage permissions stay with the storage owner.
 
 ## Components
 
 <figure class="architecture-components">
   <picture>
     <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/components-compact.svg" width="360" height="920" />
-    <img src="/docs/diagrams/components.svg" width="720" height="584" alt="Clients call the API, which stores records in PostgreSQL. The browser uses the web. Only the CLI accesses NFS. The API checks company tokens and reads groups." />
+    <img src="/docs/diagrams/components.svg" width="720" height="584" alt="The CLI and web call the API. PostgreSQL holds catalog records. Raw storage is independent." />
   </picture>
   <figcaption>Catalog requests, identity checks and file access follow separate paths.</figcaption>
 </figure>
 
 The CLI and web sign in with the company OIDC provider. Each exchanges its company ID token at the
-API for a Huron token. The API checks the ID token and calls the group directory at each exchange.
-The web then reads the catalog through the API. Only the CLI touches the share.
+API for a Huron token. The API verifies the ID token. It reads LDAP groups only when a directory is configured.
 
 | Part | Runs on | Does |
 | --- | --- | --- |
-| `huron-api` | OpenShift, from the Helm chart or the kustomize base | Exchanges company ID tokens for Huron tokens. Records the catalog, the schema registry, the grants and the audit log. Has no access to the share. |
+| `huron-api` | OpenShift, from the Helm chart or the kustomize base | Exchanges company ID tokens for Huron tokens. Records the catalog, schema registry, grants and audit log. |
 | PostgreSQL | OpenShift or a managed server | Holds the schema `huron`, which is the catalog of record. |
-| `huron` CLI | The machines that mount the share | Signs the user in, browses, creates directories with their ACLs, copies files onto the share, commits them, and checks for drift. |
+| `huron` CLI | A user's machine | Browses records, publishes metadata and administers grants and schemas. |
 | `huron-web` | A Node.js server, next to the API | Signs people in with the company OIDC provider and shows the catalog. It only reads. It also serves this documentation at `/docs`. |
 | Company OIDC provider | External | Issues the company ID token that the CLI and the web exchange. |
 | Group directory | External | Answers `GET <group_directory_url>/users/{username}/groups` with `{"groups": [...]}`. |
-| NFS share | External | One or more exports that hold the directory of each organization. |
+| Raw storage | External | Holds data and enforces its own permissions. |
 
 ## The service
 
@@ -40,9 +35,8 @@ PostgreSQL and `httpx.AsyncClient` for the OIDC provider and the group directory
 
 The routes are these:
 
-- `/api/v1/...`: the catalog, the grants, the schemas, the commits, search and the token exchange.
-- `/healthz`: liveness. It reports the `instance_id` that the markers on the share must name, and
-  `organizations_managed`.
+- `/api/v1/...`: the catalog, grants, schemas, search, audit and token exchange.
+- `/healthz`: liveness. It reports `instance_id` and `organizations_managed`.
 - `/readyz`: readiness. It answers 503 until the database and the signing keys are usable.
 - `/.well-known/openid-configuration` and `/jwks.json`: discovery documents, so that other systems
   can check Huron tokens.
@@ -58,7 +52,7 @@ The bootstrap (`core/lake/bootstrap.py`) runs in one transaction under an adviso
 replicas that start together run it one after the other. It does these steps:
 
 1. It seeds the `huron-base` schema.
-2. It seeds the Platform Admin grant for `platform_admin_group`.
+2. It seeds the configured Platform Admin group, if present.
 3. It makes sure that a current signing key exists.
 4. It reconciles the declared organizations (see [Configuration](#configuration)).
 
@@ -67,11 +61,11 @@ A second run with the same configuration writes nothing.
 The service has three packages in `core`:
 
 - `core.lake` is the domain. It has one package for each area: organizations, catalogs,
-  namespaces, collections, files, schemas and audit. Each operation takes the actor and checks the
+  namespaces, collections, schemas and audit. Each operation takes the actor and checks the
   privilege of the actor in the same transaction as the change.
 - `core.security` has two parts. `broker` checks company ID tokens, gets the groups of the user,
   and issues and checks Huron tokens. `rbac` holds the five roles, their privileges and the
-  `Authorizer`, which maps the groups of an actor to roles through the current grants.
+  `Authorizer`, which resolves group and user grants at their scopes.
 - `core.metastore` holds the adapters of the lake ports. `PostgresStore` uses asyncpg and
   hand-written SQL. `MemoryStore` keeps the same data in memory. The setting `store` (`postgres`
   or `memory`) selects one. The unit tests and the web's end-to-end stack use the memory store.
@@ -82,12 +76,12 @@ Every store passes the same contract test suite, against PostgreSQL and against 
 
 Each request to `/api/v1` carries `Authorization: Bearer <Huron token>`, except the token
 exchange. The service checks the token with its key ring. It then makes an actor from the
-subject, the name and the groups of the token. The lake operation then asks the `Authorizer`
-for the roles of those groups, from the grants table as it is now.
+account ID, username, display name and groups. The lake operation checks the current grants for
+that account and its groups.
 
 These rules follow from that design:
 
-- A revoked grant applies to the next request.
+- The next request cannot use a revoked grant.
 - A change to LDAP membership applies at the next sign-in, because the token carries the groups
   from the time of the exchange.
 - An object that the actor cannot see answers 404, not 403.
@@ -99,31 +93,8 @@ describes the roles from the view of a user.
 ## The CLI
 
 The CLI (`src/huron/applications/cli/`) is a synchronous Typer application. It talks to the API
-over HTTPS with `httpx`. It talks to the share through the local mount, with the package
-`core.storage`:
-
-- `layout.py` maps identifiers to paths and paths to identifiers.
-- `aclplan.py` computes the mode and POSIX ACL of each kind of directory from the effective
-  groups of the catalog.
-- `posix.py` (`PosixStorage`) does the disk operations. `memory.py` is a fake with the same
-  contract, for tests.
-- `marker.py` reads and checks the `.huron` marker files.
-- `check.py` compares what the service records with what is on the share, for `huron adm check`.
-
-All disk access goes through `Mount` (`cli/mount.py`). `Mount` gets the root of the organization
-from the API and resolves each absolute path. It checks the marker of the organization before it
-gives a path to a command. The marker must name the `instance_id` that `GET /healthz` reports. A
-per-organization marker must also name the organization. Thus a CLI that points at another
-service writes nothing, and the CLI writes nothing into an export at the wrong root.
-
-The CLI creates catalog and namespace directories after the service records them. For a collection,
-the service reserves a draft first. The CLI creates its directory before the service activates it.
-All these directories belong to the user who runs the CLI. The storage admin prepares the organization
-directories with [`huron adm provision-orgs`](/docs/reference/cli/adm/#huron-adm-provision-orgs).
-
-Enforcement is contain-and-detect. A contributor can write into a collection directory without the
-CLI, and the service trusts the sizes and hashes that the CLI reports. `huron adm check` finds the
-drift. [Reading `huron adm check`](operator.md#reading-huron-adm-check) explains each finding.
+over HTTPS with `httpx`. It keeps its settings, tokens, selected collection and metadata drafts on
+the user's machine. Every hierarchy or metadata change goes through the API.
 
 ## The web
 
@@ -168,35 +139,32 @@ validator and the naming rules), `core` and `applications`. Import-linter contra
 
 1. `huron.pkg` imports no other `huron` package.
 2. `huron.schema` imports only `huron.pkg`.
-3. `core.security` does not import `core.lake`, `core.metastore`, `core.storage` or
-   `applications`.
-4. `core.lake` does not import `core.metastore`, `core.storage` or `applications`.
+3. `core.security` does not import `core.lake`, `core.metastore` or `applications`.
+4. `core.lake` does not import `core.metastore` or `applications`.
 5. Only `applications` import `core.metastore`.
-6. The API does not import the CLI or `core.storage`.
+6. The API does not import the CLI.
 7. The CLI does not import the API, `core.metastore` or `core.security.broker`.
 8. The `models` module of a lake area does not import the operation modules of any area.
 
 ```text
   applications.api ---> core.lake, core.security, core.metastore
-  applications.cli ---> core.storage, core.lake models, core.security.rbac
+  applications.cli ---> core.lake models, core.security.rbac
 
   core.metastore   ---> core.lake, core.security
-  core.storage     ---> core.lake models, core.security.rbac
   core.lake        ---> core.security.rbac
   core.security    ---> schema, pkg
   schema           ---> pkg
 ```
 
-Rule 6 is the reason that the API cannot touch the share. Rule 7 is the reason that the CLI uses
-the database only through the API.
+The CLI accesses the database only through the API.
 
 ## Where state lives
 
 | State | Where | Notes |
 | --- | --- | --- |
-| The catalog, recorded files, commits, schemas, grants, the audit log and the signing keys | PostgreSQL, schema `huron` | The catalog of record. Back it up. |
-| File bytes, `metadata.json` sidecars and `.huron` markers | The share | Only the CLI writes here. Huron keeps no file versions. |
-| The service configuration and the declared organizations | The file that `HURON_CONFIG_FILE` names, and `HURON_*` variables | Roots are configuration, not database rows. |
+| The catalog, schemas, grants, accounts, audit log and signing keys | PostgreSQL, schema `huron` | The catalog of record. Back it up. |
+| Raw bytes | External storage | The storage owner controls access. |
+| The service configuration | The file that `HURON_CONFIG_FILE` names and `HURON_*` variables | See the operator guide. |
 | The CLI configuration and the current organization, catalog and collection | `$XDG_CONFIG_HOME/huron/config.yaml` (mode 0600) | `huron config` shows and sets the keys. `huron org`, `huron catalog` and `huron checkout` set the current values. |
 | Tokens and working copies | `$XDG_STATE_HOME/huron/` (mode 0700) | See below. |
 | Web sessions | The memory of the web process | Lost on restart. |
@@ -206,7 +174,6 @@ The default of `$XDG_CONFIG_HOME` is `~/.config`, and the default of `$XDG_STATE
 
 - `tokens.json` (mode 0600): the Huron token, its expiry and the company refresh token.
 - `collections/<collection id>/copy.json`: the working copy and the version that it holds.
-- `collections/<collection id>/stage.json`: the stage of that working copy.
 - `collections/<collection id>/metadata.draft.json`: the metadata draft, when there is one.
 
 The CLI refuses to read `tokens.json` when another user owns it, or when its mode gives any access
@@ -231,8 +198,8 @@ The service does these steps in `TokenExchange` (`core/security/broker/exchange.
 
 1. It checks the signature of the ID token against the keys that the company issuer publishes.
    It also checks the issuer and the audience (`company_issuer`, `company_audience`).
-2. It gets the LDAP groups of the user from the group directory.
-3. It issues a Huron token, signed with ES256, that carries the subject, the name and the groups.
+2. It identifies the account by verified issuer and subject. It gets the groups if a directory is configured.
+3. It issues an ES256 token with the account ID, username, name and groups.
    The token is valid for `token_ttl_seconds` (8 hours by default).
 4. It writes the `broker.exchange` log line.
 
@@ -245,50 +212,13 @@ The web server uses the authorization code flow with PKCE (S256). It seals the s
 into a short-lived cookie. After the callback, the server exchanges the ID token and keeps the
 Huron token in a new session.
 
-## A push
+## Publishing metadata
 
-A push copies the stage of the current collection onto the share and records it in one commit.
-The code is `push` in `cli/sync.py`.
+The CLI reads the collection and sends a JSON merge patch with its version in `If-Match`. The API
+checks authorization and locks the collection. It composes the effective schema, validates the
+new values and writes the revision and audit events in one transaction.
 
-```text
-  huron push
-    1. lock the working copy
-    2. GET  /api/v1/collections/{id}     stop if the version is not the base
-    3. POST .../commits?dry_run=true     the service checks, changes nothing
-    4. check the marker, copy each file  <rel_path>.huron-part, fsync, rename
-    5. POST .../commits                  base_version, adds, removes, host
-    6. delete the files of the removals  only after the commit
-    7. empty the stage, record the new version
-```
-
-1. The CLI locks the working copy, so that two pushes of one working copy cannot run together.
-2. The CLI reads the collection. When its version is not the version of the working copy, the push
-   stops with `BASE_VERSION_CONFLICT`. The push also stops when the collection is a draft.
-3. The CLI sends the commit as a dry run. The service checks the right to write files, the state,
-   the base version and the paths, exactly as for a real commit, and changes nothing. A refusal
-   stops the push before the CLI copies a byte.
-4. `Mount` checks the marker. The CLI then copies each staged file to `<rel_path>.huron-part` while
-   it calculates the SHA-256, calls `fsync` and renames the part file into place. After each file,
-   the stage records the size and the hash.
-5. The CLI sends the commit with `base_version`, the adds (path, size and SHA-256), the removals,
-   the host name and the message. The service applies the commit in one transaction, or it refuses
-   all of it.
-6. The CLI deletes from the share each file that the commit took out of the record. A failure
-   here is only a warning.
-7. The CLI empties the stage and records the new version in the working copy.
-
-When the commit request fails without a problem document, the CLI reads the collection again. If
-the version increased and the service recorded each added file with its hash, the CLI accepts the
-commit as done.
-
-The dry run and the real commit use separate transactions. The dry run does not reserve the
-version while the CLI copies files. Another change can make the real commit fail. Copied files
-stay on the share after such a failure, including replacements of existing files.
-[When a push stops](concepts/raw-ingest.md#when-a-push-stops) explains the possible outcomes.
-
-A repeated push does not copy a file again when the file on the share already has the recorded
-size and hash. [Staging and pushing files](user-guide.md#staging-and-pushing-files) and
-[`huron push`](/docs/reference/cli/push/) describe the commands.
+See [Metadata and schemas](concepts/metadata-and-schemas.md) for pinning, overrides and validation.
 
 ## Configuration
 
@@ -325,33 +255,9 @@ Without the key, the service is in unmanaged mode, and platform admins create or
 `huron create org`. [Declared organizations](operator.md#declared-organizations) gives the fields
 and the rules. ADR 0007 (`docs/adr/0007-declared-organizations.md`) records the decision.
 
-The CLI has its own configuration, `config.yaml`. Its keys are `api_url`, `issuer`, `client_id`,
-`mount_prefix` and `acl_backend`. The variables `HURON_API_URL`, `HURON_ISSUER`, `HURON_CLIENT_ID`
-and `HURON_MOUNT_PREFIX` override the file. The web reads only environment variables, such as
-`ORIGIN`, `HURON_API_URL` and `HURON_WEB_OIDC_ISSUER`.
-
-## Organizations and their roots
-
-The service configuration can give an organization a `root`. The directory of the organization is
-then `<root>/<name>`. Without a root, the directory is `<mount_prefix>/<name>`, where
-`mount_prefix` is a setting of the CLI. Below the directory of the organization, the layout is
-`<catalog>/<namespace...>/<collection>`.
-
-The service never opens a root. The API reports paths relative to a root, which start with the name
-of the organization. It also reports the root: `root` and `path` on an organization, and
-`share_root` on its catalogs, namespaces and collections. The CLI and the web join `share_root` and
-the relative path. When `share_root` is `null`, they use their own mount prefix.
-
-```text
-  organizations:                         on a machine that runs the CLI
-    - {name: helio, root: /data1/huron}  -> /data1/huron/helio/heliophysics/...
-    - {name: geo,   root: /data1/huron}  -> /data1/huron/geo/geoscience/...
-    - {name: astro}  (no root)           -> <mount_prefix>/astro/...
-```
-
-[Where your files are](user-guide.md#where-your-files-are) describes the paths for a user.
-[The mount prefix, for organizations without a root](operator.md#the-mount-prefix-for-organizations-without-a-root)
-describes the marker at the mount prefix.
+The CLI configuration keys are `api_url`, `issuer` and `client_id`. The variables `HURON_API_URL`,
+`HURON_ISSUER` and `HURON_CLIENT_ID` override the file. The web reads environment variables such
+as `ORIGIN`, `HURON_API_URL` and `HURON_WEB_OIDC_ISSUER`.
 
 ## Deployment
 
@@ -369,7 +275,8 @@ in both the API pod mounts no share.
 
 Both migration Jobs run `alembic upgrade head`. The revisions are in `migrations/versions/`:
 `0001_huron` is the first schema, and `0002_organization_catalog_roles` lets the three catalog
-roles have grants at organization scope. The web image comes from `web/Containerfile`, with
+roles have grants at organization scope. `0003_metadata_catalog` archives the inventory and adds
+accounts, direct grants and collection schema pins. The web image comes from `web/Containerfile`, with
 `docs/` as the build context `docs`. [Deploying](operator.md#deploying) and
 `deploy/README.md` give the steps.
 
@@ -425,4 +332,3 @@ These documents decide the design. When this page and one of them disagree, the 
 - [API error codes](api-errors.md)
 - [CLI reference](/docs/reference/cli/)
 - [How Huron works](concepts/how-huron-works.md) and the other concept pages
-- [The push, step by step](concepts/raw-ingest.md#the-push-step-by-step)

@@ -16,8 +16,7 @@ async function show(route = '/(app)/orgs/[org=segment]') {
 		props: {
 			data: {
 				...catalogPageData(),
-				organizationDetails: organizationFixture(),
-				organizationPath: '/projects/huron/helio'
+				organizationDetails: organizationFixture()
 			},
 			params: { org: 'helio' },
 			children: createRawSnippet(() => ({ render: () => '<p>The tab</p>' }))

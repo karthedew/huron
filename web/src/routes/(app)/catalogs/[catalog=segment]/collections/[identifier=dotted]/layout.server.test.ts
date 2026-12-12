@@ -22,8 +22,7 @@ vi.mock('$env/dynamic/private', () => ({
 		ORIGIN: 'http://localhost:4173',
 		HURON_API_URL: 'http://127.0.0.1:8197',
 		HURON_WEB_OIDC_ISSUER: 'http://127.0.0.1:8199',
-		HURON_WEB_OIDC_CLIENT_ID: 'huron-web',
-		HURON_WEB_MOUNT_PREFIX: '/projects/huron'
+		HURON_WEB_OIDC_CLIENT_ID: 'huron-web'
 	}
 }));
 vi.mock('$app/environment', () => ({
@@ -87,10 +86,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 	it('returns the summary of the collection and the levels on the way to it', async () => {
 		const api = routes();
 		const data = await load(collectionEvent().event);
-		expect(data.collection).toEqual(collectionSummary(MAG, '/projects/huron'));
-		expect(data.collection.sharePath).toBe(
-			'/projects/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-		);
+		expect(data.collection).toEqual(collectionSummary(MAG));
 		expect(data.trail).toEqual([
 			{
 				parent: 'solar-wind',
@@ -155,21 +151,6 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 		expect(isHttpError(outcome, 404)).toBe(true);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(api.calls).toHaveLength(1);
-	});
-
-	it('gives a draft no share path', async () => {
-		const draft = collectionFixture({ state: 'draft', path: null, activated_at: null });
-		routes({ [COLLECTION]: jsonResponse(draft) });
-		const data = await load(collectionEvent().event);
-		expect(data.collection).toMatchObject({ state: 'draft', sharePath: null, activatedAt: null });
-	});
-
-	it("puts the share path under the organization's root when the API names one", async () => {
-		routes({ [COLLECTION]: jsonResponse(collectionFixture({ share_root: '/data1/huron' })) });
-		const data = await load(collectionEvent().event);
-		expect(data.collection.sharePath).toBe(
-			'/data1/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-		);
 	});
 
 	it('ends the session when the API no longer accepts the token', async () => {

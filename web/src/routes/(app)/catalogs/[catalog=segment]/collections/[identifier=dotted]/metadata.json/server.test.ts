@@ -94,7 +94,7 @@ describe('/catalogs/[catalog]/collections/[identifier]/metadata.json', () => {
 
 	it('answers a draft, which has no such file, as not found without asking for it', async () => {
 		const api = routes({
-			[COLLECTION]: jsonResponse(collectionFixture({ state: 'draft', path: null }))
+			[COLLECTION]: jsonResponse(collectionFixture({ state: 'draft' }))
 		});
 		const outcome = await thrownBy(sidecarRequest().event);
 		expect(isHttpError(outcome, 404) && outcome.body.message).toBe(

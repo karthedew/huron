@@ -8,19 +8,18 @@ file and the plan disagree, the plan wins and this file is corrected.
 
 ```text
 src/huron/
-  pkg/             generic code with no Huron vocabulary (errors, paging, hashing, fs, acl)
+  pkg/             generic code with no Huron vocabulary (errors, paging, hashing)
   schema/          JSON Schema documents, validator, naming rules, schema composition
   core/
     security/      broker/ (OIDC exchange, Huron tokens) and rbac/ (roles, privileges, grants)
     lake/          the domain: one subpackage per area (organizations, catalogs, namespaces,
-                   collections, files, schemas, audit)
+                   collections, schemas, audit)
     metastore/     PostgreSQL adapters and in-memory fakes, one subpackage per area
-    storage/       share layout, ACL plans, POSIX storage, drift check (used by the CLI)
   applications/
     api/           FastAPI service; routes/v1/{endpoints,schema}
     cli/           Typer CLI; commands/ holds one module per verb group
 migrations/        Alembic environment and versions
-tests/             unit/ contract/ integration/ acl/ fakes/ support/
+tests/             unit/ contract/ integration/ fakes/ support/
 web/               SvelteKit web app, a read-only client of the API (see Frontend: web/ below)
 docker/            seed/: the one-shot seed of the Docker application stack
 docker-compose.app.yml   the whole application in Docker (make app); docker-compose.yml is make up
@@ -31,10 +30,10 @@ docker-compose.app.yml   the whole application in Docker (make app); docker-comp
 Enforced by import-linter (`pyproject.toml`):
 
 - `pkg` imports nothing from `huron`; `schema` imports only `pkg`.
-- `core.security` never imports `core.lake`, `core.metastore`, `core.storage` or `applications`.
-- `core.lake` never imports `core.metastore`, `core.storage` or `applications`.
+- `core.security` never imports `core.lake`, `core.metastore` or `applications`.
+- `core.lake` never imports `core.metastore` or `applications`.
 - Only `applications` import `core.metastore`.
-- The API never imports the CLI or `core.storage`; the CLI never imports the API, the metastore or
+- The API never imports the CLI; the CLI never imports the API, the metastore or
   the broker.
 
 ## Code conventions
@@ -46,7 +45,7 @@ Enforced by import-linter (`pyproject.toml`):
 - Values are frozen dataclasses; pydantic models only at the API and CLI edges. Operations are
   classes with explicit constructor dependencies; no module-level singletons.
 - Ports are `typing.Protocol` classes owned by the package that calls them; adapters live in
-  `core.metastore` and `core.storage`.
+  `core.metastore`.
 - Every domain error subclasses `huron.pkg.errors.HuronError` with a registered `ErrorCode`.
 - The service is async (asyncpg, httpx.AsyncClient); the CLI is synchronous.
 - Docstrings on every public class and function, in plain language.
@@ -96,7 +95,7 @@ integration tier.
 ## Testing standard
 
 - Every public function and class has direct tests: happy path, boundaries, empty inputs, every error.
-- Tests assert behavior, not implementation. Fakes for stores and storage; mocks only at subprocess,
+- Tests assert behavior, not implementation. Fakes for stores; mocks only at subprocess,
   network and clock boundaries.
 - Test names describe behavior and never mention plan task numbers.
 - Shared fixtures live in `tests/support/` and `conftest.py` files.
@@ -231,7 +230,7 @@ these bounds, and reuse them on new pages:
   links, and `html` keeps `scroll-padding-bottom` (0.75rem, 4.5rem below md), so focus rings show
   whole.
 - In forced colors, controls drawn by a fill have a transparent border, and a sub-navigation
-  underlines its current tab only. Share paths offer a line break after each `/` (`<wbr>`).
+  underlines its current tab only.
   Without a clipboard, `CliHint` shows the code block below its own `@md` and the select-on-focus
   field from `@md`.
 

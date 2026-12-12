@@ -7,11 +7,10 @@ from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.collections.errors import (
-    CollectionNotEmpty,
     CollectionsNotAllowed,
     MetadataInvalid,
 )
-from huron.core.lake.collections.metadata import check_metadata, merge_patch, render_sidecar
+from huron.core.lake.collections.metadata import check_metadata, merge_patch, render_export
 from huron.core.lake.collections.models import (
     Collection,
     CollectionView,
@@ -30,8 +29,9 @@ from huron.core.lake.lookups import (
     find_namespace,
     page_of,
 )
+from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.security.rbac import Authorizer, Privilege, Scope
-from huron.pkg.errors import Conflict, Forbidden
+from huron.pkg.errors import Conflict, Forbidden, NotFound
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
 from huron.schema.naming import check_segment, parse_identifier
@@ -69,6 +69,7 @@ class Collections:
         namespace: str,
         name: str,
         metadata: dict[str, Any] | None = None,
+        schema_id: uuid.UUID | None = None,
     ) -> CollectionView:
         """Reserve a draft under a namespace that allows collections."""
         check_segment(name)
@@ -80,7 +81,9 @@ class Collections:
             found = await find_catalog(tx, authz, actor, catalog)
             await authz.require(actor, Privilege.COLLECTION_CREATE, Scope.catalog(found.id))
             await tx.lock_catalog(found.id)
+            found = await find_catalog(tx, authz, actor, catalog)
             parent = await find_namespace(tx, found, namespace)
+            await self._check_pin(tx, found, schema_id, None)
             if not parent.collections_allowed:
                 raise CollectionsNotAllowed(
                     f"namespace {catalog}.{namespace} does not allow collections",
@@ -97,15 +100,17 @@ class Collections:
                 version=1,
                 metadata=document,
                 schema_override=None,
-                file_count=0,
+                schema_id=schema_id,
                 created_at=now,
                 created_by=actor.subject,
+                creator_id=actor.user_id,
                 updated_at=now,
             )
             await tx.collections.insert(collection)
-            await self._audit(
-                tx, actor, Action.COLLECTION_CREATE, collection, {"identifier": identifier}
-            )
+            detail = {"identifier": identifier}
+            if schema_id is not None:
+                detail["schema_id"] = str(schema_id)
+            await self._audit(tx, actor, Action.COLLECTION_CREATE, collection, detail)
             problems = await self._problems(tx, found, collection)
             return await collection_view(tx, collection, found, _dicts(problems))
 
@@ -171,7 +176,7 @@ class Collections:
     async def update(
         self, actor: Actor, collection_id: uuid.UUID, expected_version: int, update: Update
     ) -> CollectionView:
-        """Patch metadata and/or set the schema override; both validate together."""
+        """Validate the metadata, registry assignment and inline override in one transaction."""
         async with self._uow.transaction() as tx:
             collection, catalog = await self._writable(
                 tx, actor, collection_id, Privilege.COLLECTION_WRITE_METADATA
@@ -185,8 +190,14 @@ class Collections:
                 override = update.schema_override
                 if override is not None:
                     check_schema_document(override)
-                    await self._resolver.for_collection(tx.schemas, catalog.schema_id, override)
-            candidate = replace(collection, metadata=metadata, schema_override=override)
+            pin = collection.schema_id if isinstance(update.schema_id, Unset) else update.schema_id
+            if not isinstance(update.schema_id, Unset) or not isinstance(
+                update.schema_override, Unset
+            ):
+                await self._check_pin(tx, catalog, pin, override)
+            candidate = replace(
+                collection, metadata=metadata, schema_override=override, schema_id=pin
+            )
             problems = await self._problems(tx, catalog, candidate)
             if collection.settled and problems:
                 raise MetadataInvalid(
@@ -242,11 +253,7 @@ class Collections:
         expected_version: int,
         dry_run: bool = False,
     ) -> None:
-        """Delete a collection without recorded files; its creator or a catalog admin may.
-
-        With ``dry_run`` nothing changes: only the caller's right and the version are checked, so
-        the CLI can learn the delete will be refused before it removes any file.
-        """
+        """Delete the catalog record, or check the permission and version for a dry run."""
         async with self._uow.transaction() as tx:
             authz = Authorizer(tx.grants)
             collection, catalog = await find_collection(
@@ -256,11 +263,6 @@ class Collections:
             check_version(collection.version, expected_version)
             if dry_run:
                 return
-            if collection.file_count:
-                raise CollectionNotEmpty(
-                    f"collection {collection.identifier} still has {collection.file_count} files",
-                    {"file_count": collection.file_count},
-                )
             await tx.collections.delete(collection.id)
             await self._audit(
                 tx,
@@ -275,10 +277,10 @@ class Collections:
         async with self._uow.transaction() as tx:
             collection, catalog = await self._readable(tx, actor, collection_id, None)
             return await self._resolver.for_collection(
-                tx.schemas, catalog.schema_id, collection.schema_override
+                tx.schemas, catalog.schema_id, collection.schema_override, collection.schema_id
             )
 
-    async def sidecar(self, actor: Actor, collection_id: uuid.UUID) -> bytes:
+    async def metadata_export(self, actor: Actor, collection_id: uuid.UUID) -> bytes:
         """The canonical ``metadata.json`` of a settled collection."""
         view = await self.get(actor, collection_id)
         if not view.collection.settled:
@@ -286,7 +288,7 @@ class Collections:
                 "drafts have no metadata.json",
                 {"state": str(view.collection.state), "allowed": ["active", "incomplete"]},
             )
-        return render_sidecar(view)
+        return render_export(view)
 
     async def _readable(
         self,
@@ -318,7 +320,7 @@ class Collections:
         scope = Scope.catalog(catalog.id)
         if await authz.holds(actor, Privilege.COLLECTION_DELETE_ANY, scope):
             return
-        own = collection.created_by == actor.subject
+        own = actor.user_id is not None and collection.creator_id == actor.user_id
         if own and await authz.holds(actor, Privilege.COLLECTION_DELETE_OWN, scope):
             return
         raise Forbidden(
@@ -337,8 +339,27 @@ class Collections:
         self, tx: Transaction, catalog: Catalog, collection: Collection
     ) -> Sequence[Problem]:
         return await self._resolver.problems(
-            tx.schemas, catalog.schema_id, collection.schema_override, collection.metadata
+            tx.schemas,
+            catalog.schema_id,
+            collection.schema_override,
+            collection.metadata,
+            collection.schema_id,
         )
+
+    async def _check_pin(
+        self,
+        tx: Transaction,
+        catalog: Catalog,
+        pin: uuid.UUID | None,
+        override: dict[str, Any] | None,
+    ) -> None:
+        if pin is not None:
+            entry = await tx.schemas.get(pin)
+            if entry is None:
+                raise NotFound("schema not found", {"schema": str(pin)})
+            if entry.organization_id not in (None, catalog.organization_id):
+                raise SchemaScope("select a platform schema or a schema of this organization", {})
+        await self._resolver.for_collection(tx.schemas, catalog.schema_id, override, pin)
 
     async def _audit_update(
         self, tx: Transaction, actor: Actor, before: Collection, after: Collection
@@ -346,6 +367,17 @@ class Collections:
         if before.metadata != after.metadata:
             await self._audit(
                 tx, actor, Action.COLLECTION_UPDATE_METADATA, after, {"version": after.version}
+            )
+        if before.schema_id != after.schema_id:
+            await self._audit(
+                tx,
+                actor,
+                Action.COLLECTION_ASSIGN_SCHEMA,
+                after,
+                {
+                    "schema_id": str(after.schema_id) if after.schema_id else None,
+                    "version": after.version,
+                },
             )
         if before.schema_override != after.schema_override:
             await self._audit(

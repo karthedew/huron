@@ -2,8 +2,6 @@ import type {
 	AuditEntry,
 	Catalog,
 	Collection,
-	Commit,
-	FileRecord,
 	Namespace,
 	Organization,
 	Page,
@@ -22,9 +20,6 @@ export function organizationFixture(overrides: Partial<Organization> = {}): Orga
 		created_by: 'sub-alice',
 		catalog_count: 2,
 		declared: false,
-		root: null,
-		path: null,
-		export: null,
 		...overrides
 	};
 }
@@ -41,7 +36,6 @@ export function catalogFixture(overrides: Partial<Catalog> = {}): Catalog {
 		created_at: '2026-10-01T09:00:00+00:00',
 		created_by: 'sub-bob',
 		namespace_count: 4,
-		share_root: null,
 		...overrides
 	};
 }
@@ -61,8 +55,6 @@ export function namespaceFixture(overrides: Partial<Namespace> = {}): Namespace 
 		created_by: 'sub-carol',
 		namespace_count: 2,
 		collection_count: 0,
-		disk_path: 'helio/heliophysics/solar-wind',
-		share_root: null,
 		...overrides
 	};
 }
@@ -80,41 +72,12 @@ export function collectionFixture(overrides: Partial<Collection> = {}): Collecti
 		metadata: { title: 'ACE magnetometer level 2, 2024', labels: { mission: 'ace' } },
 		schema_override: null,
 		schema: { id: '0192f2a4-0000-7000-8000-000000000201', name: 'huron-base', version: 1 },
-		file_count: 3,
+		schema_id: null,
 		created_at: '2026-10-02T09:00:00+00:00',
 		created_by: 'sub-dave',
 		updated_at: '2026-10-03T09:00:00+00:00',
 		activated_at: '2026-10-02T09:05:00+00:00',
-		path: 'helio/heliophysics/solar-wind/ace/mag-l2-2024',
 		problems: [],
-		share_root: null,
-		...overrides
-	};
-}
-
-export function fileFixture(overrides: Partial<FileRecord> = {}): FileRecord {
-	return {
-		rel_path: 'data/2024-01.cdf',
-		size: 1_234_567,
-		sha256: 'a'.repeat(64),
-		recorded_at: '2026-10-03T09:00:00+00:00',
-		recorded_by: 'sub-dave',
-		commit_id: '0192f2a4-0000-7000-8000-000000000501',
-		...overrides
-	};
-}
-
-export function commitFixture(overrides: Partial<Commit> = {}): Commit {
-	return {
-		id: '0192f2a4-0000-7000-8000-000000000501',
-		base_version: 1,
-		new_version: 2,
-		adds: 3,
-		removes: 0,
-		host: 'ws-17',
-		message: 'First upload',
-		actor: 'sub-dave',
-		created_at: '2026-10-03T09:00:00+00:00',
 		...overrides
 	};
 }
@@ -151,6 +114,7 @@ export function schemaFixture(overrides: Partial<SchemaEntry> = {}): SchemaEntry
 
 export function whoamiFixture(overrides: Partial<WhoAmI> = {}): WhoAmI {
 	return {
+		user_id: '0192f2a4-0000-7000-8000-000000000123',
 		subject: 'sub-erin',
 		name: 'Erin Example',
 		groups: ['helio-readers'],

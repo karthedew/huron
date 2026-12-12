@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from huron.core.lake.audit.log import AuditLog
 from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
-from huron.core.lake.files.commits import Commits
 from huron.core.lake.keys import SigningKeys
 from huron.core.lake.namespaces.operations import Namespaces
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
@@ -24,6 +23,8 @@ from huron.pkg.identifiers import new_id
 from huron.schema.loader import load_document
 
 if TYPE_CHECKING:
+    import uuid
+
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.pkg.clock import Clock
 
@@ -39,6 +40,7 @@ class LakeSettings:
     platform_admin_group: str
     key_overlap: timedelta = timedelta(hours=24)
     organizations: Declarations = UNMANAGED
+    platform_admin_user_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,7 +53,6 @@ class Lake:
     catalogs: Catalogs
     namespaces: Namespaces
     collections: Collections
-    commits: Commits
     audit: AuditLog
     keys: SigningKeys
 
@@ -73,13 +74,16 @@ def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
     return Lake(
         organizations=Organizations(uow, clock, settings.organizations),
         grants=GrantAdministration(
-            uow, clock, settings.platform_admin_group, settings.organizations
+            uow,
+            clock,
+            settings.platform_admin_group,
+            settings.organizations,
+            settings.platform_admin_user_id,
         ),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),
         namespaces=Namespaces(uow, clock),
         collections=Collections(uow, clock, resolver),
-        commits=Commits(uow, clock),
         audit=AuditLog(uow),
         keys=SigningKeys(uow, clock, settings.key_overlap),
     )
@@ -121,7 +125,7 @@ async def _ensure_base_schema(tx: Transaction, clock: Clock) -> bool:
 async def _ensure_platform_grant(tx: Transaction, group: str) -> bool:
     granted = await tx.grants.groups_for_scope(PLATFORM)
     current = list(granted.get(Role.PLATFORM_ADMIN, []))
-    if group in current:
+    if not group or group in current:
         return False
     await tx.grants.replace(PLATFORM, Role.PLATFORM_ADMIN, [*current, group], BOOTSTRAP_ACTOR)
     return True

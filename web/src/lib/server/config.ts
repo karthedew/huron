@@ -29,14 +29,11 @@ export interface Config {
 	/** The API origin; the client appends `/api/v1`. */
 	apiUrl: string;
 	oidc: OidcSettings;
-	/** Where the share is mounted; share paths are shown as `<prefix>/<relative path>`. */
-	mountPrefix: string;
 	apiTimeoutMs: number;
 	exchangeTimeoutMs: number;
 }
 
 const DEFAULT_SCOPES = 'openid profile email';
-const DEFAULT_MOUNT_PREFIX = '/projects/huron';
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_TIMEOUT_MS = 600_000;
 /** The API's own dependency errors must arrive before the web gives up on an exchange. */
@@ -70,10 +67,6 @@ export function parseConfig(
 			scopes: scopes('HURON_WEB_OIDC_SCOPES', read('HURON_WEB_OIDC_SCOPES') ?? DEFAULT_SCOPES),
 			logout: flag('HURON_WEB_OIDC_LOGOUT', read('HURON_WEB_OIDC_LOGOUT') ?? 'true')
 		},
-		mountPrefix: mountPrefix(
-			'HURON_WEB_MOUNT_PREFIX',
-			read('HURON_WEB_MOUNT_PREFIX') ?? DEFAULT_MOUNT_PREFIX
-		),
 		apiTimeoutMs,
 		exchangeTimeoutMs: Math.max(MIN_EXCHANGE_TIMEOUT_MS, 3 * apiTimeoutMs)
 	};
@@ -143,13 +136,6 @@ function flag(name: string, value: string): boolean {
 	if (value === 'true') return true;
 	if (value === 'false') return false;
 	throw new ConfigError(name, 'must be true or false');
-}
-
-function mountPrefix(name: string, value: string): string {
-	if (!value.startsWith('/') || /[\p{Cc}\\]/u.test(value)) {
-		throw new ConfigError(name, 'must be an absolute path');
-	}
-	return value.replace(/\/+$/, '');
 }
 
 function timeout(name: string, value: string | undefined): number {

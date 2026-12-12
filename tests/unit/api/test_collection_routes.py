@@ -72,7 +72,7 @@ async def test_collection_lifecycle_with_etags(seeded_api: Service) -> None:
     created = await draft(seeded_api)
     assert created.status_code == 201 and created.headers["ETag"] == '"1"'
     body = created.json()
-    assert body["state"] == "draft" and body["problems"] and body["path"] is None
+    assert body["state"] == "draft" and body["problems"] and "path" not in body
     cid = body["id"]
     no_match = await c.patch(
         f"/api/v1/collections/{cid}",
@@ -101,7 +101,7 @@ async def test_collection_lifecycle_with_etags(seeded_api: Service) -> None:
         f"/api/v1/collections/{cid}/activate",
         headers=await seeded_api.headers("dave", **{"If-Match": '"2"'}),
     )
-    assert activated.json()["path"] == "helio/heliophysics/solar-wind/run7"
+    assert activated.json()["state"] == "active"
     erin = await seeded_api.headers("erin")
     by_name = await c.get("/api/v1/catalogs/heliophysics/collections/solar-wind.run7", headers=erin)
     assert by_name.json()["id"] == cid and by_name.headers["ETag"] == '"3"'
@@ -148,53 +148,6 @@ async def test_drafts_are_hidden_from_readers(seeded_api: Service) -> None:
         "/api/v1/catalogs/heliophysics/namespaces/solar-wind/collections", headers=dave
     )
     assert [x["name"] for x in listing.json()["items"]] == ["hidden", "shown"]
-
-
-async def test_commits_files_and_conflicts(seeded_api: Service) -> None:
-    c = seeded_api.client
-    cid = (await active(seeded_api))["id"]
-    dave = await seeded_api.headers("dave")
-    body = {
-        "base_version": 2,
-        "adds": [{"rel_path": "a.txt", "size": 1, "sha256": SHA}],
-        "removes": [],
-        "host": "ws1",
-        "message": "first",
-    }
-    first = await c.post(f"/api/v1/collections/{cid}/commits", json=body, headers=dave)
-    assert first.status_code == 200 and first.json()["version"] == 3
-    assert first.headers["ETag"] == '"3"'
-    stale = await c.post(f"/api/v1/collections/{cid}/commits", json=body, headers=dave)
-    assert stale.status_code == 409 and stale.json()["code"] == "BASE_VERSION_CONFLICT"
-    assert stale.json()["context"]["current_version"] == 3
-    too_big = {**body, "base_version": 3, "removes": [str(i) for i in range(10_001)]}
-    big = await c.post(f"/api/v1/collections/{cid}/commits", json=too_big, headers=dave)
-    assert big.status_code == 413
-    malformed = await c.post(f"/api/v1/collections/{cid}/commits", json={"x": 1}, headers=dave)
-    assert malformed.json()["code"] == "COMMIT_INVALID"
-    erin = await seeded_api.headers("erin")
-    files = (await c.get(f"/api/v1/collections/{cid}/files", headers=erin)).json()
-    assert files["items"][0]["rel_path"] == "a.txt"
-    commits = (await c.get(f"/api/v1/collections/{cid}/commits", headers=erin)).json()
-    assert commits["items"][0]["message"] == "first"
-    refused = await c.post(
-        f"/api/v1/collections/{cid}/commits", json={**body, "base_version": 3}, headers=erin
-    )
-    assert refused.status_code == 403
-    not_empty = await c.delete(
-        f"/api/v1/collections/{cid}",
-        headers=await seeded_api.headers("dave", **{"If-Match": '"3"'}),
-    )
-    assert not_empty.json()["code"] == "COLLECTION_NOT_EMPTY"
-    removal = {"base_version": 3, "adds": [], "removes": ["a.txt"], "host": "ws1"}
-    assert (
-        await c.post(f"/api/v1/collections/{cid}/commits", json=removal, headers=dave)
-    ).status_code == 200
-    deleted = await c.delete(
-        f"/api/v1/collections/{cid}",
-        headers=await seeded_api.headers("dave", **{"If-Match": '"4"'}),
-    )
-    assert deleted.status_code == 204
 
 
 async def test_search(seeded_api: Service) -> None:

@@ -44,7 +44,7 @@ describe('parseConfig', () => {
 				scopes: 'openid profile email',
 				logout: true
 			},
-			mountPrefix: '/projects/huron',
+
 			apiTimeoutMs: 10_000,
 			exchangeTimeoutMs: 35_000
 		});
@@ -55,7 +55,7 @@ describe('parseConfig', () => {
 			HURON_WEB_OIDC_CLIENT_SECRET: 's3cret',
 			HURON_WEB_OIDC_SCOPES: '  openid   email ',
 			HURON_WEB_OIDC_LOGOUT: 'false',
-			HURON_WEB_MOUNT_PREFIX: '/mnt/share/',
+
 			HURON_WEB_API_TIMEOUT_MS: '20000'
 		});
 		expect(config.oidc).toMatchObject({
@@ -63,7 +63,7 @@ describe('parseConfig', () => {
 			scopes: 'openid email',
 			logout: false
 		});
-		expect(config.mountPrefix).toBe('/mnt/share');
+
 		expect(config.apiTimeoutMs).toBe(20_000);
 		expect(config.exchangeTimeoutMs).toBe(60_000);
 	});
@@ -113,7 +113,7 @@ describe('parseConfig', () => {
 		['HURON_WEB_OIDC_CLIENT_ID', 'huron web', 'must not contain whitespace or control characters'],
 		['HURON_WEB_OIDC_SCOPES', 'profile email', 'must include openid'],
 		['HURON_WEB_OIDC_LOGOUT', 'yes', 'must be true or false'],
-		['HURON_WEB_MOUNT_PREFIX', 'projects/huron', 'must be an absolute path'],
+
 		...['0', '1.5', '600001', 'soon'].map((value) => [
 			'HURON_WEB_API_TIMEOUT_MS',
 			value,

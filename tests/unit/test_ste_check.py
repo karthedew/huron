@@ -377,4 +377,4 @@ def test_readable_output_names_the_place_and_the_rule(
 
 def test_command_words_come_from_the_cli() -> None:
     words = ste().command_words()
-    assert {"checkout", "push", "provision-orgs", "meta"} <= words
+    assert {"checkout", "user-grants", "publish", "meta"} <= words

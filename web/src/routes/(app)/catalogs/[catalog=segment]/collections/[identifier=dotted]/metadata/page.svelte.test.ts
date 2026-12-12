@@ -54,7 +54,7 @@ describe('collection Metadata tab', () => {
 		show({}, false);
 		expect(
 			screen.getByText(
-				"Its schema override no longer fits the catalog's schema, so the fields show by their keys."
+				'The collection and catalog schemas conflict. The fields show by their keys.'
 			)
 		).toBeInTheDocument();
 	});
@@ -78,7 +78,6 @@ describe('collection Metadata tab', () => {
 	it('shows a long draft without offering a metadata file it does not have', () => {
 		show({
 			state: 'draft',
-			path: null,
 			metadata: { keywords: Array.from({ length: MAX_ITEMS + 1 }, (_, index) => `k${index}`) }
 		});
 		expect(screen.getByText('This metadata is too long to show in full here.')).toBeInTheDocument();

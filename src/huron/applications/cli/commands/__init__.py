@@ -18,7 +18,6 @@ from huron.applications.cli.commands import (
     get,
     session,
     stage,
-    status,
 )
 
 __all__ = ["LAYOUT", "PANELS", "PANEL_OF", "VERBS", "VerbGroup", "register"]
@@ -27,7 +26,7 @@ LAYOUT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "checkout")),
     (
         "Collection",
-        ("status", "add", "rm", "pull", "push", "edit", "validate", "publish", "activate"),
+        ("edit", "validate", "publish", "activate"),
     ),
     ("Manage", ("create", "delete", "set", "unset")),
     ("Administration", ("adm",)),
@@ -59,7 +58,6 @@ def register(app: typer.Typer) -> None:
     describe.register(app, PANEL_OF["describe"])
     explore.register(app, PANEL_OF["tree"])
     context.register(app, PANEL_OF)
-    status.register(app, PANEL_OF["status"])
     stage.register(app, PANEL_OF)
     create.register(app, PANEL_OF["create"])
     delete.register(app, PANEL_OF["delete"])

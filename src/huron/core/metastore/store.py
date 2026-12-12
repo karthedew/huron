@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from huron.core.metastore.audit.memory import MemoryAudit
 from huron.core.metastore.catalogs.memory import MemoryCatalogs
 from huron.core.metastore.collections.memory import MemoryCollections
-from huron.core.metastore.files.memory import MemoryCommits, MemoryFiles
 from huron.core.metastore.grants.memory import MemoryGrants
 from huron.core.metastore.keys.memory import MemoryKeys
 from huron.core.metastore.memory import MemoryState
@@ -33,8 +32,6 @@ class MemoryTransaction:
         self.catalogs = MemoryCatalogs(state)
         self.namespaces = MemoryNamespaces(state)
         self.collections = MemoryCollections(state)
-        self.files = MemoryFiles(state)
-        self.commits = MemoryCommits(state)
         self.schemas = MemorySchemas(state)
         self.audit = MemoryAudit(state)
         self.grants = MemoryGrants(state)

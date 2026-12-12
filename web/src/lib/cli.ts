@@ -15,25 +15,24 @@ import { DOCS_PATH } from './docs';
 
 export type CliCommand =
 	| { verb: 'checkout'; catalog: string; collection: string }
-	| { verb: 'add'; catalog: string }
-	| { verb: 'push'; catalog: string }
 	| { verb: 'activate collection'; catalog: string; collection: string }
 	| { verb: 'edit meta'; catalog: string; collection: string }
 	| { verb: 'publish meta'; catalog: string; collection: string }
 	| { verb: 'set override'; catalog: string; collection: string }
+	| { verb: 'set schema'; catalog: string; collection: string }
+	| { verb: 'unset schema'; catalog: string; collection: string }
 	| { verb: 'unset override'; catalog: string; collection: string }
 	/** `namespace` is the full namespace identifier (`catalog.path`). */
 	| { verb: 'create collection'; catalog: string; namespace: string }
 	/** `parent` is the full parent identifier: the catalog, or `catalog.path`. */
 	| { verb: 'create namespace'; catalog: string; parent: string; allowCollections: boolean }
 	/** A catalog role (`catalog_admin`, `contributor`, `reader`) on the catalog given with `--catalog`. */
-	| { verb: 'adm grant'; catalog: string }
+	| { verb: 'adm grant'; catalog: string; grantee: 'group' | 'user' }
 	/**
 	 * An organization role on the organization given with `adm grant`'s own `--org`: `org_admin`,
 	 * or a catalog role, which then holds in every catalog of it.
 	 */
-	| { verb: 'adm grant'; organization: string }
-	| { verb: 'adm apply-acl'; catalog: string }
+	| { verb: 'adm grant'; organization: string; grantee: 'group' | 'user' }
 	| { verb: 'create catalog'; organization: string }
 	| {
 			verb: 'search';
@@ -50,14 +49,13 @@ export function cliCommand(command: CliCommand): string {
 		case 'activate collection':
 		case 'edit meta':
 		case 'publish meta':
+		case 'unset schema':
 		case 'unset override':
 			return line(command.catalog, command.verb, quote(command.collection));
+		case 'set schema':
+			return line(command.catalog, command.verb, '<schema-id>', quote(command.collection));
 		case 'set override':
 			return line(command.catalog, command.verb, '<override.json>', quote(command.collection));
-		case 'add':
-			return line(command.catalog, 'add', '<file>…');
-		case 'push':
-			return line(command.catalog, 'push', '-m', '"<message>"');
 		case 'create collection':
 			return line(command.catalog, command.verb, `${quote(command.namespace)}.<name>`);
 		case 'create namespace':
@@ -67,20 +65,20 @@ export function cliCommand(command: CliCommand): string {
 				`${quote(command.parent)}.<name>`,
 				...(command.allowCollections ? ['--allow-collections'] : [])
 			);
-		case 'adm grant':
+		case 'adm grant': {
+			const target = command.grantee === 'user' ? ['--user', '<user-id>'] : ['<ldap-group>'];
 			if ('organization' in command) {
 				return [
 					'huron',
 					command.verb,
 					'<role>',
-					'<ldap-group>',
+					...target,
 					'--org',
 					quote(command.organization)
 				].join(' ');
 			}
-			return line(command.catalog, command.verb, '<role>', '<ldap-group>');
-		case 'adm apply-acl':
-			return line(command.catalog, command.verb, quote(command.catalog), '--recursive');
+			return line(command.catalog, command.verb, '<role>', ...target);
+		}
 		case 'create catalog':
 			return ['huron', command.verb, '<name>', '--org', quote(command.organization)].join(' ');
 		case 'search':
@@ -107,11 +105,6 @@ export const CLI_VERBS: readonly string[] = [
 	'tree',
 	'search',
 	'checkout',
-	'status',
-	'add',
-	'rm',
-	'pull',
-	'push',
 	'edit',
 	'validate',
 	'publish',
@@ -171,18 +164,16 @@ export interface HintedCollection {
 	state: string;
 	/** Whether its metadata has problems the schema finds. */
 	hasProblems: boolean;
-	/**
-	 * Whether its schema override no longer fits the catalog's schema. No schema can be resolved
-	 * then, so `edit meta` cannot walk through one: the override has to be replaced or removed.
-	 */
-	overrideIncompatible: boolean;
+	schemaIncompatible: boolean;
+	hasOverride: boolean;
+	schemaId: string | null;
 }
 
 /**
  * The hints of a collection's Overview. Everyone may check it out. Contributors also see how to
  * fix metadata the schema finds lacking (an incomplete collection, or a draft with problems,
  * which cannot be activated before) or a schema override that no longer fits, how to activate a
- * draft, and how to add files to a collection that has a directory.
+ * draft, and how to select a registered schema.
  */
 export function collectionHints(collection: HintedCollection, contribute: boolean): Hint[] {
 	const { catalog, identifier, state } = collection;
@@ -191,7 +182,7 @@ export function collectionHints(collection: HintedCollection, contribute: boolea
 		{ title: 'Select this collection', command: cliCommand({ verb: 'checkout', ...target }) }
 	];
 	if (!contribute) return hints;
-	if (collection.overrideIncompatible) {
+	if (collection.schemaIncompatible && collection.hasOverride) {
 		hints.push(
 			{
 				title: 'Replace the schema override with one that fits the catalog schema',
@@ -202,7 +193,8 @@ export function collectionHints(collection: HintedCollection, contribute: boolea
 				command: cliCommand({ verb: 'unset override', ...target })
 			}
 		);
-	} else if (state === 'incomplete' || collection.hasProblems) {
+	}
+	if (!collection.schemaIncompatible && (state === 'incomplete' || collection.hasProblems)) {
 		hints.push({
 			title: 'Complete the metadata, then publish it',
 			command: [
@@ -211,32 +203,23 @@ export function collectionHints(collection: HintedCollection, contribute: boolea
 			].join('\n')
 		});
 	}
-	hints.push(
-		state === 'draft'
-			? {
-					title: 'Activate this draft',
-					command: cliCommand({ verb: 'activate collection', ...target })
-				}
-			: addFilesHint(collection)
-	);
+	if (state === 'draft') {
+		hints.push({
+			title: 'Activate this draft',
+			command: cliCommand({ verb: 'activate collection', ...target })
+		});
+	}
+	hints.push({
+		title: 'Assign a registry schema',
+		command: cliCommand({ verb: 'set schema', ...target })
+	});
+	if (collection.schemaId) {
+		hints.push({
+			title: 'Clear the collection schema pin',
+			command: cliCommand({ verb: 'unset schema', ...target })
+		});
+	}
 	return hints;
-}
-
-/**
- * How a contributor adds files to a collection: select it, stage them, then push. `add` and
- * `push` act on the current collection, so the hint selects this one first. Without that, the
- * files would go to the collection selected last.
- */
-export function addFilesHint(collection: { catalog: string; identifier: string }): Hint {
-	const { catalog, identifier } = collection;
-	return {
-		title: 'Add files to this collection',
-		command: [
-			cliCommand({ verb: 'checkout', catalog, collection: identifier }),
-			cliCommand({ verb: 'add', catalog }),
-			cliCommand({ verb: 'push', catalog })
-		].join('\n')
-	};
 }
 
 /**

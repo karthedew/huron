@@ -78,7 +78,7 @@
         "instance_id": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-          "description": "The UUID written into the share markers."
+          "description": "The UUID of this Huron service instance."
         },
         "issuer": {
           "type": "string",
@@ -109,12 +109,15 @@
           "minLength": 1
         },
         "group_directory_url": {
-          "type": "string",
-          "minLength": 1
+          "type": "string"
         },
         "platform_admin_group": {
+          "type": "string"
+        },
+        "platform_admin_user_id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The account ID of a configured Platform Admin."
         },
         "pool_size": {
           "type": "integer",
@@ -193,12 +196,11 @@
                   "string",
                   "null"
                 ],
-                "pattern": "^/",
-                "description": "The parent directory of the organization's directory, <root>/<name>: absolute and normalized, without '..'. Omit to use the CLI's mount_prefix."
+                "description": "Legacy storage setting. The service ignores it."
               },
               "export": {
                 "type": "string",
-                "description": "Informational NFS source, such as nfs1:/export/data1, shown in mount hints."
+                "description": "Legacy storage setting. The service ignores it."
               }
             }
           },
@@ -384,7 +386,7 @@
         },
         "mountPrefix": {
           "type": "string",
-          "pattern": "^/"
+          "description": "Legacy display setting. The web ignores it."
         },
         "apiTimeoutMs": {
           "type": "integer",

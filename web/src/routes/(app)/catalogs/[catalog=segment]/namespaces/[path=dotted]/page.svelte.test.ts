@@ -23,8 +23,7 @@ const ACE = namespaceFixture({
 	identifier: 'heliophysics.solar-wind.ace',
 	collections_allowed: true,
 	namespace_count: 0,
-	collection_count: 3,
-	disk_path: 'helio/heliophysics/solar-wind/ace'
+	collection_count: 3
 });
 const SOLAR_WIND = namespaceFixture();
 const MAG = collectionRow(collectionFixture({ updated_at: '2026-10-03T09:00:00+00:00' }));
@@ -34,7 +33,7 @@ const DRAFT = collectionRow(
 		name: 'mag-l1-draft',
 		identifier: 'heliophysics.solar-wind.ace.mag-l1-draft',
 		state: 'draft',
-		file_count: 0,
+
 		metadata: { title: 'ACE MAG level 1 (draft)' }
 	})
 );
@@ -65,7 +64,7 @@ async function show(
 			data: {
 				...catalogPageData({ roles }),
 				namespace,
-				sharePath: `/projects/huron/${namespace.disk_path}`,
+
 				namespaces,
 				namespacesNext,
 				collections,
@@ -100,20 +99,7 @@ describe('a namespace page', () => {
 		const header = document.body;
 		expect(header).toHaveTextContent('Holds collections');
 		expect(header).toHaveTextContent('3 collections');
-		expect(
-			within(header).getByText('/projects/huron/helio/heliophysics/solar-wind/ace').tagName
-		).toBe('CODE');
 		expect(document.title).toBe('solar-wind.ace · Heliophysics · Huron');
-	});
-
-	it('copies the share path where the browser has a clipboard', async () => {
-		const writeText = vi.fn(() => Promise.resolve());
-		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-		await show(ACE);
-		screen.getByRole('button', { name: 'Copy share path' }).click();
-		await tick();
-		expect(writeText).toHaveBeenCalledWith('/projects/huron/helio/heliophysics/solar-wind/ace');
-		expect(await screen.findByText('Copied')).toBeInTheDocument();
 	});
 
 	it('lists collections in a table with their state when it is not active', async () => {
@@ -129,10 +115,8 @@ describe('a namespace page', () => {
 			'title',
 			'ACE magnetometer level 2, 2024'
 		);
-		expect(within(mag).getAllByRole('cell')[0]).toHaveTextContent(/^3$/);
 		expect(mag).not.toHaveTextContent('Active');
 		expect(draft).toHaveTextContent('Draft');
-		expect(within(draft).getAllByRole('cell')[0]).toHaveTextContent(/^0$/);
 	});
 
 	it('pages each list on its own and keeps the other cursor', async () => {

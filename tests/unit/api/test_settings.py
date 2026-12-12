@@ -75,11 +75,9 @@ def test_the_file_supplies_settings_and_declares_organizations(
         contributor=("helio-contributors",),
         reader=("helio-guests", "helio-readers"),
     )
-    assert declarations.get("helio") == DeclaredOrganization(
-        "helio", "Heliophysics", "", groups, "/data1/huron"
-    )
+    assert declarations.get("helio") == DeclaredOrganization("helio", "Heliophysics", "", groups)
     geo = declarations.get("geo")
-    assert geo is not None and geo.path == "/data2/huron/geo" and geo.export == "nfs2:/export/geo"
+    assert geo is not None and geo.name == "geo"
     assert geo.groups == OrganizationGroups(org_admin=("geo-org-admins",))
 
 
@@ -198,7 +196,6 @@ def test_a_file_that_is_not_a_mapping_fails(
     [
         ([{"name": "helio"}, {"name": "helio"}], "declares organization .helio. twice"),
         ([{"name": "Bad Name"}], "naming rule"),
-        ([{"name": "helio", "root": "data1"}], "absolute"),
         ([{"name": "helio", "groups": {"org_admin": [" x"]}}], "groups.org_admin.*white space"),
         ([{"name": "helio", "groups": {"reader": [""]}}], "groups.reader.*white space"),
         ([{"name": "helio", "groups": {"readers": ["x"]}}], "unknown roles: readers"),

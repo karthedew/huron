@@ -30,9 +30,8 @@ export const ROLE_ABILITIES: Readonly<Record<Role, string>> = {
 		'create and delete catalogs, grant catalog administrators, publish organization schemas and administer every catalog of the organization',
 	catalog_admin:
 		'create and configure namespaces, grant contributors and readers, assign the schema and delete any collection',
-	contributor:
-		'create collections, edit their metadata, push files and delete the collections they created',
-	reader: 'browse namespaces, collections, files and activity'
+	contributor: 'create collections, edit their metadata and delete the collections they created',
+	reader: 'browse namespaces, collections and activity'
 };
 
 /** Where a role applies. */

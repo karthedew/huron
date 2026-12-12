@@ -7,7 +7,6 @@ import pytest
 
 from huron.core.lake.bootstrap import build_lake
 from huron.core.lake.collections.models import UNSET
-from huron.core.lake.files.models import Commit, FileRecord
 from huron.core.lake.lookups import find_collection
 from huron.core.lake.schemas import registry
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
@@ -15,7 +14,7 @@ from huron.core.lake.schemas.registry import SchemaResolver
 from huron.core.metastore.store import MemoryStore
 from huron.core.security.rbac import PLATFORM, Authorizer, Role
 from huron.pkg.errors import NotFound
-from tests.support.clock import START, frozen
+from tests.support.clock import frozen
 from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, SETTINGS, VALID_METADATA, World
 
 PORTS = [
@@ -23,7 +22,6 @@ PORTS = [
     "huron.core.lake.catalogs.ports",
     "huron.core.lake.namespaces.ports",
     "huron.core.lake.collections.ports",
-    "huron.core.lake.files.ports",
     "huron.core.lake.schemas.ports",
 ]
 
@@ -37,14 +35,6 @@ def test_ports_are_protocols(module: str) -> None:
 
 def test_unset_has_a_readable_repr() -> None:
     assert repr(UNSET) == "UNSET"
-
-
-def test_file_and_commit_renderings() -> None:
-    commit_id = uuid.uuid4()
-    record = FileRecord(uuid.uuid4(), "a/B.txt", "a/b.txt", 3, "f" * 64, START, "dave", commit_id)
-    assert record.as_dict()["commit_id"] == str(commit_id)
-    commit = Commit(commit_id, uuid.uuid4(), 1, 2, 1, 0, "h", None, "dave", START)
-    assert commit.as_dict()["new_version"] == 2
 
 
 async def test_resolver_caches_and_evicts(world: World, monkeypatch: pytest.MonkeyPatch) -> None:

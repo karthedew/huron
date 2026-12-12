@@ -1,21 +1,11 @@
 # NOAA Planetary K-index in Huron
 
-This example loads a year of NOAA's geomagnetic K-index data into Huron as raw files, unchanged
-(no Zarr or Icechunk conversion). It creates the catalog `planetary` in the organization `noaa`,
-which `huron.dev.yaml` declares.
+The example catalogs NOAA geomagnetic observations under `noaa` → `planetary`. Each record describes
+a quarterly or rolling product. It includes scientific metadata and a link to the source.
 
-- `fetch.py` downloads the files from NOAA SWPC and writes `manifest.json` with each file's
-  sha256.
-- `load.sh` creates the catalog, its namespaces and one collection per file group, then pushes
-  the files.
-
-On the development stack, `make demo-noaa` does all of it in one command once `make app` is up:
-it signs a CLI of its own in as `admin` (configuration and state under
-`~/.cache/huron/demo-noaa/`, never your own), runs `fetch.py` into
-`~/.cache/huron/demo-noaa/raw` the first time, then `huron adm provision-orgs` and `load.sh`, and
-prints the tree and the files on disk. Running it again changes nothing. `NOAA_REFRESH=1` fetches
-again; `NOAA_RAW=<dir>` loads an existing download instead. The rest of this page is what it does,
-step by step, for running it by hand.
+On a running development stack, use `make demo-noaa`. It signs a separate CLI in as `admin`,
+fetches the example data into a local cache and catalogs the products. `NOAA_RAW=<directory>`
+uses an existing `manifest.json`. A second run with the same metadata makes no changes.
 
 ## The data
 
@@ -56,9 +46,7 @@ Nobody is granted a role on the catalog itself. `huron.dev.yaml` declares `noaa`
 `huron get grants --catalog planetary` lists the group with the source `organization noaa`. On
 the dev stack the user `user` (password `user`) is in that group.
 
-Collections hold only the data files. Everything else from the manifest goes into the
-collection's metadata, which the catalog's `huron-base` schema validates (`title` and
-`description` are required, and extra fields are allowed):
+The catalog's `huron-base` schema validates each collection's metadata:
 
 - `title`, `description`, `instrument`, `keywords`.
 - `start_time` and `end_time` in UTC. The end is exclusive: the day after the last DGD day, or the
@@ -66,11 +54,9 @@ collection's metadata, which the catalog's `huron-base` schema validates (`title
 - `labels` for search: `source=noaa-swpc`, and `product=daily-geomagnetic-data` or
   `product=planetary-k-index`. DGD collections also have `quarter=2026-q1`, `year`,
   `status=complete` or `status=in-progress`, and `format=text`. The JSON collection has
-  `status=rolling`, `format=json` and `snapshots=<count>`. Both have `cadence=3-hour`.
+  `status=rolling` and `format=json`. Both products have `cadence=3-hour`.
 - `source`: the publisher and the URL. DGD collections also record the format README as
   `source.documentation`.
-- `files`: one entry per file with `name`, `url`, `sha256`, `size`, `retrieved_at`,
-  `covers {start, end}` and, for DGD files, the `issued` time from the file's header.
 
 ## Fetch
 
@@ -110,50 +96,16 @@ scripts/dev-login.sh admin admin
 examples/noaa/load.sh /path/to/raw
 ```
 
-Before it sends anything, `load.sh` checks every local file against the sha256 in its manifest.
-Then it does the following:
+The loader reads product URLs and coverage from `manifest.json`. It does not open the data files.
+It creates missing catalogs, namespaces and collections. For existing collections, it compares
+the published metadata with the product description. It publishes changed descriptions through
+`huron edit meta`, `huron validate meta` and `huron publish meta`.
 
-1. Creates the catalog `planetary` in `noaa` unless `huron describe catalog` finds it. It grants
-   nothing: it reports the organization-wide reader groups the catalog inherits from `noaa`
-   (`huron get grants`), or that `noaa` has none, in which case set `groups.reader` in its
-   entry of the service configuration. From here on
-   every identifier is resolved against this catalog (`huron --catalog planetary`), whatever
-   your current catalog is.
-2. Creates `planetary.k-index`, `planetary.k-index.quarterly` and `planetary.k-index.snapshots`
-   unless they exist.
-   For namespaces that exist, it checks that `collections_allowed` is as expected.
-3. For each collection, creates it with `--metadata` if it is missing. Then it runs
-   `huron checkout`, compares `huron -o json get files` with the manifest, and runs `huron add` and
-   `huron push -m <source url>` only for files that are missing or have a different sha256. A
-   reissued current quarter replaces the recorded file. A new dated snapshot is added next to the
-   earlier ones.
-4. Rebuilds the metadata and republishes it only if it differs from what the collection holds.
-   This happens, for example, when a reissued quarter has a new `issued` time or sha256, or when a
-   new snapshot extends the coverage. A file whose sha256 has not changed keeps its earlier
-   `retrieved_at`. The new document becomes the local draft with
-   `huron edit meta <collection> --file <document.json>`, which asks nothing, and is sent with
-   `huron validate meta` and `huron publish meta`.
-
-Running it again with the same raw directory changes nothing: every step reports `skipped`,
-`nothing to push` or `metadata unchanged`, and no collection's version changes. To refresh, run
-`fetch.py` and then `load.sh` again. Only the changed quarter and the new snapshot are pushed.
+With the same manifest, a second run leaves the revisions unchanged.
 
 You can change the defaults with `ORG` (`noaa`) and `CATALOG` (`planetary`), set `HURON` to the
 command that runs the CLI (default `uv run --quiet --project <repo> huron`), and set `TREE=0` to
 skip the closing `huron tree`.
-
-### After `make app-reset`
-
-`make app-reset` deletes the database but not the share, so `/data1/huron/noaa/planetary/…`
-still holds the directories, files and `metadata.json` sidecars of the earlier load, which the
-service no longer records. `load.sh` needs nothing special for that: the create commands accept
-an existing directory (and set its mode), `huron push` writes each file through a part file and
-renames it over the one at the same path, and activating a collection rewrites its
-`metadata.json`. A file that is byte-for-byte the same is simply written again; a newer copy
-(such as a reissued current quarter) replaces the old one. Nothing is deleted. Only a file the
-earlier load pushed that is no longer in the raw directory (an older dated snapshot, say) stays
-on disk unrecorded; `huron adm check --catalog planetary` reports it as `file_unrecorded`, and you
-may delete it by hand.
 
 ## Browse
 
@@ -164,36 +116,10 @@ huron describe catalog
 huron tree
 huron get collections
 huron get collections k-index.quarterly
-huron get files k-index.quarterly.2026-q4
 huron describe collection k-index.snapshots.3-hour
 huron get meta k-index.quarterly.2025-q4    # the published metadata
 huron search -l product=daily-geomagnetic-data -l status=complete
-huron adm check --catalog planetary --hash  # service and share agree, sha256 included
 ```
 
-A member of `noaa-readers` can browse and download but not push: `huron push` asks the service
-first (a dry-run commit) and stops with `FORBIDDEN` before any byte reaches the share.
-
-## Where the bytes are
-
-`noaa` has the root `/data1/huron` in `huron.dev.yaml`, so its directory is `/data1/huron/noaa`.
-That directory is created and marked by `huron adm provision-orgs` and checked by
-`huron adm verify-mounts`. Each collection is a directory under it, holding the raw file as it
-was fetched and the `metadata.json` sidecar that the service renders:
-
-```text
-/data1/huron/noaa/.huron
-/data1/huron/noaa/planetary/k-index/quarterly/2025-q4/2025Q4_DGD.txt
-/data1/huron/noaa/planetary/k-index/quarterly/2025-q4/metadata.json
-…
-/data1/huron/noaa/planetary/k-index/quarterly/2026-q4/2026Q4_DGD.txt
-/data1/huron/noaa/planetary/k-index/snapshots/3-hour/noaa-planetary-k-index-2026-10-31.json
-/data1/huron/noaa/planetary/k-index/snapshots/3-hour/metadata.json
-```
-
-```bash
-sha256sum /data1/huron/noaa/planetary/k-index/quarterly/*/*_DGD.txt \
-  /data1/huron/noaa/planetary/k-index/snapshots/3-hour/noaa-planetary-k-index-*.json
-```
-
-The output matches the `sha256` values in `manifest.json`.
+The storage provider keeps the bytes and controls access. The optional local NOAA download stays
+in the directory passed to `fetch.py`. Deleting a catalog record does not remove that download.

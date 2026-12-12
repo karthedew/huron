@@ -42,7 +42,10 @@
 		{ icon: FolderTree, text: 'Browse catalogs, namespaces and collections' },
 		{ icon: Search, text: 'Search metadata across your organization' },
 		{ icon: Users, text: 'See who can read each catalog' },
-		{ icon: Terminal, text: 'Read-only — use the huron CLI to create collections and push files.' }
+		{
+			icon: Terminal,
+			text: 'Read-only — use the huron CLI to create collections and edit metadata.'
+		}
 	];
 
 	const signInHref = $derived(

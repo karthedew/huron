@@ -148,7 +148,11 @@ async def test_organization_wide_catalog_roles_need_org_admin(seeded: World) -> 
     with pytest.raises(GrantInvalid):
         await lake.grants.set_organization_role(ORG_ADMIN, "helio", Role.READER, [" pad"])
     entries = [e for e in seeded.store.state.audit if e.action is Action.ORGANIZATION_GRANT]
-    assert entries[-1].detail == {"role": "catalog_admin", "ldap_group": "helio-wide-admins"}
+    assert entries[-1].detail == {
+        "role": "catalog_admin",
+        "ldap_group": "helio-wide-admins",
+        "actor_user_id": str(ORG_ADMIN.user_id),
+    }
 
 
 async def test_organization_wide_roles_hold_in_every_catalog_of_the_organization(

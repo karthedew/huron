@@ -96,8 +96,7 @@
 		{clipboard.status}
 	</p>
 	<p class="mt-2 mb-0 text-xs text-app-muted">
-		This website is read-only; changes are made with the huron CLI on a machine that mounts the
-		share.
+		This website is read-only. Use the huron CLI to make changes.
 	</p>
 	<!-- The documentation is no route of this app: its links load the page afresh. -->
 	{#if references.length > 0}

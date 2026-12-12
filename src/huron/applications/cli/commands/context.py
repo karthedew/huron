@@ -26,9 +26,6 @@ from huron.applications.cli.errors import CliError, ExitCode
 from huron.applications.cli.output import Column
 from huron.applications.cli.services import Services
 from huron.applications.cli.state import WorkingCopy
-from huron.applications.cli.sync import recorded_files
-from huron.core.storage import is_reserved_entry
-from huron.schema.naming import rel_path_key
 
 __all__ = [
     "CHOOSE_CATALOG",
@@ -38,7 +35,6 @@ __all__ = [
     "organization",
     "organization_in_view",
     "register",
-    "unrecorded_files",
 ]
 
 CHOOSE_CATALOG = "To list the catalogs, run `huron catalog`. Then run `huron catalog <name>`"
@@ -140,29 +136,6 @@ def context_report(
         "api_url": found.config.api_url,
         "collection": None if copy is None else copy.identifier,
     }
-
-
-def unrecorded_files(ctx: typer.Context, collection: dict[str, Any]) -> list[str] | None:
-    """Files in the collection's directory that are not recorded; ``None`` when not mounted here.
-
-    A draft has no directory, so nothing in it is unrecorded.
-    """
-    if collection.get("path") is None:
-        return []
-    mount = services(ctx).mount()
-    try:
-        directory = mount.path(str(collection["path"]))
-    except CliError:
-        return None
-    storage = mount.storage
-    recorded = recorded_files(services(ctx).api(), str(collection["id"]))
-    return [
-        entry.rel_path
-        for entry in storage.walk(directory)
-        if entry.kind == "file"
-        and not is_reserved_entry(entry.rel_path)
-        and rel_path_key(entry.rel_path) not in recorded
-    ]
 
 
 def _switch_organization(ctx: typer.Context, name: str) -> None:

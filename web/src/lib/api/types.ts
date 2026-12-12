@@ -6,8 +6,6 @@ import type {
 	AuditOut,
 	CatalogOut,
 	CollectionOut,
-	CommitOut,
-	FileOut,
 	GrantSourceOut,
 	NamespaceOut,
 	OrganizationGroupsOut,
@@ -18,6 +16,7 @@ import type {
 	SchemaOut,
 	SchemaRefOut,
 	State,
+	UserGrantOut,
 	WhoAmI as ApiWhoAmI
 } from './openapi';
 
@@ -27,13 +26,12 @@ export type Namespace = NamespaceOut;
 export type Collection = CollectionOut;
 export type CollectionState = State;
 export type CollectionProblem = ProblemOut;
-export type FileRecord = FileOut;
-export type Commit = CommitOut;
 export type AuditEntry = AuditOut;
 /** The API decoder narrows each authored schema from an arbitrary object to JSON values. */
 export type SchemaEntry = Omit<SchemaOut, 'document'> & { document: JsonSchemaDocument };
 export type SchemaRef = SchemaRefOut;
 export type GrantSource = GrantSourceOut;
+export type UserGrant = UserGrantOut;
 export type OrganizationGroups = OrganizationGroupsOut;
 export type WhoAmI = ApiWhoAmI;
 export type RoleGrant = RoleOut;
@@ -104,6 +102,7 @@ export const AUDIT_ACTIONS = [
 	'collection.create',
 	'collection.update_metadata',
 	'collection.set_schema_override',
+	'collection.assign_schema',
 	'collection.activate',
 	'collection.mark_incomplete',
 	'collection.mark_active',

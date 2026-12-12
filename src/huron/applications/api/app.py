@@ -44,7 +44,7 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     app = FastAPI(
         title="Huron",
         version=VERSION,
-        summary="Catalog and access control for raw scientific data on NFS.",
+        summary="Metadata catalog for raw scientific collections.",
         lifespan=lifespan,
     )
     if runtime is not None:

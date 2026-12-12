@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { USERS } from './support/fixture.mjs';
-import { signIn, stack, test } from './support/harness.ts';
+import { ApiSession, signIn, stack, test } from './support/harness.ts';
 
 /** `YYYY-MM-DD HH:mm UTC`, as the web formats timestamps. */
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/;
@@ -13,8 +13,12 @@ test.describe('the account page', () => {
 		const main = page.getByRole('main');
 
 		const you = main.getByRole('region', { name: 'Signed in' });
-		await expect(you.getByRole('definition').nth(0)).toHaveText(USERS.dave.name);
-		await expect(you.getByRole('definition').nth(1)).toHaveText('dave');
+		const profile = await (await ApiSession.as('dave')).get('auth/whoami');
+		expect(profile.body).toHaveProperty('user_id');
+		const id = (profile.body as { user_id: string }).user_id;
+		await expect(you.getByRole('definition').filter({ hasText: id })).toHaveText(id);
+		await expect(you.getByText(USERS.dave.name, { exact: true })).toBeVisible();
+		await expect(you.getByText('dave', { exact: true })).toBeVisible();
 		await expect(you.locator('time')).toHaveText(TIMESTAMP);
 
 		const groups = main.getByRole('region', { name: 'Groups', exact: true });
@@ -75,7 +79,7 @@ test.describe('the account page', () => {
 		await page.goto('/account');
 		const main = page.getByRole('main');
 		await expect(main.getByText('Huron received no groups for your account.')).toBeVisible();
-		await expect(main.getByText('Your groups hold no roles in Huron.')).toBeVisible();
+		await expect(main.getByText('You have no roles in Huron.')).toBeVisible();
 		await main.getByRole('button', { name: 'Sign out', exact: true }).click();
 		await expect(page).toHaveURL('/login?status=signed-out');
 	});

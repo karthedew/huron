@@ -25,7 +25,7 @@ database:
 # Changing it rolls the API pods (checksum/config annotation), which reconcile the organizations.
 config:
   store: postgres
-  # Required: the UUID written into the share markers (instance_id). Generate one with uuidgen.
+  # Required: the UUID of this service instance. Generate one with uuidgen.
   # instance_id: 0192b6a0-0000-7000-8000-000000000001
   # issuer: https://huron.apps.example.org
   # audience: huron
@@ -33,6 +33,7 @@ config:
   # company_audience: huron-cli
   # group_directory_url: https://groups.example.org
   # platform_admin_group: huron-platform-admins
+  # Without LDAP, set platform_admin_user_id to the intended admin's ID from `huron whoami`.
   # pool_size: 10
   log_level: INFO
   #
@@ -42,9 +43,7 @@ config:
   # from the list. `groups` keys are org_admin, catalog_admin, contributor and reader, each
   # optional; the three catalog roles hold in every catalog of the organization, and a grant on
   # one catalog adds to them (docs/operator.md, "LDAP groups and roles"). Names must be unique
-  # (the API checks; the schema cannot). Each organization's directory is <root>/<name>; without
-  # root it is <mount_prefix>/<name> of the CLI. After an upgrade that adds one, run
-  # `huron adm provision-orgs` as the storage admin.
+  # (the API checks; the schema cannot). Direct user grants are independent of these groups.
   # organizations:
   #   - name: helio
   #     display_name: Heliophysics Division
@@ -54,8 +53,6 @@ config:
   #       catalog_admin: [huron-helio-catalog-admins]
   #       contributor: [huron-helio-contributors]
   #       reader: [huron-helio-readers]
-  #     root: /data1/huron
-  #     export: nfs1:/export/data1
 
 # More environment variables for the API container, as a list of EnvVar.
 extraEnv: []
@@ -121,8 +118,6 @@ web:
     # A secret holding the confidential client's secret, not created by the chart.
     existingSecret: ""
     secretKey: HURON_WEB_OIDC_CLIENT_SECRET
-  # Shown before the paths of organizations without a root: the CLI's mount_prefix.
-  mountPrefix: /projects/huron
   apiTimeoutMs: 10000
   extraEnv: []
   service:

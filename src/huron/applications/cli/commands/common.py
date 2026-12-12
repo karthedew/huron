@@ -12,11 +12,9 @@ import typer
 from huron.applications.cli.client import ApiClient, if_match
 from huron.applications.cli.errors import CliError, ExitCode, UsageError
 from huron.applications.cli.identifiers import collection_candidates, namespace_candidates
-from huron.applications.cli.mount import Mount
 from huron.applications.cli.output import Column, OutputFormat, render, render_one
 from huron.applications.cli.services import Services
-from huron.applications.cli.sync import checkout, write_sidecar
-from huron.core.storage import DirectoryKind
+from huron.applications.cli.sync import checkout
 from huron.schema.naming import Identifier
 
 __all__ = [
@@ -36,10 +34,8 @@ __all__ = [
     "fetch_collection",
     "fetch_namespace",
     "grant_sources",
-    "kind_of",
     "locate",
     "organization_columns",
-    "organization_path",
     "read_document",
     "say",
     "services",
@@ -72,7 +68,6 @@ COLLECTION_COLUMNS = [
     Column("COLLECTION", lambda c: c["identifier"]),
     Column("STATE", lambda c: c["state"]),
     Column("VERSION", lambda c: c["version"]),
-    Column("FILES", lambda c: c["file_count"]),
     Column("TITLE", lambda c: c["metadata"].get("title")),
 ]
 
@@ -97,24 +92,9 @@ def api(ctx: typer.Context) -> ApiClient:
     return services(ctx).api()
 
 
-def organization_path(ctx: typer.Context, organization: Mapping[str, Any]) -> str:
-    """Where an organization's directory is: its configured ``path``, else under the prefix.
-
-    Under the prefix it is marked ``(prefix)``, or ``(undeclared)`` for an organization the
-    managed service configuration does not declare, whose real root is unknown.
-    """
-    path = organization.get("path")
-    if path:
-        return str(path)
-    found = services(ctx)
-    prefix = found.config.mount_prefix.rstrip("/")
-    undeclared = not organization.get("declared") and found.mount().managed()
-    return f"{prefix}/{organization['name']} ({'undeclared' if undeclared else 'prefix'})"
-
-
 def organization_columns(ctx: typer.Context) -> list[Column]:
     """The organization table's columns, ending with its ``PATH``."""
-    return [*ORGANIZATION_COLUMNS, Column("PATH", lambda o: organization_path(ctx, o))]
+    return ORGANIZATION_COLUMNS
 
 
 def current_column(current: str | None) -> Column:
@@ -263,30 +243,15 @@ def fetch_catalog(ctx: typer.Context, name: str) -> dict[str, Any]:
     return view
 
 
-def activate(ctx: typer.Context, collection: dict[str, Any], mount: Mount) -> dict[str, Any]:
-    """Create the collection's directory, activate it, write ``metadata.json`` and check it out."""
+def activate(ctx: typer.Context, collection: dict[str, Any]) -> dict[str, Any]:
+    """Validate and activate the collection, then select it for metadata commands."""
     found = services(ctx)
-    namespace = api(ctx).get(
-        f"/api/v1/catalogs/{collection['catalog']}/namespaces/{collection['namespace']}"
-    )
-    relative = f"{namespace['disk_path']}/{collection['name']}"
-    mount.ensure(
-        relative, DirectoryKind.COLLECTION, mount.catalog_groups(str(collection["catalog"]))
-    )
     activated: dict[str, Any] = api(ctx).post(
         f"/api/v1/collections/{collection['id']}/activate",
         headers=if_match(int(collection["version"])),
     )
-    write_sidecar(found, mount, activated)
     checkout(found, activated)
     return activated
-
-
-def kind_of(view: Mapping[str, object]) -> DirectoryKind:
-    """The directory kind of a namespace."""
-    if view["collections_allowed"]:
-        return DirectoryKind.NAMESPACE_WITH_COLLECTIONS
-    return DirectoryKind.NAMESPACE
 
 
 def grant_sources(ctx: typer.Context, catalog: str) -> list[dict[str, Any]]:

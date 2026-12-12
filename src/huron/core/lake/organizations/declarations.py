@@ -1,10 +1,9 @@
-"""Organizations the service configuration declares: their role groups and share roots."""
+"""Organizations the service configuration declares: their organization-wide role groups."""
 
 from __future__ import annotations
 
-import posixpath
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from huron.core.lake.organizations.errors import (
     DeclarationInvalid,
@@ -24,19 +23,13 @@ __all__ = ["UNMANAGED", "Declarations", "DeclaredOrganization"]
 class DeclaredOrganization:
     """One organization of the configuration.
 
-    ``root`` is the parent directory of the organization's directory, which is always
-    ``<root>/<name>``; ``None`` leaves the location to the CLI's mount prefix. ``export`` is an
-    informational NFS source the CLI shows in mount hints. ``groups`` are exactly the LDAP groups
-    holding each organization-scope role: Org Admin, and the catalog roles every catalog of the
-    organization inherits.
+    ``groups`` are the LDAP groups holding each organization-wide role.
     """
 
     name: str
     display_name: str = ""
     description: str = ""
     groups: OrganizationGroups = field(default_factory=OrganizationGroups)
-    root: str | None = None
-    export: str = ""
 
     def __post_init__(self) -> None:
         check_segment(self.name)
@@ -48,27 +41,11 @@ class DeclaredOrganization:
                         " empty or start or end with white space",
                         {"organization": self.name, "role": str(role), "ldap_group": group},
                     )
-        if self.root is not None:
-            _check_root(self.name, self.root)
 
     @property
     def title(self) -> str:
         """The display name the organization gets: the declared one, else its name."""
         return self.display_name or self.name
-
-    @property
-    def path(self) -> str | None:
-        """The organization's directory, ``<root>/<name>``, or ``None`` without a root."""
-        return None if self.root is None else posixpath.join(self.root, self.name)
-
-    def as_dict(self) -> dict[str, Any]:
-        """The configuration fields the API adds to the organization."""
-        return {
-            "declared": True,
-            "root": self.root,
-            "path": self.path,
-            "export": self.export or None,
-        }
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,11 +88,6 @@ class Declarations:
         """The declaration of organization ``name``."""
         return self._by_name.get(name)
 
-    def share_root(self, organization: str) -> str | None:
-        """The configured root of ``organization``'s directory, or ``None``."""
-        found = self.get(organization)
-        return None if found is None else found.root
-
     def require_unmanaged(self) -> None:
         """Raise :class:`OrganizationsManaged` in managed mode."""
         if self.managed:
@@ -135,19 +107,3 @@ class Declarations:
 
 
 UNMANAGED = Declarations()
-
-
-def _check_root(name: str, root: str) -> None:
-    normalized = posixpath.normpath(root)
-    bad = (
-        not root.startswith("/")
-        or root.startswith("//")
-        or normalized != root
-        or ".." in root.split("/")
-        or any(ord(c) < 0x20 or ord(c) == 0x7F for c in root)
-    )
-    if bad:
-        raise DeclarationInvalid(
-            f"organization {name!r}: root must be an absolute, normalized path",
-            {"organization": name, "root": root},
-        )

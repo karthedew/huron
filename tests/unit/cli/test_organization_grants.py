@@ -188,18 +188,16 @@ def test_a_catalog_without_inherited_groups_needs_no_organization_lookup(
 
 
 @pytest.mark.parametrize("role", CATALOG_ROLES)
-def test_a_catalog_role_is_granted_on_an_organization_with_a_reminder_per_catalog(
+def test_a_catalog_role_is_granted_on_an_organization(
     grants: tuple[Cli, GrantsService], role: str
 ) -> None:
     cli, service = grants
     before = list(service.organizations["helio"][role])
     granted = cli.ok("adm", "grant", role, "helio-extra", "--org", "helio").stdout
     assert f"{role}: added helio-extra, revoked -" in granted
-    assert "huron adm apply-acl heliophysics --recursive" in granted
-    assert "huron adm apply-acl spare --recursive" in granted
     assert service.organizations["helio"][role] == sorted({*before, "helio-extra"})
     revoked = cli.ok("adm", "revoke", role, "helio-extra", "--org", "helio").stdout
-    assert "revoked helio-extra" in revoked and "apply-acl spare" in revoked
+    assert "revoked helio-extra" in revoked
     assert service.organizations["helio"][role] == before
 
 
@@ -241,7 +239,6 @@ def test_a_catalog_grant_sends_only_the_groups_granted_on_the_catalog(
     cli, service = grants
     granted = cli.ok("adm", "grant", "contributor", "solar-team", "--catalog", "heliophysics")
     assert "contributor: added solar-team, revoked -" in granted.stdout
-    assert "huron adm apply-acl heliophysics --recursive" in granted.stdout
     assert "apply-acl spare" not in granted.stdout
     assert service.puts == [("/api/v1/catalogs/heliophysics/grants/contributor", ["solar-team"])]
     assert service.organizations["helio"]["contributor"] == ["helio-contributors"]
@@ -283,17 +280,9 @@ def test_revoking_a_group_that_holds_nothing_changes_nothing(
     ]
 
 
-@pytest.mark.parametrize(
-    ("role", "after"),
-    [
-        ("org_admin", "huron adm provision-orgs"),
-        ("catalog_admin", "huron adm apply-acl <catalog> -R"),
-        ("contributor", "huron adm apply-acl <catalog> -R"),
-        ("reader", "huron adm apply-acl <catalog> -R"),
-    ],
-)
+@pytest.mark.parametrize("role", ROLES)
 def test_a_declared_organization_points_at_its_groups_in_the_configuration(
-    seeded_cli: Cli, monkeypatch: pytest.MonkeyPatch, role: str, after: str
+    seeded_cli: Cli, monkeypatch: pytest.MonkeyPatch, role: str
 ) -> None:
     cli = seeded_cli
     cli.login_as("alice")
@@ -301,7 +290,7 @@ def test_a_declared_organization_points_at_its_groups_in_the_configuration(
     for verb in ("grant", "revoke"):
         refused = cli.run("adm", verb, role, "helio-readers", "--org", "helio")
         assert refused.exit_code == 6 and "[ORGANIZATION_DECLARED]" in refused.stderr
-        assert f"Edit `groups.{role}` there" in refused.stderr and after in refused.stderr
+        assert f"Edit `groups.{role}` there" in refused.stderr
 
 
 def test_a_catalog_conflict_keeps_its_own_hint(

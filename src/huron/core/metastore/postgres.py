@@ -12,7 +12,6 @@ import asyncpg
 from huron.core.metastore.audit.postgres import PostgresAudit
 from huron.core.metastore.catalogs.postgres import PostgresCatalogs
 from huron.core.metastore.collections.postgres import PostgresCollections
-from huron.core.metastore.files.postgres import PostgresCommits, PostgresFiles
 from huron.core.metastore.grants.postgres import PostgresGrants
 from huron.core.metastore.keys.postgres import PostgresKeys
 from huron.core.metastore.namespaces.postgres import PostgresNamespaces
@@ -47,8 +46,6 @@ class PostgresTransaction:
         self.catalogs = PostgresCatalogs(connection)
         self.namespaces = PostgresNamespaces(connection)
         self.collections = PostgresCollections(connection)
-        self.files = PostgresFiles(connection)
-        self.commits = PostgresCommits(connection)
         self.schemas = PostgresSchemas(connection)
         self.audit = PostgresAudit(connection)
         self.grants = PostgresGrants(connection)

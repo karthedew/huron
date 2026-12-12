@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Load the raw NOAA SWPC K-index files fetched by fetch.py into Huron, as raw files (no conversion).
+# Catalog NOAA SWPC K-index collections from a fetch.py manifest. No raw files are needed.
 #
 #   examples/noaa/load.sh RAW_DIR
 #
-# RAW_DIR is fetch.py's --out directory (its manifest.json lists every file with its sha256). The
+# RAW_DIR is fetch.py's --out directory. The
 # caller logs in first (huron login, or a token in $XDG_STATE_HOME/huron/tokens.json) as someone
 # who may create catalogs in the organization: a platform admin or one of its org admins.
 #
@@ -11,19 +11,8 @@
 # groups (groups.reader and the other roles of its entry in the service configuration, such as
 # noaa-readers in huron.dev.yaml); when the organization has no reader group the script says so.
 #
-# Layout (CATALOG.k-index...): k-index (no collections) holds k-index.quarterly, one collection
-# per quarter (2025-q4, 2026-q1, ...) with that quarter's raw DGD file, and k-index.snapshots,
-# whose collection 3-hour holds the dated noaa-planetary-k-index-<date>.json snapshots.
-#
-# Idempotent: the catalog, the namespaces and the collections are created only when
-# missing; a file is pushed only when the collection does not record it with the same sha256; the
-# metadata is republished (huron edit meta --file, then huron publish meta) only when it differs
-# from what the collection holds. A second run with the same RAW_DIR changes nothing.
-#
-# Directories and files left on the share by an earlier load whose records are gone (after
-# `make app-reset`, which deletes the database but not /data1) are reused: the create commands
-# accept an existing directory and bring its mode in line, and a push replaces a file at the same
-# path through a part file. Nothing on the share is deleted.
+# Layout: one record per quarter in k-index.quarterly, and one record for the rolling
+# three-hour product in k-index.snapshots. Re-running an unchanged manifest makes no writes.
 #
 # Environment: ORG (noaa), CATALOG (planetary), HURON (the command that runs the CLI; default
 # `uv run --quiet --project <repo> huron`), TREE (1; 0 skips the closing `huron tree`).
@@ -41,8 +30,7 @@ read -r -a huron_cmd <<<"${HURON:-uv run --quiet --project $repo huron}"
 
 # Identifiers are resolved against $catalog (huron --catalog) once it exists, never against the
 # caller's current catalog.
-in_catalog=()
-huron() { "${huron_cmd[@]}" "${in_catalog[@]}" "$@"; }
+huron() { "${huron_cmd[@]}" "$@"; }
 log() { printf 'load: %s\n' "$*" >&2; }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/noaa-load.XXXXXX")"
@@ -64,6 +52,12 @@ huron whoami >/dev/null || { log "log in first (huron login)"; exit 3; }
 
 # --- catalog and access ---------------------------------------------------------------------------
 if exists catalog "$catalog"; then
+  python3 -I -c '
+import json, sys
+owner = json.load(open(sys.argv[1]))["organization"]
+if owner != sys.argv[2]:
+    sys.exit(f"load: the catalog belongs to {owner}, not {sys.argv[2]}")
+' "$work/describe.json" "$org"
   log "catalog $catalog exists; skipped"
 else
   huron create catalog "$catalog" --org "$org" \
@@ -81,7 +75,7 @@ if [[ -n "$readers" ]]; then
 else
   log "$org has no organization-wide reader group; set groups.reader in its service configuration entry"
 fi
-in_catalog=(--catalog "$catalog")
+huron_cmd+=(--catalog "$catalog")
 
 # --- namespaces -----------------------------------------------------------------------------------
 # ensure_namespace PATH ALLOW: create catalog.PATH when missing, check collections_allowed otherwise.
@@ -108,53 +102,33 @@ ensure_namespace k-index.quarterly true
 ensure_namespace k-index.snapshots true
 
 # --- collections ----------------------------------------------------------------------------------
-# The plan: one line per collection, "<namespace path>\t<name>\t<push message>". It also checks
-# every local file against the manifest's sha256 before anything is sent.
+# The plan has one line per collection, with a namespace path and a collection name.
 python3 -I - "$raw" "$work/plan.tsv" <<'PY'
-import hashlib, json, pathlib, sys
+import json, pathlib, sys
 
 raw, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 manifest = json.loads((raw / "manifest.json").read_text())
 lines = []
 for entry in manifest:
-    path = raw / entry["file"]
-    if entry["kind"] == "documentation" or not path.is_file():
-        continue
-    digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if digest != entry["sha256"] or path.stat().st_size != entry["size"]:
-        sys.exit(f"load: {path} does not match its manifest entry (sha256 or size); fetch again")
     if entry["kind"] in ("dgd-quarter", "dgd-current-quarter"):
         year, quarter = entry["file"][:4], entry["file"][5]
-        lines.append(f"k-index.quarterly\t{year}-q{quarter}\t{entry['url']}")
+        lines.append(f"k-index.quarterly\t{year}-q{quarter}")
     elif entry["kind"] == "kp-3hour-snapshot":
-        lines.append(f"k-index.snapshots\t3-hour\t{entry['url']}")
+        lines.append("k-index.snapshots\t3-hour")
 out.write_text("".join(f"{line}\n" for line in dict.fromkeys(lines)))
 PY
 
-# build_metadata NAMESPACE NAME EXISTING_JSON OUT_JSON FILES_TXT: the collection's metadata from the
-# manifest, keeping retrieved_at of files the collection already holds with the same sha256, and
-# the files that belong in the collection (one name per line).
+# Describe the product, source and time coverage. Preserve metadata added by other users.
 build_metadata() {
   python3 -I - "$raw" "$@" <<'PY'
 import datetime as dt, json, pathlib, sys
 
 raw = pathlib.Path(sys.argv[1])
-namespace, name, existing_path, out, files_out = sys.argv[2:7]
+namespace, name, existing_path, out = sys.argv[2:]
 manifest = json.loads((raw / "manifest.json").read_text())
 existing = json.loads(pathlib.Path(existing_path).read_text()) if existing_path != "-" else {}
-before = {f["name"]: f for f in existing.get("metadata", {}).get("files", [])}
+before = existing.get("metadata", {})
 docs = next((e["url"] for e in manifest if e["kind"] == "documentation"), None)
-present = [e for e in manifest if e["kind"] != "documentation" and (raw / e["file"]).is_file()]
-
-
-def file_entry(e):
-    kept = before.get(e["file"])
-    retrieved = kept["retrieved_at"] if kept and kept.get("sha256") == e["sha256"] else e["retrieved_at"]
-    entry = {"name": e["file"], "url": e["url"], "sha256": e["sha256"], "size": e["size"],
-             "retrieved_at": retrieved, "covers": e["covers"]}
-    if e.get("issued"):
-        entry["issued"] = e["issued"]
-    return entry
 
 
 def instant(text, step):
@@ -172,8 +146,7 @@ keywords = ["geomagnetic activity", "K index", "Kp", "A index", "space weather"]
 source = {"publisher": "NOAA Space Weather Prediction Center (SWPC)"}
 if namespace == "k-index.quarterly":
     year, quarter = name.split("-q")
-    entries = [e for e in present if e["kind"].startswith("dgd") and e["file"] == f"{year}Q{quarter}_DGD.txt"]
-    (e,) = entries
+    e = next(e for e in manifest if e["file"] == f"{year}Q{quarter}_DGD.txt")
     current = e["kind"] == "dgd-current-quarter"
     start, end = e["covers"]["start"], e["covers"]["end"]
     description = (
@@ -202,13 +175,9 @@ if namespace == "k-index.quarterly":
     }
     source["url"] = e["url"]
 else:
-    entries = [e for e in present if e["kind"] == "kp-3hour-snapshot"]
-    files = {f["name"]: f for f in before.values()}  # snapshots pushed earlier stay listed
-    for e in entries:
-        files[e["file"]] = file_entry(e)
-    ordered = [files[k] for k in sorted(files)]
-    start = min(f["covers"]["start"] for f in ordered)
-    end = max(f["covers"]["end"] for f in ordered)
+    entries = [e for e in manifest if e["kind"] == "kp-3hour-snapshot"]
+    start = min(e["covers"]["start"] for e in entries)
+    end = max(e["covers"]["end"] for e in entries)
     document = {
         "title": "NOAA SWPC planetary K-index, 3-hourly snapshots",
         "description": (
@@ -223,50 +192,32 @@ else:
         "end_time": instant(end, True),
         "labels": {
             "source": "noaa-swpc", "product": "planetary-k-index", "cadence": "3-hour",
-            "format": "json", "status": "rolling", "snapshots": str(len(ordered)),
+            "format": "json", "status": "rolling",
         },
     }
-    source["url"] = entries[0]["url"] if entries else ordered[0]["url"]
+    source["url"] = entries[0]["url"]
+    for key, bound in (("start_time", min), ("end_time", max)):
+        if key in before:
+            document[key] = bound(before[key], document[key])
 if docs and namespace == "k-index.quarterly":
     source["documentation"] = docs
 document["source"] = source
-document["files"] = [file_entry(e) for e in entries] if namespace == "k-index.quarterly" else ordered
-pathlib.Path(out).write_text(json.dumps(document, indent=2) + "\n")
-pathlib.Path(files_out).write_text("".join(f"{e['file']}\n" for e in entries))
+document["labels"] = {**before.get("labels", {}), **document["labels"]}
+pathlib.Path(out).write_text(json.dumps({**before, **document}, indent=2) + "\n")
 PY
 }
 
-while IFS=$'\t' read -r -u 3 namespace name message; do
+while IFS=$'\t' read -r -u 3 namespace name; do
   identifier="$catalog.$namespace.$name"
   meta="$work/$name.metadata.json"
   if exists collection "$identifier"; then
     cp "$work/describe.json" "$work/existing.json"
-    build_metadata "$namespace" "$name" "$work/existing.json" "$meta" "$work/files.txt"
+    build_metadata "$namespace" "$name" "$work/existing.json" "$meta"
     created=false
   else
-    build_metadata "$namespace" "$name" - "$meta" "$work/files.txt"
+    build_metadata "$namespace" "$name" - "$meta"
     huron create collection "$identifier" --metadata "$meta"
     created=true
-  fi
-  huron checkout "$identifier" >/dev/null
-
-  # Stage only the files the collection does not record with the same sha256.
-  huron -o json get files "$identifier" >"$work/recorded.json"
-  mapfile -t changed < <(python3 -I - "$raw" "$work/files.txt" "$work/recorded.json" <<'PY'
-import json, pathlib, sys
-raw = pathlib.Path(sys.argv[1])
-recorded = {f["rel_path"]: f["sha256"] for f in json.loads(pathlib.Path(sys.argv[3]).read_text())}
-manifest = {e["file"]: e for e in json.loads((raw / "manifest.json").read_text())}
-for name in pathlib.Path(sys.argv[2]).read_text().split():
-    if recorded.get(name) != manifest[name]["sha256"]:
-        print(raw / name)
-PY
-  )
-  if ((${#changed[@]})); then
-    huron add "${changed[@]}"
-    huron push -m "$message"
-  else
-    log "$identifier: every file is recorded with the same sha256; nothing to push"
   fi
 
   # Republish the metadata when it differs (a new current-quarter issue, a new snapshot).

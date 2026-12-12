@@ -5,7 +5,7 @@ import { VIEWPORTS, horizontalOverflow, signIn, test } from './support/harness.t
  * The pages of a platform admin, who sees everything, with what each shows once loaded. The
  * walks sign in as paula, whom no other test uses: they take long, and a user's oldest session
  * ends once she holds ten. The descriptions of planetary and exoplanets hold long unbroken paths,
- * which must wrap; so must share paths and identifiers, the key no line can break that
+ * which must wrap; so must identifiers, the key no line can break that
  * swe-2023's metadata holds in an object and in a list's item, and a search's text and labels,
  * however long.
  */
@@ -55,14 +55,14 @@ const PAGES = [
 	].map((query) => ({ path: `/catalogs/heliophysics/search${query}`, heading: 'Search' })),
 	// An organization without catalogs, which has nothing to search.
 	{ path: '/orgs/planetary/search?q=wind', heading: 'Search' },
-	...['', '/metadata', '/files', '/commits', '/activity', '/schema', '/cli'].map((tab) => ({
+	...['', '/metadata', '/activity', '/schema', '/cli'].map((tab) => ({
 		path: `/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024${tab}`,
 		heading: 'ACE MAG level 2, 2024'
 	})),
-	...['', '/files', '/commits'].map((tab) => ({
-		path: `/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft${tab}`,
+	{
+		path: '/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft',
 		heading: 'ACE MAG level 1 (draft)'
-	})),
+	},
 	{
 		path: '/catalogs/space-weather/collections/alerts.flare-list-2024',
 		heading: 'Flare list 2024'
@@ -72,7 +72,7 @@ const PAGES = [
 		heading: 'Wind SWE ion moments, 2023'
 	})),
 	{
-		path: '/catalogs/heliophysics/collections/fields.run001/files',
+		path: '/catalogs/heliophysics/collections/fields.run001/schema',
 		heading: 'Encounter 17 run 001'
 	},
 	{ path: '/catalogs/heliophysics/collections/deep.a.b.c.leaf', heading: 'Deeply nested leaf' },
@@ -194,18 +194,16 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
 	});
 }
 
-test('seven collection sections wrap as pills with a pinned sidebar at tablet width', async ({
-	page
-}) => {
+test('the five collection sections fit with a pinned sidebar at tablet width', async ({ page }) => {
 	await page.setViewportSize(VIEWPORTS.tablet);
 	await signIn(page, 'dave');
 	await page.goto('/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024');
 	await page.getByRole('button', { name: 'Expand sidebar' }).click();
 	const navigation = page.getByRole('navigation', { name: 'Collection', exact: true });
-	await expect(navigation.getByRole('link')).toHaveCount(7);
+	await expect(navigation.getByRole('link')).toHaveCount(5);
 	await expect
 		.poll(() => sectionsDrawn(navigation))
-		.toEqual({ rows: 2, framed: true, onBorder: false });
+		.toEqual({ rows: 1, framed: true, onBorder: false });
 	expect(await horizontalOverflow(page)).toBe(0);
 });
 

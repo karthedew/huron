@@ -1,4 +1,4 @@
-"""Metadata documents: merge patches and the ``metadata.json`` sidecar."""
+"""Metadata documents: merge patches and the ``metadata.json`` export."""
 
 from __future__ import annotations
 
@@ -12,15 +12,15 @@ if TYPE_CHECKING:
     from huron.core.lake.collections.models import CollectionView
 
 __all__ = [
+    "EXPORT_FORMAT",
     "MAX_METADATA_BYTES",
-    "SIDECAR_FORMAT",
     "check_metadata",
     "merge_patch",
-    "render_sidecar",
+    "render_export",
 ]
 
 MAX_METADATA_BYTES = 1024 * 1024
-SIDECAR_FORMAT = 1
+EXPORT_FORMAT = 1
 
 
 def merge_patch(document: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
@@ -66,19 +66,16 @@ def check_metadata(document: Any) -> dict[str, Any]:
     return document
 
 
-def render_sidecar(view: CollectionView) -> bytes:
-    """The canonical ``metadata.json`` written beside a settled collection's files.
-
-    It omits the version and file count so that pushes do not make it stale; only metadata,
-    override and schema changes do.
-    """
+def render_export(view: CollectionView) -> bytes:
+    """Export the complete metadata record of a settled collection as canonical JSON."""
     collection = view.collection
     document = {
-        "huron": SIDECAR_FORMAT,
+        "huron": EXPORT_FORMAT,
         "identifier": collection.identifier,
         "organization": view.organization,
         "catalog": view.catalog,
         "schema": view.schema.as_dict(),
+        "schema_id": str(collection.schema_id) if collection.schema_id else None,
         "schema_override": collection.schema_override,
         "metadata": collection.metadata,
         "created_by": collection.created_by,

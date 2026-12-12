@@ -26,7 +26,7 @@ async function show(
 ) {
 	render(Page, {
 		props: {
-			data: { ...catalogPageData({ roles, groups: mine }), access },
+			data: { ...catalogPageData({ roles, groups: mine }), access, users: [] },
 			params: { catalog: 'heliophysics' },
 			form: undefined
 		}
@@ -52,9 +52,7 @@ describe('the catalog access tab', () => {
 			'Contributor',
 			'Reader'
 		]);
-		expect(role('Reader')).toHaveTextContent(
-			'Can browse namespaces, collections, files and activity.'
-		);
+		expect(role('Reader')).toHaveTextContent('Can browse namespaces, collections and activity.');
 		const readers = within(role('Reader')).getAllByRole('listitem');
 		expect(readers.map((item) => item.textContent?.trim())).toEqual([
 			'helio-readers You',
@@ -102,7 +100,7 @@ describe('the catalog access tab', () => {
 	it('names an organization it cannot see by its name', async () => {
 		render(Page, {
 			props: {
-				data: { ...catalogPageData(), organizations: [], access: ACCESS },
+				data: { ...catalogPageData(), organizations: [], access: ACCESS, users: [] },
 				params: { catalog: 'heliophysics' },
 				form: undefined
 			}

@@ -2,7 +2,6 @@
 import type { Collection } from '$api/types';
 import { clip, shortened } from './format';
 import { stringField } from './json';
-import { sharePath } from './share';
 
 /**
  * The longest title a collection's row or the head of its pages shows, in code points: what the
@@ -31,7 +30,6 @@ export interface CollectionRow {
 	state: string;
 	/** The metadata's title, shortened to `TITLE_LENGTH`; the collection's name when it has none. */
 	title: string;
-	fileCount: number;
 	createdBy: string;
 	createdAt: string;
 	/** When the record last changed, as the API's ISO time. */
@@ -47,7 +45,6 @@ export function collectionRow(collection: Collection): CollectionRow {
 		catalog: collection.catalog,
 		state: collection.state,
 		title: shortened(metadataTitle(collection.metadata) ?? collection.name, TITLE_LENGTH),
-		fileCount: collection.file_count,
 		createdBy: collection.created_by,
 		createdAt: collection.created_at,
 		updatedAt: collection.updated_at
@@ -72,38 +69,25 @@ export interface CollectionSummary {
 	description: string | null;
 	/** Whether the title or the description goes on beyond what the head shows. */
 	shortened: boolean;
-	fileCount: number;
 	/** The record's revision (`version`): it counts changes to the record, not to the data. */
 	revision: number;
 	createdAt: string;
 	createdBy: string;
 	updatedAt: string;
 	activatedAt: string | null;
-	/**
-	 * Where its directory is on the share (`<share root>/<path>`, else `<mount prefix>/<path>`);
-	 * `null` for a draft.
-	 */
-	sharePath: string | null;
-	/** The catalog's schema it validates against. */
+	schemaId: string | null;
+	/** The pinned registry version, or the catalog's version if there is no pin. */
 	schema: { name: string; version: number };
 	/** Whether its own schema override adds to the catalog's schema. */
 	hasOverride: boolean;
-	/**
-	 * Whether that override no longer fits the catalog's schema (a later schema assignment can
-	 * bring this about): then no schema can be resolved, and that is its only problem.
-	 */
-	overrideIncompatible: boolean;
+	/** A registry assignment or inline override conflicts with the current catalog schema. */
+	schemaIncompatible: boolean;
 }
 
-/** The rule of the problem the API reports for a schema override that no longer fits. */
-const INCOMPATIBLE_OVERRIDE = 'schema_incompatible';
+const INCOMPATIBLE_SCHEMA = 'schema_incompatible';
 
-/**
- * The summary of a collection. Its `path` is relative to its organization's `share_root` when the
- * API names one, else to `mountPrefix`, where the share is mounted as the CLI mounts it
- * (`HURON_WEB_MOUNT_PREFIX`); see `sharePath`.
- */
-export function collectionSummary(collection: Collection, mountPrefix: string): CollectionSummary {
+/** Summarize a collection for its pages. */
+export function collectionSummary(collection: Collection): CollectionSummary {
 	const title = clipped(metadataTitle(collection.metadata), TITLE_LENGTH);
 	const description = clipped(metadataDescription(collection.metadata), HEAD_DESCRIPTION_LENGTH);
 	return {
@@ -114,19 +98,15 @@ export function collectionSummary(collection: Collection, mountPrefix: string): 
 		title: title?.text ?? null,
 		description: description?.text ?? null,
 		shortened: (title?.cut ?? false) || (description?.cut ?? false),
-		fileCount: collection.file_count,
 		revision: collection.version,
 		createdAt: collection.created_at,
 		createdBy: collection.created_by,
 		updatedAt: collection.updated_at,
 		activatedAt: collection.activated_at,
-		sharePath:
-			collection.path === null
-				? null
-				: sharePath(collection.share_root, mountPrefix, collection.path),
+		schemaId: collection.schema_id ?? null,
 		schema: { name: collection.schema.name, version: collection.schema.version },
 		hasOverride: collection.schema_override !== null,
-		overrideIncompatible: collection.problems.some(({ rule }) => rule === INCOMPATIBLE_OVERRIDE)
+		schemaIncompatible: collection.problems.some(({ rule }) => rule === INCOMPATIBLE_SCHEMA)
 	};
 }
 

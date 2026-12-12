@@ -34,18 +34,8 @@ async def test_declared_organizations_exist_with_their_configuration(managed: Se
     rows = {row["name"]: row for row in page["items"]}
     assert rows["helio"]["display_name"] == "Heliophysics"
     assert rows["helio"]["created_by"] == "huron-bootstrap"
-    assert (rows["helio"]["declared"], rows["helio"]["root"], rows["helio"]["path"]) == (
-        True,
-        "/data1/huron",
-        "/data1/huron/helio",
-    )
-    assert rows["helio"]["export"] == "nfs1:/export/helio"
-    assert (rows["geo"]["declared"], rows["geo"]["root"], rows["geo"]["path"]) == (
-        True,
-        None,
-        None,
-    )
-    assert rows["geo"]["export"] is None
+    assert all(row["declared"] for row in rows.values())
+    assert not {"path", "root", "export"}.intersection(rows["helio"])
     grants = await managed.client.get("/api/v1/organizations/helio/grants", headers=alice)
     assert grants.json() == {
         "org_admin": ["helio-org-admins"],
@@ -55,7 +45,7 @@ async def test_declared_organizations_exist_with_their_configuration(managed: Se
     }
     bob = await managed.headers("bob")
     one = (await managed.client.get("/api/v1/organizations/helio", headers=bob)).json()
-    assert one["path"] == "/data1/huron/helio"
+    assert one["declared"]
 
 
 async def test_health_says_the_organizations_are_managed(managed: Service) -> None:
@@ -115,71 +105,12 @@ async def test_every_catalog_inherits_the_declared_reader_groups(managed: Servic
     ]
 
 
-async def test_share_root_follows_the_owning_organization(managed: Service) -> None:
-    c = managed.client
-    bob = await managed.headers("bob")
-    created = await c.post(
-        "/api/v1/organizations/helio/catalogs", json={"name": "sun"}, headers=bob
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["share_root"] == "/data1/huron"
-    assert (await c.get("/api/v1/catalogs/sun", headers=bob)).json()["share_root"] == (
-        "/data1/huron"
-    )
-    listed = (await c.get("/api/v1/catalogs", headers=bob)).json()["items"]
-    assert [row["share_root"] for row in listed] == ["/data1/huron"]
-    await c.put(
-        "/api/v1/catalogs/sun/grants/contributor",
-        json={"ldap_groups": ["helio-contributors"]},
-        headers=bob,
-    )
-    namespace = await c.post(
-        "/api/v1/catalogs/sun/namespaces",
-        json={"name": "wind", "collections_allowed": True},
-        headers=bob,
-    )
-    assert namespace.json()["share_root"] == "/data1/huron"
-    for url in ("/api/v1/catalogs/sun/namespaces", "/api/v1/catalogs/sun/namespaces/wind"):
-        body = (await c.get(url, headers=bob)).json()
-        rows = body.get("items", [body])
-        assert {row["share_root"] for row in rows} == {"/data1/huron"}
-    dave = await managed.headers("dave")
-    draft = await c.post(
-        "/api/v1/catalogs/sun/namespaces/wind/collections", json={"name": "run1"}, headers=dave
-    )
-    assert draft.json()["share_root"] == "/data1/huron"
-    cid = draft.json()["id"]
-    for url in (
-        f"/api/v1/collections/{cid}",
-        "/api/v1/catalogs/sun/collections/wind.run1",
-    ):
-        assert (await c.get(url, headers=dave)).json()["share_root"] == "/data1/huron"
-    listed_collections = await c.get(
-        "/api/v1/catalogs/sun/namespaces/wind/collections", headers=dave
-    )
-    assert listed_collections.json()["items"][0]["share_root"] == "/data1/huron"
-
-
-async def test_unrooted_organizations_have_no_share_root(managed: Service) -> None:
-    alice = await managed.headers("alice")
-    created = await managed.client.post(
-        "/api/v1/organizations/geo/catalogs", json={"name": "rocks"}, headers=alice
-    )
-    assert created.status_code == 201, created.text
-    assert created.json()["share_root"] is None
-
-
 async def test_unmanaged_services_create_organizations_without_roots(api: Service) -> None:
     alice = await api.headers("alice")
     created = await api.client.post("/api/v1/organizations", json={"name": "astro"}, headers=alice)
     assert created.status_code == 201
     body = created.json()
-    assert (body["declared"], body["root"], body["path"], body["export"]) == (
-        False,
-        None,
-        None,
-        None,
-    )
+    assert not body["declared"]
     assert api.runtime.declarations == UNMANAGED
 
 

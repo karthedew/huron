@@ -35,7 +35,7 @@ def test_catalogs_use_describe_and_roles(seeded_cli: Cli) -> None:
     sources = json.loads(cli.ok("-o", "json", "get", "grants").stdout)
     assert {"role": "reader", "group": "helio-readers", "scope": "catalog"} in sources
     granted = cli.ok("adm", "grant", "reader", "guests", "--catalog", "heliophysics")
-    assert "huron adm apply-acl heliophysics --recursive" in granted.stdout
+    assert "added guests" in granted.stdout
     cli.ok("adm", "revoke", "reader", "guests", "--catalog", "heliophysics")
     assert cli.run("catalog", "missing").exit_code == 5
     assert cli.run("adm", "grant", "owner", "x", "--catalog", "heliophysics").exit_code == 2
@@ -85,7 +85,7 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
     )
 
 
-def test_namespaces_collections_search_files_and_log(seeded_cli: Cli) -> None:
+def test_namespaces_collections_search_and_log(seeded_cli: Cli) -> None:
     cli = seeded_cli
     from huron.core.lake.collections.models import Update
     from tests.support.lake import CONTRIBUTOR, VALID_METADATA
@@ -110,7 +110,7 @@ def test_namespaces_collections_search_files_and_log(seeded_cli: Cli) -> None:
     assert "Run 7" in cli.ok("describe", "collection", "solar-wind.run7").stdout
     assert "run7" in cli.ok("search", "-q", "solar", "-l", "site=a", "--state", "active").stdout
     assert "run7" in cli.ok("--catalog", "heliophysics", "search").stdout
-    assert "PATH" in cli.ok("get", "files", "solar-wind.run7").stdout
+    assert cli.run("get", "files").exit_code == 2
     assert "collection.activate" in cli.ok("get", "log", "solar-wind.run7").stdout
     assert cli.run("describe", "collection").exit_code == 2
     assert cli.run("describe", "collection", "solar-wind.missing").exit_code == 5

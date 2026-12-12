@@ -93,7 +93,7 @@ async def collection_view(
     """Assemble the API view of a collection."""
     organization = await tx.organizations.get(catalog.organization_id)
     namespace = await tx.namespaces.get(collection.namespace_id)
-    schema = await tx.schemas.get(catalog.schema_id)
+    schema = await tx.schemas.get(collection.schema_id or catalog.schema_id)
     assert organization is not None and namespace is not None and schema is not None
     return CollectionView(
         collection=collection,

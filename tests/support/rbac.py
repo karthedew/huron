@@ -17,6 +17,9 @@ class FakeGrantReader:
         wanted = set(groups)
         return [(g.scope, g.role) for g in self.grants if g.ldap_group in wanted]
 
+    async def roles_for_user(self, user_id: uuid.UUID) -> Sequence[tuple[Scope, Role]]:
+        return []
+
     async def groups_for_scope(self, scope: Scope) -> Mapping[Role, Sequence[str]]:
         found: dict[Role, list[str]] = {}
         for grant in self.grants:

@@ -63,7 +63,6 @@ const DRAFT = collectionFixture({
 	identifier: 'heliophysics.solar-wind.ace.mag-l1-draft',
 	name: 'mag-l1-draft',
 	state: 'draft',
-	path: null,
 	metadata: { title: 'ACE MAG level 1 (draft)' }
 });
 

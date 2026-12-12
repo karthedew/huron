@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, Field
@@ -38,6 +39,7 @@ class WhoAmI(BaseModel):
     """The caller, their groups and their effective roles."""
 
     subject: str
+    user_id: uuid.UUID | None = None
     name: str
     groups: list[str]
     roles: list[RoleOut]

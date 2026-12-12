@@ -46,7 +46,7 @@ const CONFIG: Config = {
 		scopes: 'openid profile email',
 		logout: true
 	},
-	mountPrefix: '/projects/huron',
+
 	apiTimeoutMs: 1000,
 	exchangeTimeoutMs: 35_000
 };

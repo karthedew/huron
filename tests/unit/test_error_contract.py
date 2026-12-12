@@ -3,9 +3,7 @@
 import re
 from pathlib import Path
 
-import huron.applications.api.app
-import huron.core.storage
-import huron.pkg.fs.acl  # noqa: F401 - registers the CLI's ACL error code
+import huron.applications.api.app  # noqa: F401 - registers the service error codes
 from huron.pkg.errors import error_codes
 
 ROOT = Path(__file__).resolve().parents[2]

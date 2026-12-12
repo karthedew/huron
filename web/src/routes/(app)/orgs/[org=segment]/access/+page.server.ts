@@ -10,9 +10,12 @@ import type { PageServerLoad } from './$types';
  */
 export const load = (async (event) => {
 	try {
-		return { groups: await api(event).organizationGrants(event.params.org) };
+		const client = api(event);
+		const groups = await client.organizationGrants(event.params.org);
+		return { groups, users: await client.userGrants('organizations', event.params.org) };
 	} catch (failure) {
-		if (failure instanceof HuronApiError && failure.status === 403) return { groups: null };
+		if (failure instanceof HuronApiError && failure.status === 403)
+			return { groups: null, users: [] };
 		fail(event, failure);
 	}
 }) satisfies PageServerLoad;

@@ -11,8 +11,7 @@ async function show(roles: RoleGrant[], declared = false) {
 		props: {
 			data: {
 				...catalogPageData({ roles }),
-				organizationDetails: { ...organization, declared },
-				organizationPath: '/projects/huron/helio'
+				organizationDetails: { ...organization, declared }
 			},
 			params: { org: 'helio' }
 		}
@@ -42,6 +41,11 @@ describe('organization CLI', () => {
 	it('keeps declared groups in service configuration, while permitting catalog creation', async () => {
 		await show([{ scope: 'organization', scope_id: organization.id, role: 'org_admin' }], true);
 		expect(screen.queryByRole('region', { name: 'Grant a role on the organization' })).toBeNull();
+		expect(
+			within(
+				screen.getByRole('region', { name: 'Grant a role to a user in this organization' })
+			).getByRole('textbox')
+		).toHaveValue('huron adm grant <role> --user <user-id> --org helio');
 		expect(
 			screen.getByRole('region', { name: 'Create a catalog in this organization' })
 		).toBeInTheDocument();

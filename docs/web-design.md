@@ -39,6 +39,14 @@ Replace the web's Polaris/Icechunk/local-account integration with a read-only cl
 4. Search a catalog, or an organization (fan-out over its catalogs), from the header and from search
    pages.
 
+**Accepted amendment (2026-12-06, raw collection metadata).** The web shows catalog records
+independently of raw storage. This supersedes the file, commit, path and mount requirements below,
+including their CLI hints, fixtures, counts and configuration. Account shows the stable account ID.
+Access shows scoped user assignments alongside LDAP groups. The collection tabs are Overview,
+Metadata, Activity, Schema and CLI. Schema identifies the catalog requirement, optional registry
+pin and inline override and shows the effective document. `metadata.json` is a read-only export.
+Activity continues to render historical commit events.
+
 ## 2. Non-goals
 
 - **No writes from the web.** The service mounts nothing (plan D-18/D-19); the CLI creates

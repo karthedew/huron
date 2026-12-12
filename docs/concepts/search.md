@@ -185,8 +185,7 @@ show their results.
 
 ## What search does not do
 
-- It does not search the contents of files, or the names and paths of files. Use
-  `huron get files <collection>` for the list of the files of one collection.
+- Search reads catalog metadata. It does not index individual files or their contents.
 - It does not compare the text with other metadata fields, for example `keywords`, `instrument` or
   `campaign`. Only labels filter by metadata values.
 - It does not find namespaces or catalogs. To list them, use `huron get namespaces` and

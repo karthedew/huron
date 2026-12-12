@@ -20,7 +20,7 @@ app = typer.Typer(
     cls=commands.VerbGroup,
     no_args_is_help=True,
     add_completion=False,
-    help="Record raw scientific data in catalogs, organize it and push it to the Huron share.",
+    help="Organize raw scientific collections and manage their metadata and access.",
     pretty_exceptions_enable=False,
 )
 

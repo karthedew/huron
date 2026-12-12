@@ -21,8 +21,20 @@
 			/>
 			{#if !organization.declared}<CliHint
 					title="Grant a role on the organization"
-					command={cliCommand({ verb: 'adm grant', organization: organization.name })}
+					command={cliCommand({
+						verb: 'adm grant',
+						organization: organization.name,
+						grantee: 'group'
+					})}
 				/>{/if}
+			<CliHint
+				title="Grant a role to a user in this organization"
+				command={cliCommand({
+					verb: 'adm grant',
+					organization: organization.name,
+					grantee: 'user'
+				})}
+			/>
 		{:else}
 			<p class="m-0 text-sm text-app-muted">
 				Open a catalog or collection for its CLI commands. Organization changes require an

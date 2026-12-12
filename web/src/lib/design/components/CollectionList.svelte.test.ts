@@ -25,8 +25,6 @@ describe('collection table', () => {
 			'title',
 			'ACE magnetometer level 2, 2024'
 		);
-		expect(within(table).getByRole('columnheader', { name: 'Files' })).toBeInTheDocument();
-		expect(within(table).getByRole('cell', { name: '3' })).toBeInTheDocument();
 		expect(within(table).getByRole('cell', { name: 'sub-dave' })).toBeInTheDocument();
 		expect(table.querySelector('time')).toHaveAttribute('datetime', '2026-10-02T09:00:00.000Z');
 	});

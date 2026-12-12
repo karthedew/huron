@@ -17,8 +17,7 @@ vi.mock('$env/dynamic/private', () => ({
 		ORIGIN: 'http://localhost:4173',
 		HURON_API_URL: 'http://127.0.0.1:8197',
 		HURON_WEB_OIDC_ISSUER: 'http://127.0.0.1:8199',
-		HURON_WEB_OIDC_CLIENT_ID: 'huron-web',
-		HURON_WEB_MOUNT_PREFIX: '/projects/huron'
+		HURON_WEB_OIDC_CLIENT_ID: 'huron-web'
 	}
 }));
 vi.mock('$app/environment', () => ({
@@ -60,26 +59,8 @@ describe('namespace shared layout', () => {
 		);
 		const data = await load(event());
 		expect(data.namespace).toEqual(namespace);
-		expect(data.sharePath).toBe('/projects/huron/helio/heliophysics/solar-wind');
 		expect(data.trail).toHaveLength(1);
 		expect(() => serializePageData(data)).not.toThrow();
-	});
-	it('uses the declared organization share root', async () => {
-		vi.stubGlobal(
-			'fetch',
-			fakeApi({
-				'/catalogs/heliophysics/namespaces/solar-wind': jsonResponse(
-					namespaceFixture({ share_root: '/data/huron' })
-				),
-				'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-					pageFixture([])
-				),
-				'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=50': jsonResponse(
-					pageFixture([])
-				)
-			}).fetch
-		);
-		expect((await load(event())).sharePath).toBe('/data/huron/helio/heliophysics/solar-wind');
 	});
 	it.each([403, 404, 503])(
 		'does not load a trail when namespace read fails with %s',

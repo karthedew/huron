@@ -3,7 +3,7 @@
 	import { FileText } from '@lucide/svelte';
 	import { listBadge } from '$lib/collection-state';
 	import { identifierInCatalog } from '$lib/explorer';
-	import { countLabel, formatTimestamp, timestampAttribute } from '$lib/format';
+	import { formatTimestamp, timestampAttribute } from '$lib/format';
 	import {
 		filtersBy,
 		withLabel,
@@ -95,7 +95,6 @@
 						/>
 					{/if}
 					<p class="m-0 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-app-muted">
-						<span>{countLabel(result.fileCount, 'file')}</span>
 						<span
 							>Updated <time datetime={timestampAttribute(result.updatedAt)}
 								>{formatTimestamp(result.updatedAt)}</time

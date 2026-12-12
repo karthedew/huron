@@ -6,8 +6,6 @@ import type {
 	Catalog,
 	Collection,
 	CollectionProblem,
-	Commit,
-	FileRecord,
 	GrantSource,
 	JsonSchemaDocument,
 	JsonValue,
@@ -18,6 +16,7 @@ import type {
 	RoleGrant,
 	SchemaEntry,
 	SchemaRef,
+	UserGrant,
 	WhoAmI
 } from '$api/types';
 import {
@@ -175,6 +174,10 @@ export class HuronApi {
 		return this.#get(['organizations', name, 'grants'], [], organizationGroups);
 	}
 
+	userGrants(resource: 'organizations' | 'catalogs', name: string): Promise<UserGrant[]> {
+		return this.#get([resource, name, 'user-grants'], [], asArray(userGrant));
+	}
+
 	catalogs({ organization: owner, ...page }: CatalogQuery = {}): Promise<Page<Catalog>> {
 		const query: Query = owner === undefined ? [] : [['organization', owner]];
 		return this.#get(['catalogs'], [...query, ...browseQuery(page)], pageOf(catalog));
@@ -258,14 +261,6 @@ export class HuronApi {
 				readText(response, this.#maxAnswerBytes)
 			)
 		);
-	}
-
-	files(id: string, page: PageRequest = {}): Promise<Page<FileRecord>> {
-		return this.#get(['collections', id, 'files'], pageQuery(page), pageOf(fileRecord));
-	}
-
-	commits(id: string, page: PageRequest = {}): Promise<Page<Commit>> {
-		return this.#get(['collections', id, 'commits'], pageQuery(page), pageOf(commit));
 	}
 
 	collectionLog(id: string, page: PageRequest = {}): Promise<Page<AuditEntry>> {
@@ -580,11 +575,8 @@ const organization: Decoder<Organization> = (value, path) => {
 		declared: f.boolean('declared'),
 		description: f.string('description'),
 		display_name: f.string('display_name'),
-		export: f.nullableString('export'),
 		id: f.string('id'),
 		name: f.string('name'),
-		path: f.nullableString('path'),
-		root: f.nullableString('root'),
 		version: f.integer('version')
 	};
 };
@@ -601,7 +593,6 @@ const catalog: Decoder<Catalog> = (value, path) => {
 		namespace_count: f.integer('namespace_count'),
 		organization: f.string('organization'),
 		schema: f.get('schema', schemaRef),
-		share_root: f.nullableString('share_root'),
 		version: f.integer('version')
 	};
 };
@@ -614,7 +605,6 @@ const namespace: Decoder<Namespace> = (value, path) => {
 		collections_allowed: f.boolean('collections_allowed'),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
-		disk_path: f.string('disk_path'),
 		id: f.string('id'),
 		identifier: f.string('identifier'),
 		name: f.string('name'),
@@ -622,7 +612,6 @@ const namespace: Decoder<Namespace> = (value, path) => {
 		organization: f.string('organization'),
 		parent: f.string('parent'),
 		path: f.string('path'),
-		share_root: f.nullableString('share_root'),
 		version: f.integer('version')
 	};
 };
@@ -639,48 +628,19 @@ const collection: Decoder<Collection> = (value, path) => {
 		catalog: f.string('catalog'),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
-		file_count: f.integer('file_count'),
+		schema_id: f.nullableString('schema_id'),
 		id: f.string('id'),
 		identifier: f.string('identifier'),
 		metadata: f.object('metadata'),
 		name: f.string('name'),
 		namespace: f.string('namespace'),
 		organization: f.string('organization'),
-		path: f.nullableString('path'),
 		problems: f.get('problems', asArray(collectionProblem)),
 		schema: f.get('schema', schemaRef),
 		schema_override: f.nullableObject('schema_override'),
-		share_root: f.nullableString('share_root'),
 		state: f.string('state'),
 		updated_at: f.string('updated_at'),
 		version: f.integer('version')
-	};
-};
-
-const fileRecord: Decoder<FileRecord> = (value, path) => {
-	const f = new JsonFields(value, path);
-	return {
-		commit_id: f.string('commit_id'),
-		recorded_at: f.string('recorded_at'),
-		recorded_by: f.string('recorded_by'),
-		rel_path: f.string('rel_path'),
-		sha256: f.string('sha256'),
-		size: f.integer('size')
-	};
-};
-
-const commit: Decoder<Commit> = (value, path) => {
-	const f = new JsonFields(value, path);
-	return {
-		actor: f.string('actor'),
-		adds: f.integer('adds'),
-		base_version: f.integer('base_version'),
-		created_at: f.string('created_at'),
-		host: f.string('host'),
-		id: f.string('id'),
-		message: f.nullableString('message'),
-		new_version: f.integer('new_version'),
-		removes: f.integer('removes')
 	};
 };
 
@@ -736,6 +696,15 @@ const grantSource: Decoder<GrantSource> = (value, path) => {
 const grantSources: Decoder<GrantSource[]> = (value, path) =>
 	new JsonFields(value, path).get('items', asArray(grantSource));
 
+const userGrant: Decoder<UserGrant> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		user_id: f.string('user_id'),
+		role: f.get('role', asOneOf(ROLES)),
+		scope: f.get('scope', asOneOf(ROLE_SCOPES))
+	};
+};
+
 const roleGrant: Decoder<RoleGrant> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
@@ -751,6 +720,7 @@ const whoAmI: Decoder<WhoAmI> = (value, path) => {
 		groups: f.strings('groups'),
 		name: f.string('name'),
 		roles: f.get('roles', asArray(roleGrant)),
+		user_id: f.nullableString('user_id'),
 		subject: f.string('subject')
 	};
 };

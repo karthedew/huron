@@ -16,7 +16,6 @@ from huron.core.lake.audit.models import Action, AuditEntry, ObjectType
 from huron.core.lake.catalogs.models import Catalog
 from huron.core.lake.collections.models import Collection, Search, State
 from huron.core.lake.errors import NameTaken
-from huron.core.lake.files.models import Commit, FileRecord
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
 from huron.core.lake.namespaces.models import Namespace
 from huron.core.lake.organizations.models import Organization
@@ -82,7 +81,6 @@ def collection(
         version=1,
         metadata=metadata or {"title": name},
         schema_override=None,
-        file_count=0,
         created_at=START,
         created_by="test",
         updated_at=START,
@@ -101,6 +99,32 @@ async def tree(uow: UnitOfWork) -> tuple[Organization, Catalog, Namespace]:
         await tx.catalogs.insert(cat)
         await tx.namespaces.insert(ns)
     return org, cat, ns
+
+
+async def test_direct_grants_are_idempotent_and_independent_of_groups(uow: UnitOfWork) -> None:
+    org, cat, _ = await tree(uow)
+    user = new_id()
+    scopes = (
+        (PLATFORM, Role.PLATFORM_ADMIN),
+        (Scope.organization(org.id), Role.READER),
+        (Scope.catalog(cat.id), Role.CONTRIBUTOR),
+    )
+    async with uow.transaction() as tx:
+        assert not await tx.grants.user_exists(user)
+        for _ in range(2):
+            await tx.grants.remember_user(user, "https://issuer.test", "person-42")
+        assert await tx.grants.user_exists(user)
+        for scope, role in scopes:
+            assert await tx.grants.change_user_role(scope, role, user, True)
+            assert not await tx.grants.change_user_role(scope, role, user, True)
+            await tx.grants.replace(scope, role, ["new-group"], "admin")
+            assert await tx.grants.users_at(scope) == [(role, user)]
+        assert set(await tx.grants.roles_for_user(user)) == set(scopes)
+        for scope, role in scopes:
+            assert await tx.grants.change_user_role(scope, role, user, False)
+            assert not await tx.grants.change_user_role(scope, role, user, False)
+        assert not await tx.grants.roles_for_user(user)
+        assert set(await tx.grants.roles_for_groups(["new-group"])) == set(scopes)
 
 
 async def test_a_failed_transaction_leaves_nothing_behind(uow: UnitOfWork) -> None:
@@ -264,7 +288,6 @@ async def test_collections(uow: UnitOfWork) -> None:
             schema_override={"type": "object"},
             state=State.INCOMPLETE,
             version=2,
-            file_count=3,
             activated_at=START + timedelta(minutes=1),
         )
         await tx.collections.update(updated)
@@ -296,40 +319,6 @@ async def test_collections_keep_integers_of_any_size(uow: UnitOfWork) -> None:
         b'{"fill":-1e+31,"title":"Float"}',
         b'{"fill":-10000000000000000000000000000000,"title":"Float"}',
     )
-
-
-async def test_files_and_commits(uow: UnitOfWork) -> None:
-    _, cat, ns = await tree(uow)
-    owner = collection(cat, ns, "run7")
-    first, second = new_id(), new_id()
-
-    def record(path: str, size: int, commit_id: uuid.UUID) -> FileRecord:
-        return FileRecord(owner.id, path, path.casefold(), size, SHA, START, "test", commit_id)
-
-    async with uow.transaction() as tx:
-        await tx.collections.insert(owner)
-        for commit_id, version in ((first, 2), (second, 3)):
-            await tx.commits.insert(
-                Commit(commit_id, owner.id, version - 1, version, 1, 0, "h", None, "t", START)
-            )
-        await tx.files.upsert_many([record("B.txt", 1, first), record("a.txt", 2, first)])
-        await tx.files.upsert_many([record("b.txt", 5, second)])
-    async with uow.transaction() as tx:
-        rows = await tx.files.list(owner.id, None, 10)
-        assert [(r.rel_path, r.size) for r in rows] == [("a.txt", 2), ("b.txt", 5)]
-        assert [r.rel_path for r in await tx.files.list(owner.id, "a.txt", 10)] == ["b.txt"]
-        assert await tx.files.count(owner.id) == 2
-        assert await tx.files.existing(owner.id, ["a.txt", "zzz"]) == {"a.txt"}
-        assert await tx.files.existing(owner.id, []) == set()
-        assert await tx.files.beneath(owner.id, ["a", "b.t"], 10) == {"a.txt", "b.txt"}
-        assert await tx.files.beneath(owner.id, ["a", "b"], 1) == {"a.txt"}
-        assert await tx.files.beneath(owner.id, ["c/"], 10) == set()
-        assert await tx.files.beneath(owner.id, [], 10) == set()
-        await tx.files.delete_many(owner.id, ["a.txt"])
-        assert await tx.files.count(owner.id) == 1
-        commits = await tx.commits.list(owner.id, None, 10)
-        assert [c.id for c in commits] == [second, first]
-        assert [c.id for c in await tx.commits.list(owner.id, second, 10)] == [first]
 
 
 async def test_schemas(uow: UnitOfWork) -> None:

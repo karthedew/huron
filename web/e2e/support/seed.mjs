@@ -2,18 +2,10 @@
  * Seeds the fixture of `fixture.mjs` through the real API, each call as the user whose role it
  * takes: alice (platform admin) creates the organizations, bob (org admin of helio) its
  * organization-wide grants, its catalogs and its schema, carol (catalog admin) namespaces, member grants and the schema
- * assignment, dave (contributor) the helio collections and their commits. Tokens come from the
+ * assignment, dave (contributor) the helio collection records. Tokens come from the
  * fake IdP's `POST /test/id-token` and the API's exchange.
  */
-import {
-	CATALOGS,
-	COLLECTIONS,
-	NAMESPACES,
-	ORGANIZATIONS,
-	SCHEMAS,
-	collectionIdentifier,
-	fileSha256
-} from './fixture.mjs';
+import { CATALOGS, COLLECTIONS, NAMESPACES, ORGANIZATIONS, SCHEMAS } from './fixture.mjs';
 
 /** @typedef {import('./fixture.mjs').Username} Username */
 /** @typedef {import('./fixture.mjs').FixtureCollection} FixtureCollection */
@@ -85,13 +77,11 @@ export async function seed({ apiUrl, issuer }) {
 }
 
 /**
- * A draft with its metadata and schema override, activated unless it stays a draft, then its
- * commits in order.
+ * Create a draft with its metadata and optional override. Activate it unless it stays a draft.
  * @param {SeedClient} api
  * @param {FixtureCollection} collection
  */
 async function createCollection(api, collection) {
-	const identifier = collectionIdentifier(collection);
 	const actor = collection.createdBy;
 	let draft = await api.call(
 		actor,
@@ -110,24 +100,9 @@ async function createCollection(api, collection) {
 		);
 	}
 	if (collection.state === 'draft') return;
-	const active = await api.call(actor, 'POST', ['collections', id, 'activate'], undefined, {
+	await api.call(actor, 'POST', ['collections', id, 'activate'], undefined, {
 		'if-match': `"${number(draft, 'version')}"`
 	});
-	let version = number(active, 'version');
-	for (const commit of collection.commits) {
-		const result = await api.call(actor, 'POST', ['collections', id, 'commits'], {
-			base_version: version,
-			adds: commit.adds.map(({ relPath, size }) => ({
-				rel_path: relPath,
-				size,
-				sha256: fileSha256(identifier, relPath)
-			})),
-			removes: commit.removes,
-			host: commit.host,
-			...(commit.message === null ? {} : { message: commit.message })
-		});
-		version = number(result, 'version');
-	}
 }
 
 /**

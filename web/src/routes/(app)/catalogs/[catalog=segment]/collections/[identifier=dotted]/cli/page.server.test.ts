@@ -15,8 +15,7 @@ vi.mock('$env/dynamic/private', () => ({
 		ORIGIN: 'http://localhost:4173',
 		HURON_API_URL: 'http://127.0.0.1:8197',
 		HURON_WEB_OIDC_ISSUER: 'http://127.0.0.1:8199',
-		HURON_WEB_OIDC_CLIENT_ID: 'huron-web',
-		HURON_WEB_MOUNT_PREFIX: '/projects/huron'
+		HURON_WEB_OIDC_CLIENT_ID: 'huron-web'
 	}
 }));
 vi.mock('$app/environment', () => ({

@@ -871,7 +871,7 @@ describe('searchResult', () => {
 			id: 'c-1',
 			identifier: 'heliophysics.solar-wind.ace.mag-l2-2024',
 			state: 'incomplete',
-			file_count: 3,
+
 			updated_at: '2026-10-03T09:00:00+00:00',
 			metadata: {
 				title: 'ACE MAG level 2, 2024',
@@ -886,7 +886,7 @@ describe('searchResult', () => {
 			state: 'incomplete',
 			title: 'ACE MAG level 2, 2024',
 			description: 'Field vectors.',
-			fileCount: 3,
+
 			updatedAt: '2026-10-03T09:00:00+00:00',
 			labels: [
 				{ key: 'count', value: '17', filter: null },

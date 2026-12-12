@@ -91,6 +91,7 @@ class OrganizationEntry(BaseModel):
     display_name: str = ""
     description: str = ""
     groups: RoleGroupsEntry = RoleGroupsEntry()
+    # Accept storage settings from older deployments during upgrade. Huron ignores them.
     root: str | None = None
     export: str = ""
 
@@ -111,8 +112,6 @@ class OrganizationEntry(BaseModel):
             display_name=self.display_name,
             description=self.description,
             groups=self.groups.declared(),
-            root=self.root,
-            export=self.export,
         )
 
 
@@ -137,8 +136,9 @@ class Settings(BaseSettings):
     key_cache_seconds: int = 60
     company_issuer: str
     company_audience: str
-    group_directory_url: str
-    platform_admin_group: str
+    group_directory_url: str = ""
+    platform_admin_group: str = ""
+    platform_admin_user_id: uuid.UUID | None = None
     pool_size: int = 10
     log_level: LogLevel = "INFO"
     organizations: list[OrganizationEntry] | None = None

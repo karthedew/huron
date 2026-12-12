@@ -72,10 +72,6 @@ async function show({
 	await tick();
 }
 
-function details() {
-	return screen.getByRole('region', { name: 'Use this collection' });
-}
-
 function detail(label: string): HTMLElement {
 	const term = screen.getByText(label, { selector: 'dt' });
 	const value = term.nextElementSibling;
@@ -85,16 +81,8 @@ function detail(label: string): HTMLElement {
 
 describe("a collection's overview", () => {
 	it.each([
-		[
-			'draft',
-			'Draft',
-			'Reserved, not yet activated: no directory or files on the share; visible to contributors only.'
-		],
-		[
-			'incomplete',
-			'Incomplete',
-			"The catalog's schema now requires fields this collection lacks. Its files are unaffected."
-		]
+		['draft', 'Draft', 'Only contributors and administrators can see this draft until activation.'],
+		['incomplete', 'Incomplete', "The catalog's schema now requires fields this collection lacks."]
 	])('keeps %s state explanations in the Overview body', async (state, label, explanation) => {
 		await show({ collection: { state } });
 		expect(screen.getByText(label)).toBeInTheDocument();
@@ -124,7 +112,7 @@ describe("a collection's overview", () => {
 			})
 		).toHaveAttribute('href', '/search?catalog=heliophysics&label=mission%3Dace');
 		expect(
-			screen.queryByText("Its schema override no longer fits the catalog's schema", {
+			screen.queryByText('The collection and catalog schemas have conflicting requirements.', {
 				exact: false
 			})
 		).toBeNull();
@@ -165,19 +153,10 @@ describe("a collection's overview", () => {
 		expect(screen.queryByText(/too long to show in full/)).toBeNull();
 	});
 
-	it('gives the share path, files, times, schema and metadata file of a collection', async () => {
+	it('gives the times, schema and JSON export of a collection', async () => {
 		await show({ collection: { schema_override: { type: 'object' } } });
 		screen.getByText('Record details').click();
 		await tick();
-		expect(
-			within(detail('Share path')).getByText(
-				'/projects/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-			).tagName
-		).toBe('CODE');
-		expect(within(detail('Files')).getByRole('link', { name: '3 files' })).toHaveAttribute(
-			'href',
-			`${BASE}/files`
-		);
 		expect(detail('Created')).toHaveTextContent('2026-10-02 09:00 UTC by sub-dave');
 		expect(detail('Updated')).toHaveTextContent('2026-10-03 09:00 UTC');
 		expect(within(detail('Activated')).getByText('2026-10-02 09:05 UTC').tagName).toBe('TIME');
@@ -193,29 +172,17 @@ describe("a collection's overview", () => {
 		const technical = screen.getByText('Record details').closest('details');
 		expect(technical?.open).toBe(false);
 		expect(technical).toHaveTextContent('Record revision 4');
-		expect(technical).toHaveTextContent('it is not a version of the data');
-		expect(technical).toHaveTextContent('0192f2a4-0000-7000-8000-000000000401');
-	});
-
-	it('copies the share path where the browser has a clipboard', async () => {
-		const writeText = vi.fn(() => Promise.resolve());
-		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-		await show();
-		within(details()).getByRole('button', { name: 'Copy share path' }).click();
-		await tick();
-		expect(writeText).toHaveBeenCalledWith(
-			'/projects/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
+		expect(technical).toHaveTextContent(
+			'Each change to the catalog record increases its revision.'
 		);
+		expect(technical).toHaveTextContent('0192f2a4-0000-7000-8000-000000000401');
 	});
 
 	it('gives a draft no directory, file count or metadata file', async () => {
 		await show({
-			collection: { state: 'draft', path: null, activated_at: null, file_count: 0 },
+			collection: { state: 'draft', activated_at: null },
 			roles: [catalogRole('contributor')]
 		});
-		expect(detail('Share path')).toHaveTextContent('No directory yet');
-		expect(within(details()).queryByText('Files')).toBeNull();
-		expect(within(details()).queryByText('Metadata file')).toBeNull();
 		expect(screen.queryByRole('link', { name: 'metadata.json' })).toBeNull();
 		screen.getByText('Record details').click();
 		await tick();
@@ -261,24 +228,20 @@ describe("a collection's overview", () => {
 			problems: [{ field: null, message: INCOMPATIBLE.problems[0].message }],
 			schemaResolved: false
 		});
-		const problems = screen.getByRole('region', { name: '1 problem with the schema override' });
-		expect(problems).toHaveTextContent(
-			'The collection is active again once its schema override is fixed or removed and its metadata is valid.'
-		);
+		const problems = screen.getByRole('region', { name: '1 problem with the collection schema' });
+		expect(problems).toHaveTextContent('Use the CLI to change the pin or the inline override.');
 		expect(problems).not.toHaveTextContent('Once its metadata is fixed');
 	});
 
 	it('tells a draft whose schema override no longer fits what activating it takes', async () => {
 		await show({
-			collection: { ...INCOMPATIBLE, state: 'draft', path: null },
+			collection: { ...INCOMPATIBLE, state: 'draft' },
 			problems: [{ field: null, message: INCOMPATIBLE.problems[0].message }],
 			schemaResolved: false
 		});
 		expect(
-			screen.getByRole('region', { name: '1 problem with the schema override' })
-		).toHaveTextContent(
-			'The draft can be activated once its schema override is fixed or removed and its metadata is valid.'
-		);
+			screen.getByRole('region', { name: '1 problem with the collection schema' })
+		).toHaveTextContent('Use the CLI to change the pin or the inline override.');
 	});
 
 	it('shows no problems section for a valid collection', async () => {

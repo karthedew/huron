@@ -49,12 +49,6 @@ SCHEMA_COLUMNS = [
     Column("SCOPE", lambda s: s["scope"]),
     Column("EXTENDS", lambda s: s["extends_id"]),
 ]
-FILE_COLUMNS = [
-    Column("PATH", lambda f: f["rel_path"]),
-    Column("SIZE", lambda f: f["size"]),
-    Column("SHA256", lambda f: f["sha256"][:12]),
-    Column("RECORDED BY", lambda f: f["recorded_by"]),
-]
 LOG_COLUMNS = [
     Column("AT", lambda e: e["at"]),
     Column("ACTOR", lambda e: e["actor"]),
@@ -85,7 +79,7 @@ def noun(plural: str, singular: str | None) -> Callable[[Callable[..., None]], C
 
 @noun("orgs", "org")
 def get_orgs(ctx: typer.Context) -> None:
-    """List the organizations that you can see and the directory of each organization."""
+    """List the organizations that you can see."""
     show_list(ctx, api(ctx).pages("/api/v1/organizations"), organization_columns(ctx))
 
 
@@ -180,14 +174,6 @@ def get_collections(
         )
 
 
-@noun("files", "file")
-def get_files(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
-    """List the recorded files of a collection."""
-    collection = fetch_collection(ctx, identifier)
-    rows = api(ctx).pages(f"/api/v1/collections/{collection['id']}/files")
-    show_list(ctx, rows, FILE_COLUMNS)
-
-
 @noun("log", None)
 def get_log(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
     """Show the audit log of a collection, newest entry first."""
@@ -267,6 +253,34 @@ def get_meta(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
             "draft": draft,
             "schema_override": collection["schema_override"],
         },
+    )
+
+
+@get_app.command("user-grants")
+def get_user_grants(
+    ctx: typer.Context,
+    organization: Annotated[str | None, typer.Option("--org")] = None,
+    catalog: Annotated[str | None, typer.Option("--catalog")] = None,
+    platform: Annotated[bool, typer.Option("--platform")] = False,
+) -> None:
+    """List direct user assignments and the scopes they come from."""
+    if sum(map(bool, (organization, catalog, platform))) > 1:
+        raise UsageError("select one of --platform, --org and --catalog")
+    if platform:
+        scope = "platform"
+    elif organization:
+        scope = f"organizations/{organization}"
+    else:
+        scope = f"catalogs/{catalog or services(ctx).require_catalog()}"
+    rows = api(ctx).get(f"/api/v1/{scope}/user-grants")
+    show_list(
+        ctx,
+        rows,
+        [
+            Column("USER ID", lambda r: r["user_id"]),
+            Column("ROLE", lambda r: r["role"]),
+            Column("SOURCE", lambda r: r["scope"]),
+        ],
     )
 
 

@@ -31,7 +31,7 @@ async function show(
 				rememberedOrganization: null,
 				organization: 'helio',
 				organizationDetails: HELIO,
-				organizationPath: '/projects/huron/helio',
+
 				catalogs,
 				catalogSort: { sort: 'name', order: 'asc' },
 				nextCursor

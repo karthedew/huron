@@ -47,11 +47,6 @@ class NamespaceView:
         """``catalog.path``."""
         return f"{self.catalog}.{self.namespace.path}"
 
-    @property
-    def disk_path(self) -> str:
-        """The directory relative to the share prefix."""
-        return "/".join((self.organization, self.catalog, *self.namespace.segments))
-
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""
         namespace = self.namespace
@@ -69,5 +64,4 @@ class NamespaceView:
             "created_by": namespace.created_by,
             "namespace_count": self.namespace_count,
             "collection_count": self.collection_count,
-            "disk_path": self.disk_path,
         }

@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from huron.core.lake.audit.models import AuditEntry
     from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.collections.models import Collection
-    from huron.core.lake.files.models import Commit, FileRecord
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.lake.organizations.models import Organization
     from huron.core.lake.schemas.models import SchemaEntry
@@ -29,10 +28,10 @@ class MemoryState:
     catalogs: dict[uuid.UUID, Catalog] = field(default_factory=dict)
     namespaces: dict[uuid.UUID, Namespace] = field(default_factory=dict)
     collections: dict[uuid.UUID, Collection] = field(default_factory=dict)
-    files: dict[tuple[uuid.UUID, str], FileRecord] = field(default_factory=dict)
-    commits: dict[uuid.UUID, Commit] = field(default_factory=dict)
     schemas: dict[uuid.UUID, SchemaEntry] = field(default_factory=dict)
     grants: dict[tuple[Scope, Role, str], str] = field(default_factory=dict)
+    users: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
+    user_grants: set[tuple[Scope, Role, uuid.UUID]] = field(default_factory=set)
     audit: list[AuditEntry] = field(default_factory=list)
     keys: dict[str, SigningKey] = field(default_factory=dict)
 
@@ -44,10 +43,10 @@ class MemoryState:
             catalogs=dict(self.catalogs),
             namespaces=dict(self.namespaces),
             collections=dict(self.collections),
-            files=dict(self.files),
-            commits=dict(self.commits),
             schemas=dict(self.schemas),
             grants=dict(self.grants),
+            users=dict(self.users),
+            user_grants=set(self.user_grants),
             audit=list(self.audit),
             keys=dict(self.keys),
         )

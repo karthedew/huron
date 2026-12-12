@@ -20,7 +20,6 @@ export const BASE = '/docs';
  */
 export const SOURCES = [
 	{ file: 'concepts/how-huron-works.md', section: 'concepts', slug: 'how-huron-works', order: 1 },
-	{ file: 'concepts/raw-ingest.md', section: 'concepts', slug: 'raw-ingest', order: 2 },
 	{ file: 'concepts/search.md', section: 'concepts', slug: 'search', order: 3 },
 	{
 		file: 'concepts/metadata-and-schemas.md',

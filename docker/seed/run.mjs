@@ -112,7 +112,7 @@ async function seedFixture(api, fixture) {
 		});
 	}
 	for (const collection of COLLECTIONS.filter((entry) => fresh.has(entry.catalog))) {
-		await createCollection(api, fixture, collection);
+		await createCollection(api, collection);
 	}
 	for (const schema of SCHEMAS) {
 		const catalogs = schema.assignedTo.filter((/** @type {string} */ name) => fresh.has(name));
@@ -169,11 +169,9 @@ async function ensureOrganization(api, organization) {
  * A draft with its metadata and schema override, activated unless it stays a draft, then its
  * commits in order.
  * @param {SeedApi} api
- * @param {Record<string, any>} fixture
  * @param {Record<string, any>} collection A fixture collection.
  */
-async function createCollection(api, { collectionIdentifier, fileSha256 }, collection) {
-	const identifier = collectionIdentifier(collection);
+async function createCollection(api, collection) {
 	const actor = collection.createdBy;
 	let draft = await api.call(
 		actor,
@@ -191,24 +189,10 @@ async function createCollection(api, { collectionIdentifier, fileSha256 }, colle
 		);
 	}
 	if (collection.state === 'draft') return;
-	const active = await api.call(actor, 'POST', ['collections', draft.id, 'activate'], undefined, {
+	await api.call(actor, 'POST', ['collections', draft.id, 'activate'], undefined, {
 		'if-match': `"${draft.version}"`
 	});
-	let version = active.version;
-	for (const commit of collection.commits) {
-		const result = await api.call(actor, 'POST', ['collections', draft.id, 'commits'], {
-			base_version: version,
-			adds: commit.adds.map((/** @type {{ relPath: string, size: number }} */ add) => ({
-				rel_path: add.relPath,
-				size: add.size,
-				sha256: fileSha256(identifier, add.relPath)
-			})),
-			removes: commit.removes,
-			host: commit.host,
-			...(commit.message === null ? {} : { message: commit.message })
-		});
-		version = result.version;
-	}
+
 }
 
 /**

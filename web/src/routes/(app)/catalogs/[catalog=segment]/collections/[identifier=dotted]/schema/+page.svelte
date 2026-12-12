@@ -25,16 +25,21 @@
 			>{collection.schema.name} v{collection.schema.version}</span
 		>{#if data.override}{' '}with this collection's override{/if}
 	</h2>
+	<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
+		The catalog requires {data.catalog.schema.name} v{data.catalog.schema.version}.
+		{#if collection.schemaId}This collection also pins <a
+				class="underline"
+				href={resolve('/(app)/schemas/[id=uuid]', { id: collection.schemaId })}
+				>{collection.schema.name} v{collection.schema.version}</a
+			>.{/if}
+		{#if data.override}This collection has an inline override.{/if}
+	</p>
 	{#if data.schema}
-		<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
-			What this collection's metadata must satisfy: its catalog's schema, with the schemas it
-			extends{data.override ? ' and the override below' : ''} folded in.
-		</p>
 		<SchemaTable label="Fields of the collection's schema" schema={data.schema} />
 	{:else}
 		<p class="mt-2 mb-0 max-w-3xl text-sm">
-			The override below no longer fits the catalog's schema, so there is no composed schema to show
-			until the override changes.
+			The assigned schemas cannot be combined. Change the collection's assignment or its inline
+			override.
 		</p>
 	{/if}
 </section>

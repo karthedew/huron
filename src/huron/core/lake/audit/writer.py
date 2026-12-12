@@ -36,6 +36,9 @@ class AuditWriter:
     ) -> AuditEntry:
         """Append one entry and return it."""
         subject = actor if isinstance(actor, str) else actor.subject
+        recorded = dict(detail or {})
+        if not isinstance(actor, str) and actor.user_id is not None:
+            recorded["actor_user_id"] = str(actor.user_id)
         entry = AuditEntry(
             at=self._clock.now(),
             actor=subject,
@@ -44,6 +47,6 @@ class AuditWriter:
             object_id=object_id,
             catalog_id=catalog_id,
             organization_id=organization_id,
-            detail=dict(detail or {}),
+            detail=recorded,
         )
         return await self._store.write(entry)

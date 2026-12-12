@@ -24,7 +24,7 @@ describe('login page', () => {
 			'Browse catalogs, namespaces and collections',
 			'Search metadata across your organization',
 			'See who can read each catalog',
-			'Read-only — use the huron CLI to create collections and push files.'
+			'Read-only — use the huron CLI to create collections and edit metadata.'
 		]) {
 			expect(screen.getByText(text)).toBeInTheDocument();
 		}

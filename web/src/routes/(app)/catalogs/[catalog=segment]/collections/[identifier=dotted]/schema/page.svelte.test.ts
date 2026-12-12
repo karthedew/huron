@@ -24,13 +24,19 @@ const OVERRIDE = schemaView({
 	properties: { release_date: { type: 'string', format: 'date', title: 'Release date' } }
 });
 
-function show(schema: SchemaView | null, override: SchemaView | null, state = 'active') {
+function show(
+	schema: SchemaView | null,
+	override: SchemaView | null,
+	state = 'active',
+	pin?: string
+) {
 	render(Page, {
 		props: {
 			data: {
 				...catalogPageData(),
 				collection: collectionOf({
 					state,
+					...(pin ? { schema_id: pin, schema: { id: pin, name: 'orbits', version: 2 } } : {}),
 					metadata: { title: 'Wind SWE 2023' },
 					schema_override: override === null ? null : { type: 'object' }
 				}),
@@ -69,6 +75,18 @@ describe("a collection's schema", () => {
 		expect(screen.getAllByRole('table')).toHaveLength(2);
 	});
 
+	it('names the catalog requirement and links to the exact pin above the effective fields', () => {
+		const pin = '0192f2a4-0000-7000-8000-000000000207';
+		show(RESOLVED, OVERRIDE, 'active', pin);
+		expect(screen.getByText(/The catalog requires huron-base v1/)).toBeVisible();
+		expect(screen.getByRole('link', { name: 'orbits v2' })).toHaveAttribute(
+			'href',
+			`/schemas/${pin}`
+		);
+		expect(screen.getByRole('table', { name: "Fields of the collection's schema" })).toBeVisible();
+		expect(screen.getByRole('region', { name: 'Schema override' })).toBeVisible();
+	});
+
 	it("points to metadata.json for the whole of an override too long to show, unless it's a draft's", () => {
 		const huge = schemaView({
 			type: 'object',
@@ -98,7 +116,7 @@ describe("a collection's schema", () => {
 
 	it('explains why there is no composed schema when the override no longer fits', () => {
 		show(null, OVERRIDE);
-		expect(screen.getByText(/no longer fits the catalog's schema/)).toBeInTheDocument();
+		expect(screen.getByText(/assigned schemas cannot be combined/)).toBeInTheDocument();
 		expect(screen.getAllByRole('table')).toHaveLength(1);
 	});
 });

@@ -26,6 +26,7 @@ export const load = (async (event) => {
 		catalogs: catalogs.ok ? catalogs.value.items : []
 	};
 	return {
+		userId: whoami.ok ? (whoami.value.user_id ?? null) : null,
 		organization: requestCookies(event).rememberedOrganization(),
 		roleSentences: whoami.ok ? describeRoles(whoami.value.roles, scopes) : null
 	};

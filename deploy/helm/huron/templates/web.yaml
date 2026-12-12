@@ -49,8 +49,6 @@ spec:
                   name: {{ . }}
                   key: {{ $web.oidc.secretKey }}
             {{- end }}
-            - name: HURON_WEB_MOUNT_PREFIX
-              value: {{ $web.mountPrefix | quote }}
             - name: HURON_WEB_API_TIMEOUT_MS
               value: {{ $web.apiTimeoutMs | quote }}
             {{- with $web.extraEnv }}

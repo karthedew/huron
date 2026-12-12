@@ -19,6 +19,9 @@ async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
     """Exchange a company ID token for a Huron token carrying the user's LDAP groups."""
     result = await (await runtime.exchange()).exchange(body.company_token)
     claims = result.claims
+    identity = result.identity
+    async with runtime.store.transaction() as tx:
+        await tx.grants.remember_user(identity.user_id, identity.issuer, identity.subject)
     return ExchangeOut(
         huron_token=result.token,
         expires_at=claims.exp,
@@ -30,10 +33,11 @@ async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
 
 @router.get("/whoami")
 async def whoami(actor: ActorDep, runtime: RuntimeDep) -> WhoAmI:
-    """The caller, their groups and the roles those groups hold now."""
+    """The caller's account, groups and current roles."""
     async with runtime.store.transaction() as tx:
         roles = await Authorizer(tx.grants).roles_for(actor)
     return WhoAmI(
+        user_id=actor.user_id,
         subject=actor.subject,
         name=actor.display_name,
         groups=sorted(actor.groups),

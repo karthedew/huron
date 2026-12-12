@@ -1,6 +1,7 @@
 # Contain and detect, not prevent
 
-Status: accepted (2026-10-29)
+Status: superseded (2026-12-06). The [metadata catalog amendment](../../IMPLEMENTATION_PLAN.md#amendment-2026-12-06-manage-raw-collection-metadata)
+leaves filesystem permissions and checks for changes to raw data with the storage owner.
 
 ## Context
 

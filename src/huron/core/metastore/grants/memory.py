@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from huron.core.security.rbac import PLATFORM, Role, Scope, ScopeType
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import Iterable, Mapping, Sequence
 
     from huron.core.metastore.memory import MemoryState
@@ -63,3 +64,32 @@ class MemoryGrants:
         """Remove every grant at ``scope``."""
         for key in [key for key in self._state.grants if key[0] == scope]:
             del self._state.grants[key]
+        self._state.user_grants = {key for key in self._state.user_grants if key[0] != scope}
+
+    async def remember_user(self, user_id: uuid.UUID, issuer: str, subject: str) -> None:
+        """Record a verified OIDC account."""
+        self._state.users[user_id] = (issuer, subject)
+
+    async def user_exists(self, user_id: uuid.UUID) -> bool:
+        """Whether this user has signed in."""
+        return user_id in self._state.users
+
+    async def roles_for_user(self, user_id: uuid.UUID) -> list[tuple[Scope, Role]]:
+        """Return direct assignments for an account."""
+        return sorted((s, r) for s, r, u in self._state.user_grants if u == user_id)
+
+    async def users_at(self, scope: Scope) -> list[tuple[Role, uuid.UUID]]:
+        """Return direct assignments at one scope."""
+        return sorted((r, u) for s, r, u in self._state.user_grants if s == scope)
+
+    async def change_user_role(
+        self, scope: Scope, role: Role, user_id: uuid.UUID, grant: bool
+    ) -> bool:
+        """Set or remove a single user grant."""
+        key = (scope, role, user_id)
+        existed = key in self._state.user_grants
+        if grant:
+            self._state.user_grants.add(key)
+        else:
+            self._state.user_grants.discard(key)
+        return existed != grant

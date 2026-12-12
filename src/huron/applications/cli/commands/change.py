@@ -15,13 +15,12 @@ from huron.applications.cli.commands.common import (
     api,
     fetch_collection,
     fetch_namespace,
-    kind_of,
     read_document,
     say,
     services,
 )
 from huron.applications.cli.errors import CliError, ExitCode, UsageError
-from huron.applications.cli.sync import checkout, write_sidecar
+from huron.applications.cli.sync import checkout
 from huron.applications.cli.walkthrough import fill, merge_diff, review
 from huron.schema.validator import SchemaInvalid, check_schema_document
 
@@ -40,10 +39,12 @@ edit_app = typer.Typer(help="Edit the metadata draft of a collection.", no_args_
 validate_app = typer.Typer(help="Check a metadata draft against its schema.", no_args_is_help=True)
 publish_app = typer.Typer(help="Publish a metadata draft.", no_args_is_help=True)
 set_app = typer.Typer(
-    help="Set the schema override of a collection, or the settings of a namespace.",
+    help="Set a collection schema, an inline override or a namespace setting.",
     no_args_is_help=True,
 )
-unset_app = typer.Typer(help="Clear the schema override of a collection.", no_args_is_help=True)
+unset_app = typer.Typer(
+    help="Clear a collection schema pin or inline override.", no_args_is_help=True
+)
 
 
 def register(app: typer.Typer, panels: Mapping[str, str]) -> None:
@@ -61,10 +62,10 @@ def register(app: typer.Typer, panels: Mapping[str, str]) -> None:
 
 @activate_app.command("collection")
 def activate_collection(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
-    """Create the directory of a draft collection and activate the collection."""
+    """Activate a draft collection."""
     collection = fetch_collection(ctx, identifier)
-    activated = activate(ctx, collection, services(ctx).mount())
-    say(ctx, f"collection {activated['identifier']} is active at {activated['path']}")
+    activated = activate(ctx, collection)
+    say(ctx, f"collection {activated['identifier']} is active")
 
 
 @edit_app.command("meta")
@@ -116,8 +117,8 @@ def validate_meta(ctx: typer.Context, identifier: CollectionArgument = None) -> 
     """
     collection = fetch_collection(ctx, identifier)
     draft = services(ctx).state.read_draft(str(collection["id"]))
-    document = draft or collection["metadata"]
-    checked = "the draft" if draft else "the published metadata"
+    document = collection["metadata"] if draft is None else draft
+    checked = "the published metadata" if draft is None else "the draft"
     schema = api(ctx).get(f"/api/v1/collections/{collection['id']}/schema")
     problems = review(schema, document)
     if problems:
@@ -131,7 +132,7 @@ def validate_meta(ctx: typer.Context, identifier: CollectionArgument = None) -> 
 
 @publish_app.command("meta")
 def publish_meta(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
-    """Send the draft as a merge patch and rewrite `metadata.json` on the share."""
+    """Publish the draft as a metadata merge patch."""
     collection = fetch_collection(ctx, identifier)
     draft = services(ctx).state.read_draft(str(collection["id"]))
     if draft is None:
@@ -156,13 +157,23 @@ def set_override(
             error.message, ExitCode.VALIDATION, code=error.code, problem=error.problem()
         ) from error
     collection = fetch_collection(ctx, identifier)
-    body: dict[str, Any] = {"schema_override": document}
-    draft = services(ctx).state.read_draft(str(collection["id"]))
-    if draft is not None:
-        body["metadata"] = merge_diff(collection["metadata"], draft)
-    updated = _patch(ctx, collection, body)
-    services(ctx).state.delete_draft(str(collection["id"]))
+    updated = _patch_with_draft(ctx, collection, {"schema_override": document})
     say(ctx, f"schema override set on {updated['identifier']}")
+
+
+@set_app.command("schema")
+def set_schema(ctx: typer.Context, schema_id: str, identifier: CollectionArgument = None) -> None:
+    """Assign a registered schema version. Include the local metadata draft if present."""
+    collection = fetch_collection(ctx, identifier)
+    updated = _patch_with_draft(ctx, collection, {"schema_id": schema_id})
+    say(ctx, f"schema assigned to {updated['identifier']}")
+
+
+@unset_app.command("schema")
+def unset_schema(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
+    """Return a collection to its catalog schema and keep its inline override."""
+    updated = _patch_with_draft(ctx, fetch_collection(ctx, identifier), {"schema_id": None})
+    say(ctx, f"schema assignment cleared on {updated['identifier']}")
 
 
 @set_app.command("namespace")
@@ -177,15 +188,12 @@ def set_namespace(
         ),
     ],
 ) -> None:
-    """Allow or forbid collections in a namespace, and re-apply the ACL plan of its directory."""
-    mount = services(ctx).mount()
-    parsed, before = fetch_namespace(ctx, identifier)
-    mount.path(str(before["disk_path"]))  # refuse before any change when the share is not ours
+    """Allow or forbid collections in a namespace."""
+    parsed, _ = fetch_namespace(ctx, identifier)
     view = api(ctx).patch(
         f"/api/v1/catalogs/{parsed.catalog}/namespaces/{parsed.namespace}",
         json={"collections_allowed": allow_collections},
     )
-    mount.apply(view["disk_path"], kind_of(view), mount.catalog_groups(parsed.catalog))
     state = "allows" if allow_collections else "does not allow"
     say(ctx, f"namespace {view['identifier']} {state} collections")
 
@@ -205,9 +213,19 @@ def _patch(ctx: typer.Context, collection: dict[str, Any], body: dict[str, Any])
         json=body,
         headers=if_match(int(collection["version"])),
     )
-    if updated.get("path") is not None:
-        write_sidecar(found, found.mount(), updated)
     copy = found.state.read_copy(str(collection["id"]))
     if copy is not None and copy.version == int(collection["version"]):
         checkout(found, updated)
+    return updated
+
+
+def _patch_with_draft(
+    ctx: typer.Context, collection: dict[str, Any], body: dict[str, Any]
+) -> dict[str, Any]:
+    state = services(ctx).state
+    draft = state.read_draft(collection["id"])
+    if draft is not None:
+        body["metadata"] = merge_diff(collection["metadata"], draft)
+    updated = _patch(ctx, collection, body)
+    state.delete_draft(collection["id"])
     return updated

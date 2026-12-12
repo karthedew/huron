@@ -103,8 +103,8 @@ services:
     network_mode: service:net
     env_file: dev.env
     environment:
-      # The service configuration, huron.dev.yaml unless HURON_DEV_CONFIG names another file
-      # (scripts/e2e.sh does). Over dev.env's HURON_CONFIG_FILE, a path on the host.
+      # The bind mount below makes the chosen service configuration available at this path
+      # instead of the host path in dev.env.
       HURON_CONFIG_FILE: /etc/huron/huron.yaml
     # Compose recreates a container when its configuration changes, never when the content of a
     # bind-mounted file does, and a file an editor replaces stays the old file inside a running
@@ -159,9 +159,6 @@ services:
       HURON_WEB_OIDC_CLIENT_SECRET: huron-web-dev-only-secret
       HURON_WEB_OIDC_SCOPES: openid profile email
       HURON_WEB_OIDC_LOGOUT: "true"
-      # Share paths show under the root of their organization (huron.dev.yaml); this prefix is for
-      # organizations without a root. Set it to the CLI's mount_prefix to see your share's.
-      HURON_WEB_MOUNT_PREFIX: ${HURON_WEB_MOUNT_PREFIX:-/projects/huron}
       HURON_WEB_API_TIMEOUT_MS: "10000"
     depends_on:
       # After the seed: `make app` then returns with data to browse, and fails when the seed does.

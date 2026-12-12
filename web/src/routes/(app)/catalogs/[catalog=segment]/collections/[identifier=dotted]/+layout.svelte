@@ -30,27 +30,6 @@
 				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata'
 		},
 		{
-			label: 'Files',
-			href: resolve(
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/files',
-				params
-			),
-			current:
-				page.route.id === '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/files',
-			// A draft has no files to count.
-			count: collection.state === 'draft' ? undefined : collection.fileCount
-		},
-		{
-			label: 'Commits',
-			href: resolve(
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/commits',
-				params
-			),
-			current:
-				page.route.id ===
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/commits'
-		},
-		{
 			label: 'Activity',
 			href: resolve(
 				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/activity',

@@ -45,14 +45,13 @@ class Completeness:
     async def recompute(self, tx: Transaction, actor: Actor, catalog: Catalog) -> RecomputeResult:
         """Validate every settled collection of ``catalog`` against its current schema.
 
-        Each row is re-read under its row lock, so a commit or metadata change that lands while
-        the catalog is being recomputed is never overwritten.
+        Lock drafts too: one may activate between the listing and the row lock.
         """
-        settled = await tx.collections.list_in_catalog(catalog.id, {State.ACTIVE, State.INCOMPLETE})
+        rows = await tx.collections.list_in_catalog(catalog.id, frozenset(State))
         validators: dict[str, Validator] = {}
         counts = {State.ACTIVE: 0, State.INCOMPLETE: 0}
         changed = 0
-        for listed in settled:
+        for listed in rows:
             collection = await tx.collections.lock(listed.id)
             if collection is None or not collection.settled:
                 continue
@@ -72,7 +71,7 @@ class Completeness:
     ) -> State:
         try:
             document = await self._resolver.for_collection(
-                tx.schemas, catalog.schema_id, collection.schema_override
+                tx.schemas, catalog.schema_id, collection.schema_override, collection.schema_id
             )
         except SchemaIncompatible:
             return State.INCOMPLETE

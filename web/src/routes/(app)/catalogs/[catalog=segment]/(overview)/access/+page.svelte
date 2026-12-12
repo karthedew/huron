@@ -3,6 +3,7 @@
 	import { Lock } from '@lucide/svelte';
 	import type { RoleScope } from '$api/types';
 	import Badge from '$design/components/Badge.svelte';
+	import UserGrants from '$design/components/UserGrants.svelte';
 	import { displayName } from '$lib/names';
 	import { visibleOrganization } from '$lib/organizations';
 	import { ROLE_ABILITIES, ROLE_NAMES } from '$lib/roles';
@@ -77,5 +78,6 @@
 				</li>
 			{/each}
 		</ul>
+		<UserGrants grants={data.users} />
 	{/if}
 </section>

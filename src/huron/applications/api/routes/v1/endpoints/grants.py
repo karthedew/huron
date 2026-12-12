@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Literal
 
 from fastapi import APIRouter
@@ -16,8 +17,9 @@ from huron.applications.api.routes.v1.schema.grants import (
     GroupsIn,
     GroupsOut,
     OrganizationGroupsOut,
+    UserGrantOut,
 )
-from huron.core.security.rbac import Role
+from huron.core.security.rbac import Role, ScopeType
 
 __all__ = ["router"]
 
@@ -25,6 +27,56 @@ router = APIRouter(tags=["grants"])
 
 CatalogRole = Literal["catalog_admin", "contributor", "reader"]
 OrganizationRole = Literal["org_admin", "catalog_admin", "contributor", "reader"]
+Resource = Literal["organizations", "catalogs"]
+_SCOPE = {"organizations": ScopeType.ORGANIZATION, "catalogs": ScopeType.CATALOG}
+
+
+@router.get("/platform/user-grants")
+async def platform_user_grants(actor: ActorDep, lake: LakeDep) -> list[UserGrantOut]:
+    """List direct Platform Admin assignments."""
+    grants = await lake.grants.user_grants(actor, ScopeType.PLATFORM, "")
+    return [UserGrantOut(scope=scope.type, role=role, user_id=user) for scope, role, user in grants]
+
+
+@router.put("/platform/user-grants/platform_admin/{user_id}", status_code=204)
+async def grant_platform_user(user_id: uuid.UUID, actor: ActorDep, lake: LakeDep) -> None:
+    """Give a signed-in user the Platform Admin role."""
+    await lake.grants.change_user_role(
+        actor, ScopeType.PLATFORM, "", Role.PLATFORM_ADMIN, user_id, True
+    )
+
+
+@router.delete("/platform/user-grants/platform_admin/{user_id}", status_code=204)
+async def revoke_platform_user(user_id: uuid.UUID, actor: ActorDep, lake: LakeDep) -> None:
+    """Remove a direct Platform Admin assignment."""
+    await lake.grants.change_user_role(
+        actor, ScopeType.PLATFORM, "", Role.PLATFORM_ADMIN, user_id, False
+    )
+
+
+@router.get("/{resource}/{name}/user-grants")
+async def list_user_grants(
+    resource: Resource, name: str, actor: ActorDep, lake: LakeDep
+) -> list[UserGrantOut]:
+    """List the user assignments at this scope and its enclosing scopes."""
+    grants = await lake.grants.user_grants(actor, _SCOPE[resource], name)
+    return [UserGrantOut(scope=scope.type, role=role, user_id=user) for scope, role, user in grants]
+
+
+@router.put("/{resource}/{name}/user-grants/{role}/{user_id}", status_code=204)
+async def grant_user_role(
+    resource: Resource, name: str, role: Role, user_id: uuid.UUID, actor: ActorDep, lake: LakeDep
+) -> None:
+    """Give a signed-in user a role at this scope."""
+    await lake.grants.change_user_role(actor, _SCOPE[resource], name, role, user_id, True)
+
+
+@router.delete("/{resource}/{name}/user-grants/{role}/{user_id}", status_code=204)
+async def revoke_user_role(
+    resource: Resource, name: str, role: Role, user_id: uuid.UUID, actor: ActorDep, lake: LakeDep
+) -> None:
+    """Remove one direct user grant at this scope."""
+    await lake.grants.change_user_role(actor, _SCOPE[resource], name, role, user_id, False)
 
 
 @router.get("/platform/grants")

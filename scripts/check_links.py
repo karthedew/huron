@@ -1,6 +1,6 @@
 """Fail when a Markdown file links to a relative path that does not exist.
 
-A link that starts with ``/`` is a page of the docs site (``/docs/reference/cli/push/``), not a
+A link that starts with ``/`` is a page of the docs site (``/docs/reference/cli/checkout/``), not a
 repository path: the docs site build checks those links.
 
 Usage: ``python scripts/check_links.py README.md docs``.

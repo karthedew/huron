@@ -36,7 +36,7 @@
 	</p>
 	{#if !data.schemaResolved}
 		<p class="mt-0 mb-3 text-sm text-app-muted">
-			Its schema override no longer fits the catalog's schema, so the fields show by their keys.
+			The collection and catalog schemas conflict. The fields show by their keys.
 		</p>
 	{/if}
 	<MetadataView catalog={collection.catalog} view={data.metadata} />

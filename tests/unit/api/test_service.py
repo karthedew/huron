@@ -97,7 +97,8 @@ async def test_readiness_fails_without_signing_keys(api: Service) -> None:
 
 def test_openapi_document_lists_the_routes(tmp_path) -> None:  # type: ignore[no-untyped-def]
     paths = document()["paths"]
-    assert "/api/v1/collections/{collection_id}/commits" in paths
+    assert "/api/v1/collections/{collection_id}/commits" not in paths
+    assert "/api/v1/collections/{collection_id}/files" not in paths
     target = tmp_path / "openapi.json"
     assert main([str(target)]) == 0
     assert target.read_text().startswith("{")

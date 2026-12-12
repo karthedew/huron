@@ -41,6 +41,12 @@
 	>
 		<h2 id="account-identity" class="m-0 border-0 p-0 text-base font-semibold">Signed in</h2>
 		<dl class="mt-3 mb-0 grid gap-3 text-sm">
+			{#if data.userId}
+				<div>
+					<dt class="text-xs font-semibold text-app-muted">Huron account ID</dt>
+					<dd class="mono m-0 wrap-anywhere">{data.userId}</dd>
+				</div>
+			{/if}
 			<div>
 				<dt class="text-xs font-semibold text-app-muted">Name</dt>
 				<dd class="m-0 wrap-anywhere">{user.name || user.subject}</dd>
@@ -100,7 +106,7 @@
 			>
 		</p>
 	{:else if data.roleSentences.length === 0}
-		<p class="mt-3 mb-0 text-sm">Your groups hold no roles in Huron.</p>
+		<p class="mt-3 mb-0 text-sm">You have no roles in Huron.</p>
 	{:else}
 		<ul class="mt-3 mb-0 grid list-none gap-3 p-0">
 			{#each data.roleSentences as sentence (sentence.key)}

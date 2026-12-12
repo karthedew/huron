@@ -12,6 +12,7 @@ async function show(roleSentences: RoleSentence[] | null, groups = ['helio-contr
 	render(Page, {
 		props: {
 			data: {
+				userId: '0192f2a4-0000-7000-8000-000000000123',
 				user: fakeUser({ name: 'Dave Diaz', subject: 'dave', groups }),
 				organizations: [],
 				organizationsUnavailable: false,
@@ -92,7 +93,7 @@ describe('/account page', () => {
 	it('says when Huron received no groups', async () => {
 		await show([], []);
 		expect(screen.getByText('Huron received no groups for your account.')).toBeInTheDocument();
-		expect(screen.getByText('Your groups hold no roles in Huron.')).toBeInTheDocument();
+		expect(screen.getByText('You have no roles in Huron.')).toBeInTheDocument();
 	});
 
 	it('describes each role as a sentence with links to its scope', async () => {

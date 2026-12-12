@@ -11,7 +11,7 @@ EXPECTED = (
     ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "checkout")),
     (
         "Collection",
-        ("status", "add", "rm", "pull", "push", "edit", "validate", "publish", "activate"),
+        ("edit", "validate", "publish", "activate"),
     ),
     ("Manage", ("create", "delete", "set", "unset")),
     ("Administration", ("adm",)),
@@ -60,5 +60,5 @@ def test_the_layout_is_the_single_source_of_order_and_panels() -> None:
 
 
 def test_command_spellings_are_unchanged(cli: Cli) -> None:
-    for verb in ("org", "catalog", "status", "checkout", "edit", "activate", "set", "unset"):
+    for verb in ("org", "catalog", "checkout", "edit", "activate", "set", "unset"):
         assert cli.run(verb, "--help").exit_code == 0, verb

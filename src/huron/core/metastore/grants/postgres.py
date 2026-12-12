@@ -90,6 +90,75 @@ class PostgresGrants:
             str(scope.type),
             scope.id,
         )
+        await self._db.execute(
+            "delete from huron.user_grants where " + _USER_SCOPE, *_target_ids(scope)
+        )
+
+    async def remember_user(self, user_id: uuid.UUID, issuer: str, subject: str) -> None:
+        """Record a verified OIDC account."""
+        await self._db.execute(
+            "insert into huron.users (id, issuer, subject) values ($1,$2,$3)"
+            " on conflict (issuer,subject) do nothing",
+            user_id,
+            issuer,
+            subject,
+        )
+
+    async def user_exists(self, user_id: uuid.UUID) -> bool:
+        """Whether this user has signed in."""
+        return bool(await self._db.fetchval("select 1 from huron.users where id=$1", user_id))
+
+    async def roles_for_user(self, user_id: uuid.UUID) -> list[tuple[Scope, Role]]:
+        """Return direct assignments for an account."""
+        rows = await self._db.fetch(
+            "select organization_id, catalog_id, role from huron.user_grants where user_id=$1",
+            user_id,
+        )
+        return [
+            (_user_scope(row["organization_id"], row["catalog_id"]), Role(row["role"]))
+            for row in rows
+        ]
+
+    async def users_at(self, scope: Scope) -> list[tuple[Role, uuid.UUID]]:
+        """Return direct assignments at one scope."""
+        rows = await self._db.fetch(
+            "select role,user_id from huron.user_grants where "
+            + _USER_SCOPE
+            + " order by role,user_id",
+            *_target_ids(scope),
+        )
+        return [(Role(row["role"]), row["user_id"]) for row in rows]
+
+    async def change_user_role(
+        self, scope: Scope, role: Role, user_id: uuid.UUID, grant: bool
+    ) -> bool:
+        """Set or remove a single user grant."""
+        sql = (
+            "insert into huron.user_grants (organization_id,catalog_id,role,user_id)"
+            " values ($1,$2,$3,$4)"
+            " on conflict do nothing returning 1"
+            if grant
+            else "delete from huron.user_grants where "
+            + _USER_SCOPE
+            + " and role=$3 and user_id=$4 returning 1"
+        )
+        return bool(await self._db.fetchval(sql, *_target_ids(scope), str(role), user_id))
+
+
+_USER_SCOPE = "organization_id is not distinct from $1 and catalog_id is not distinct from $2"
+
+
+def _target_ids(scope: Scope) -> tuple[uuid.UUID | None, uuid.UUID | None]:
+    return (
+        scope.id if scope.type is ScopeType.ORGANIZATION else None,
+        scope.id if scope.type is ScopeType.CATALOG else None,
+    )
+
+
+def _user_scope(organization_id: uuid.UUID | None, catalog_id: uuid.UUID | None) -> Scope:
+    if organization_id is not None:
+        return Scope.organization(organization_id)
+    return Scope.catalog(catalog_id) if catalog_id is not None else PLATFORM
 
 
 def _scope(scope_type: str, scope_id: uuid.UUID | None) -> Scope:

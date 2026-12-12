@@ -42,8 +42,7 @@ describe('Collection header', () => {
 		expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
 			['Overview', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024'],
 			['Metadata', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/metadata'],
-			['Files3', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/files'],
-			['Commits', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/commits'],
+
 			['Activity', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/activity'],
 			['Schema', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/schema'],
 			['CLI', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/cli']

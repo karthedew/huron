@@ -47,10 +47,14 @@ describe('/catalogs/[catalog]/access load', () => {
 	it('returns the groups of every role by where each was granted', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ '/catalogs/heliophysics/grants/sources': jsonResponse({ items: SOURCES }) }).fetch
+			fakeApi({
+				'/catalogs/heliophysics/grants/sources': jsonResponse({ items: SOURCES }),
+				'/catalogs/heliophysics/user-grants': jsonResponse([])
+			}).fetch
 		);
 		const data = await load(accessEvent());
 		expect(data).toEqual({
+			users: [],
 			access: [
 				{
 					role: 'platform_admin',
@@ -76,7 +80,7 @@ describe('/catalogs/[catalog]/access load', () => {
 			'fetch',
 			fakeApi({ '/catalogs/heliophysics/grants/sources': problemResponse(403, 'FORBIDDEN') }).fetch
 		);
-		expect(await load(accessEvent())).toEqual({ access: null });
+		expect(await load(accessEvent())).toEqual({ access: null, users: [] });
 	});
 
 	it('conceals a catalog that is gone as not found', async () => {

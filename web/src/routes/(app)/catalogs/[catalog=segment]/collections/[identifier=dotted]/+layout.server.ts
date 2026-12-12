@@ -1,5 +1,4 @@
 import { collectionSummary } from '$lib/collections';
-import { getConfig } from '$lib/server/config';
 import { loadTrail } from '$lib/server/explorer';
 import { api, guarded } from '$lib/server/guard';
 import type { LayoutServerLoad } from './$types';
@@ -20,5 +19,5 @@ export const load = (async (event) => {
 			found.then(({ namespace }) => loadTrail(event, client, catalog, namespace))
 		)
 	]);
-	return { collection: collectionSummary(collection, getConfig().mountPrefix), trail };
+	return { collection: collectionSummary(collection), trail };
 }) satisfies LayoutServerLoad;

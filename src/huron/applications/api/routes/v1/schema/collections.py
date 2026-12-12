@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -16,14 +17,16 @@ class CollectionIn(BaseModel):
     """A new draft collection."""
 
     name: str = Field(min_length=1, max_length=63)
+    schema_id: uuid.UUID | None = None
     metadata: dict[str, Any] | None = None
 
 
 class CollectionPatch(BaseModel):
-    """A metadata merge patch and/or a schema override (``null`` clears the override)."""
+    """Update metadata, the registry pin, or the inline override. Null clears an assignment."""
 
     metadata: dict[str, Any] | None = None
     schema_override: dict[str, Any] | None = None
+    schema_id: uuid.UUID | None = None
 
 
 class ProblemOut(BaseModel):
@@ -48,16 +51,11 @@ class CollectionOut(BaseModel):
     metadata: dict[str, Any]
     schema_override: dict[str, Any] | None
     schema_: SchemaRefOut = Field(alias="schema", serialization_alias="schema")
-    file_count: int
+    schema_id: uuid.UUID | None = None
     created_at: datetime
     created_by: str
     updated_at: datetime
     activated_at: datetime | None
-    path: str | None
     problems: list[ProblemOut]
-    share_root: str | None = Field(
-        description="The configured root of the organization's directory; clients join it with"
-        " the relative path, or use their own mount prefix when it is null."
-    )
 
     model_config = {"populate_by_name": True}

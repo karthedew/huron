@@ -17,7 +17,7 @@ async function show(route = '/(app)/catalogs/[catalog=segment]/namespaces/[path=
 			data: {
 				...catalogPageData(),
 				namespace: namespaceFixture(),
-				sharePath: '/projects/huron/helio/heliophysics/solar-wind',
+
 				trail: []
 			},
 			params: { catalog: 'heliophysics', path: 'solar-wind' },

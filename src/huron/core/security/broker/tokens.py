@@ -42,6 +42,7 @@ class HuronClaims:
     iat: datetime
     exp: datetime
     jti: str
+    user_id: uuid.UUID | None = None
 
     def as_payload(self) -> dict[str, Any]:
         """Render as a JWT payload."""
@@ -54,6 +55,7 @@ class HuronClaims:
             "iat": int(self.iat.timestamp()),
             "exp": int(self.exp.timestamp()),
             "jti": self.jti,
+            **({"user_id": str(self.user_id)} if self.user_id is not None else {}),
         }
 
 
@@ -69,7 +71,9 @@ class TokenIssuer:
         self._audience = audience
         self._ttl = ttl
 
-    def issue(self, subject: str, name: str, groups: Iterable[str]) -> tuple[str, HuronClaims]:
+    def issue(
+        self, subject: str, name: str, groups: Iterable[str], user_id: uuid.UUID | None = None
+    ) -> tuple[str, HuronClaims]:
         """Return a signed token and its claims."""
         now = self._clock.now().replace(microsecond=0)
         claims = HuronClaims(
@@ -81,6 +85,7 @@ class TokenIssuer:
             iat=now,
             exp=now + self._ttl,
             jti=str(uuid.uuid4()),
+            user_id=user_id,
         )
         key = self._ring.current
         token = jwt.encode(
@@ -138,4 +143,14 @@ class TokenVerifier:
             iat=datetime.fromtimestamp(payload["iat"], UTC),
             exp=expires,
             jti=str(payload["jti"]),
+            user_id=_user_id(payload),
         )
+
+
+def _user_id(payload: dict[str, Any]) -> uuid.UUID | None:
+    if "user_id" not in payload:
+        return None
+    try:
+        return uuid.UUID(str(payload["user_id"]))
+    except ValueError as error:
+        raise TokenInvalid("the account ID of the token is invalid") from error

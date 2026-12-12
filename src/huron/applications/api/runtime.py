@@ -53,7 +53,7 @@ class Runtime:
     lake: Lake
     http: httpx.AsyncClient
     company: CompanyTokenVerifier
-    groups: GroupDirectory
+    groups: GroupDirectory | None
     owns_http: bool = False
     declarations: Declarations = UNMANAGED
     _ring: KeyRing | None = field(default=None, repr=False)
@@ -117,7 +117,12 @@ async def build_runtime(
     if store is None:
         store = await _store(settings)
     declarations = settings.declarations
-    lake_settings = LakeSettings(settings.platform_admin_group, settings.key_overlap, declarations)
+    lake_settings = LakeSettings(
+        settings.platform_admin_group,
+        settings.key_overlap,
+        declarations,
+        settings.platform_admin_user_id,
+    )
     _report(await bootstrap(store, clock, lake_settings))
     owns_http = http is None
     client = http or httpx.AsyncClient(timeout=httpx.Timeout(10.0))
@@ -130,7 +135,12 @@ async def build_runtime(
         company=CompanyTokenVerifier(
             client, settings.company_issuer, settings.company_audience, clock
         ),
-        groups=groups or HttpGroupDirectory(client, settings.group_directory_url),
+        groups=groups
+        or (
+            HttpGroupDirectory(client, settings.group_directory_url)
+            if settings.group_directory_url
+            else None
+        ),
         owns_http=owns_http,
         declarations=declarations,
     )

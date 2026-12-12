@@ -21,19 +21,19 @@ huron get [OPTIONS] COMMAND [ARGS]...
 
 | Command                                           | Description                                                                              |
 | ------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [`huron get orgs`](#huron-get-orgs)               | List the organizations that you can see and the directory of each organization.          |
+| [`huron get orgs`](#huron-get-orgs)               | List the organizations that you can see.                                                 |
 | [`huron get catalogs`](#huron-get-catalogs)       | List the catalogs of the current organization.                                           |
 | [`huron get namespaces`](#huron-get-namespaces)   | List the child namespaces of a catalog or namespace. The default is the current catalog. |
 | [`huron get collections`](#huron-get-collections) | List the collections directly in a namespace, or all collections of the current catalog. |
-| [`huron get files`](#huron-get-files)             | List the recorded files of a collection.                                                 |
 | [`huron get log`](#huron-get-log)                 | Show the audit log of a collection, newest entry first.                                  |
 | [`huron get schemas`](#huron-get-schemas)         | List the schemas of an organization or of the platform.                                  |
 | [`huron get grants`](#huron-get-grants)           | List who holds each role on a catalog and why, or list the groups of an organization.    |
 | [`huron get meta`](#huron-get-meta)               | Show the metadata of a collection, its local draft and its schema override.              |
+| [`huron get user-grants`](#huron-get-user-grants) | List direct user assignments and the scopes they come from.                              |
 
 ## `huron get orgs`
 
-List the organizations that you can see and the directory of each organization.
+List the organizations that you can see.
 
 ```text
 huron get orgs [OPTIONS]
@@ -83,20 +83,6 @@ huron get collections [OPTIONS] [NAMESPACE]
 | Argument    | Type | Description                                                                 |
 | ----------- | ---- | --------------------------------------------------------------------------- |
 | `NAMESPACE` | str  | `catalog.namespace`. With no argument, list all collections of the catalog. |
-
-## `huron get files`
-
-List the recorded files of a collection.
-
-```text
-huron get files [OPTIONS] [IDENTIFIER]
-```
-
-### Arguments
-
-| Argument     | Type | Description                            |
-| ------------ | ---- | -------------------------------------- |
-| `IDENTIFIER` | str  | The default is the current collection. |
 
 ## `huron get log`
 
@@ -162,3 +148,19 @@ huron get meta [OPTIONS] [IDENTIFIER]
 | Argument     | Type | Description                            |
 | ------------ | ---- | -------------------------------------- |
 | `IDENTIFIER` | str  | The default is the current collection. |
+
+## `huron get user-grants`
+
+List direct user assignments and the scopes they come from.
+
+```text
+huron get user-grants [OPTIONS]
+```
+
+### Options
+
+| Option       | Type | Default | Description |
+| ------------ | ---- | ------- | ----------- |
+| `--org`      | str  |         |             |
+| `--catalog`  | str  |         |             |
+| `--platform` | flag |         |             |

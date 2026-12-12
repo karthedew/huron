@@ -1,11 +1,7 @@
 # Access and roles
 
-Huron controls access with five fixed roles. Each role is a fixed set of privileges. Huron grants
-roles to LDAP groups, never to persons, at the platform, at an organization or at a catalog. The
-service reads your groups at login and puts them in your Huron token. On each request, it maps
-those groups to roles through the current grants. The CLI then writes the groups of each catalog
-into the POSIX ACLs of its directories on the share. This page tells how these parts work
-together. The [glossary](../user-guide.md#glossary) defines the other Huron terms.
+Huron grants five fixed roles to LDAP groups or signed-in accounts. Each role grants privileges at
+one scope. The API combines both sources on every request. Storage permissions are independent.
 
 ## The five roles
 
@@ -14,7 +10,7 @@ together. The [glossary](../user-guide.md#glossary) defines the other Huron term
 | Platform Admin | `platform_admin` | the platform | Every privilege. It creates and deletes organizations, grants Org Admins, publishes platform schemas and rotates the signing key. |
 | Org Admin | `org_admin` | an organization | It creates and deletes catalogs, grants Catalog Admins and publishes the schemas of the organization. |
 | Catalog Admin | `catalog_admin` | an organization or a catalog | It grants Contributors and Readers, assigns the schema of a catalog, creates, configures and deletes namespaces, and deletes any collection. |
-| Contributor | `contributor` | an organization or a catalog | It creates collections, writes their metadata and files, and deletes the collections that it created. |
+| Contributor | `contributor` | an organization or a catalog | It creates collections, writes metadata and deletes its own collections. |
 | Reader | `reader` | an organization or a catalog | It reads the organization, the catalog, its collections and its activity. |
 
 Each role holds every privilege of the roles below it in the table. Huron checks privileges, not
@@ -59,13 +55,13 @@ inherited group. Thus an organization-wide Reader sees, and can read, every cata
 organization. A catalog that must stay restricted needs groups of its own, and its organization
 must have no organization-wide group for those people.
 
-## Roles belong to LDAP groups
+## Accounts and LDAP groups
 
-A grant is a role, an LDAP group and a scope. Huron never grants a role to a person. LDAP decides
-who is in each group. Huron compares the group names literally. It does not expand a group that is
-in another group. A group name must not be empty, and it must not start or end with white space.
+A direct grant names an account ID from `huron whoami`. The verified issuer and subject identify
+that account, even if its username changes. A new person using the old username has a different account.
+A group grant names an LDAP group. Huron compares group names literally.
 
-The service configuration names one platform admin group (`platform_admin_group`). At each start,
+The service configuration can name one platform admin group (`platform_admin_group`). At each start,
 the service makes sure that this group holds Platform Admin. The API refuses to revoke the role from
 that group.
 
@@ -92,11 +88,12 @@ CLI or web        company OIDC       Huron service       group directory
     |<-- Huron token (with your groups) ---|                    |
 ```
 
-When the group directory does not know you, you get a token without groups. When the group
+Without a configured directory, Huron issues a token without groups. When a configured directory
+does not know you, you also get a token without groups. When the group
 directory cannot answer, the login fails with 503 `GROUP_DIRECTORY_UNAVAILABLE`.
 
-The service reads the groups from your token, and the roles from the grants at the time of each
-request. Thus a new grant or a revoke applies at your next request. A change to your membership in
+The service reads groups and the account ID from your token. It reads both sets of grants on each
+request. A new grant or revocation applies at the next request. A change to membership in
 LDAP applies only when the service issues a new token:
 
 - The CLI gets a new token at `huron login`. It also gets one when it renews your token with the
@@ -105,7 +102,7 @@ LDAP applies only when the service issues a new token:
   again.
 
 Until then, a person who left a group keeps the roles of that group. A Huron token is valid for
-eight hours by default. `huron whoami` shows your groups and the roles that they hold now. The
+eight hours by default. `huron whoami` shows your current roles. The
 [user guide](../user-guide.md#logging-in) tells how to log in.
 
 ## What you can see
@@ -126,7 +123,7 @@ organization.
 
 | Grant | Privilege | Who holds it |
 | --- | --- | --- |
-| `platform_admin` on the platform | `ORGANIZATION_GRANT` | Platform Admin, through the API only |
+| `platform_admin` on the platform | `ORGANIZATION_GRANT` | Platform Admin |
 | `org_admin` on an organization | `ORGANIZATION_GRANT` | Platform Admin |
 | A catalog role on an organization | `CATALOG_GRANT_ADMIN` at the organization | Org Admin, Platform Admin |
 | `catalog_admin` on a catalog | `CATALOG_GRANT_ADMIN` | Org Admin, Platform Admin |
@@ -142,74 +139,20 @@ organization and `--catalog <catalog>` for a catalog. A group can hold a role on
 its organization only. In that case, `huron adm revoke … --catalog` refuses, and it names the
 command that revokes the role with `--org`.
 
-When the service configuration declares an organization, the configuration owns its four
-organization-wide roles. At each start, the service sets the groups of `org_admin`,
+The service configuration sets the groups for each role in a declared organization.
+At each start, the service sets the groups of `org_admin`,
 `catalog_admin`, `contributor` and `reader` to the `groups` of the declaration. The API refuses a
 change to these groups with 409 `ORGANIZATION_DECLARED`. The CLI then names the `groups.<role>` key
 to edit. You still change the grants on a single catalog of that organization with the CLI. The
 [declared organizations](../operator.md#declared-organizations) section tells more.
 
-## How roles become directory ACLs
-
-The service mounts no share. The CLI creates each directory as the user who runs it, and it gives
-the directory an ACL plan. A plan is a mode, POSIX ACL entries for groups, and an owning group. The
-CLI makes the plan from the groups of the catalog (`GET /api/v1/catalogs/{catalog}/grants`). These
-groups include the groups that the catalog inherits. The API never sends ACL entries.
-
-| Directory kind | Mode | Access ACL | Default ACL | Others |
-| --- | --- | --- | --- | --- |
-| organization | `2771` | Platform Admin and Org Admin `rwx` | the same as the access ACL | `--x` |
-| catalog | `2770` | Platform Admin, Org Admin and Catalog Admin `rwx`. Contributor and Reader `r-x` | Platform Admin and Org Admin `rwx` | `---` |
-| namespace without collections | `2770` | the same as a catalog | Platform Admin and Org Admin `rwx` | `---` |
-| namespace that allows collections | `3770` | Platform Admin, Org Admin, Catalog Admin and Contributor `rwx`. Reader `r-x` | Platform Admin and Org Admin `rwx` | `---` |
-| collection | `2770` | the same as a namespace that allows collections | the same as the access ACL | `---` |
-
-Each cell names the groups of a role. When a group holds more than one role, its entry gets the
-widest permissions of those roles. New files and directories get the default ACL. Thus the files in
-a collection are writable for its Contributors.
-
-The owning group of a directory is the first group, in sorted order, of this list:
-
-- An organization: the Org Admin groups, else the Platform Admin groups.
-- A catalog or a namespace without collections: the Catalog Admin groups, else the Org Admin groups.
-- A namespace that allows collections, or a collection: the Contributor groups, else the Catalog
-  Admin groups.
-
-Each mode sets the setgid bit, so new entries get the owning group of their directory. A namespace
-that allows collections also sets the sticky bit. In such a directory, only the owner of an entry,
-the owner of the directory or root can delete or rename that entry.
-
-The storage administrator prepares the directory of each declared organization with
-[`huron adm provision-orgs`](/docs/reference/cli/adm/#huron-adm-provision-orgs). That command
-applies the organization plan ([Adding an organization](../operator.md#adding-an-organization)). With
-`acl_backend: none` in the CLI configuration, the CLI sets the modes only.
-
-## Re-applying ACLs
-
-Only the owner of a directory can change its ACL. Thus a grant change does not change the ACLs of
-directories that exist. The owners re-apply the plans with
-[`huron adm apply-acl <identifier>`](/docs/reference/cli/adm/#huron-adm-apply-acl). Add
-`--recursive` to include each directory below the identifier. The command changes only the
-directories that you own. It prints each directory that it skips, and then it exits with code 1.
-
-After a change to a catalog role, `huron adm grant` and `huron adm revoke` print the
-`huron adm apply-acl <catalog> --recursive` command for each catalog that the change concerns. They
-print it in the table output only. After
-an operator changes the `groups` of a declared organization, run that command for each catalog of
-the organization. For a change to `groups.org_admin`, run `huron adm provision-orgs` to re-apply the
-ACL of the organization directory.
-
-`huron adm check` reports a directory whose ACL is not its plan as `acl_drift`, or as
-`org_acl_drift` for an organization directory
-([Reading `huron adm check`](../operator.md#reading-huron-adm-check)).
-
-API access and filesystem access change separately. Revoking a grant affects the next API
-request, but it does not change an existing ACL. The filesystem uses the machine's user and group
-identity, not the Huron token. The storage environment must resolve the LDAP groups in the ACLs.
-Use the current grants to update the directory ACLs after a role change.
+To grant a role directly, use `--user <account-id>` in place of the group. The same scope and
+delegation rules apply. Revoking one assignment keeps any privilege that another assignment gives.
+The configuration manages group assignments only. See [Direct user grants](../operator.md#direct-user-grants).
 
 ## Seeing grants
 
+`huron get user-grants --catalog <name>` lists the direct grants and where each applies.
 [`huron get grants`](/docs/reference/cli/get/#huron-get-grants) prints one row for each role and
 group of a catalog. Its `SOURCE` column tells where the grant is:
 
@@ -237,4 +180,3 @@ does not change grants. To change a grant, use the CLI ([In a browser](../user-g
 - [`huron whoami` reference](/docs/reference/cli/whoami/)
 - [API error codes](../api-errors.md)
 - [How Huron works](how-huron-works.md#who-does-what): who does what in Huron.
-- [Drift detection](raw-ingest.md#drift-detection) in How raw ingest works.

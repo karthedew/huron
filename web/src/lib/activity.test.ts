@@ -126,6 +126,13 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 	],
 	['collection.update_metadata', 'collection', { version: 5 }, 'Updated metadata', '(revision 5)'],
 	[
+		'collection.assign_schema',
+		'collection',
+		{ schema_id: null },
+		'Changed the collection schema',
+		'Uses the catalog schema'
+	],
+	[
 		'collection.set_schema_override',
 		'collection',
 		{ version: 6, cleared: false },
