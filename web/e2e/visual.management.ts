@@ -15,6 +15,9 @@ test('visual review of management pages', async ({ page }) => {
 	const query = '?catalog=heliophysics';
 	const record = query + '&identifier=' + draft;
 	const pages: Record<string, string> = {
+		search: '/search?organization=helio&q=solar',
+		discover: '/search/all?organization=helio&q=wind+solar',
+		suggestions: '/catalogs/heliophysics',
 		home: '/',
 		account: '/account',
 		org: '/orgs/helio',
@@ -66,6 +69,12 @@ test('visual review of management pages', async ({ page }) => {
 					.locator('main .form-control,main .action-primary,main a.action')
 					.first();
 				if (await control.count()) await control.focus();
+				if (name === 'suggestions' && size.width >= 768) {
+					const field = page.getByRole('banner').getByRole('searchbox');
+					await field.fill('solar');
+					await expect(page.getByText('Top matches')).toBeVisible();
+					await field.press('ArrowDown');
+				}
 				const file = dir + '/' + name + '-' + theme + '-' + size.width + '.png';
 				const bytes = await page.screenshot({ path: file });
 				photos.push(

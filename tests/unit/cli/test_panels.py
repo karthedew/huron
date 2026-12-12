@@ -8,7 +8,7 @@ from huron.applications.cli.commands import LAYOUT, PANEL_OF, PANELS, VERBS
 from tests.support.cli import Cli
 
 EXPECTED = (
-    ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "checkout")),
+    ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "find", "checkout")),
     (
         "Collection",
         ("edit", "validate", "publish", "activate"),

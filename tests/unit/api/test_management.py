@@ -123,3 +123,33 @@ async def test_assignment_preview_leaves_the_catalog_revision_unchanged(
     assert (await c.get(url, headers=headers)).headers["etag"] == before.headers["etag"]
     response = await c.put(url + "/schema", headers={**headers, "If-Match": '"stale"'}, json=body)
     assert response.status_code == 412
+
+
+async def test_ranked_discovery_has_no_per_catalog_cutoff(seeded_api: Service) -> None:
+    api = seeded_api.client
+    admin = await seeded_api.headers("alice")
+    reader = await seeded_api.headers("erin")
+    for index in range(52):
+        name = f"project-{index:02}"
+        made = await api.post(
+            "/api/v1/organizations/helio/catalogs", headers=admin, json={"name": name}
+        )
+        assert made.status_code == 201
+    path = "/api/v1/search?org=helio"
+    first = (await api.get(path + "&type=catalog&limit=1", headers=admin)).json()
+    assert len(first["items"]) == 1 and first["next_cursor"]
+    last = (await api.get(path + "&q=project-51", headers=admin)).json()
+    assert last["items"][0]["path"] == "project-51"
+    assert last["items"][0]["reason"] == "Exact path"
+    hidden = await api.get(path + "&q=project-51", headers=reader)
+    assert hidden.status_code == 200 and hidden.json()["items"] == []
+    for query in [
+        "&type=secret",
+        "&label=bad",
+        "&label=a=b&label=a=c",
+        "&limit=26",
+        "&q=" + "z" * 201,
+        "&label=key=" + "a" * 101,
+        "&cursor=oops",
+    ]:
+        assert (await api.get(path + query, headers=admin)).status_code in (400, 422)

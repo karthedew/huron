@@ -358,6 +358,8 @@ A client can create records, set namespace policy and activate drafts through th
 Use the original organization or namespace tag on edits. Use the previous group list for group replacements.
 Schema publication creates a new version. Preview and assignment are separate requests.
 These rules supersede conflicting client and role rules in sections 3–9.
+The [organization search](docs/concepts/search.md) adds a ranked API across object types.
+Keep the existing per-catalog endpoint and CLI syntax. Filter by visibility before ranking or suggesting words.
 
 ## 4. Architecture
 

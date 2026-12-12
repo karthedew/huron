@@ -376,6 +376,19 @@ def test_checkout_without_an_identifier_needs_a_terminal_and_a_catalog(browsable
     assert browsable.prompter.asked == []
 
 
+def test_ranked_search_crosses_visible_catalogs_without_selecting_one(browsable: Cli) -> None:
+    assert (
+        RUN7 in browsable.ok("find", "wind solar", "--org", "helio", "--type", "collection").stdout
+    )
+    assert DAILY not in browsable.ok("find", "daily", "--org", "helio").stdout
+    assert (
+        DAILY
+        in browsable.ok(
+            "find", "daily", "--org", "helio", "--drafts", "--catalog", "heliophysics"
+        ).stdout
+    )
+
+
 def test_search_uses_the_current_catalog(browsable: Cli) -> None:
     assert browsable.run("search", "-q", "run").exit_code == 2
     browsable.ok("catalog", "heliophysics")

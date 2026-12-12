@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from huron.core.lake.audit.ports import AuditStore
     from huron.core.lake.catalogs.ports import CatalogStore
     from huron.core.lake.collections.ports import CollectionStore
+    from huron.core.lake.discovery import DiscoveryStore
     from huron.core.lake.namespaces.ports import NamespaceStore
     from huron.core.lake.organizations.ports import OrganizationStore
     from huron.core.lake.schemas.ports import SchemaStore
@@ -65,6 +66,11 @@ class Transaction(Protocol):
     @property
     def namespaces(self) -> NamespaceStore:
         """The namespaces store."""
+        ...
+
+    @property
+    def discovery(self) -> DiscoveryStore:
+        """Visible search candidates."""
         ...
 
     @property

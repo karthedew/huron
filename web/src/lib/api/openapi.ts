@@ -98,6 +98,14 @@ export interface CollectionPatch {
 	schema_override?: Record<string, unknown> | null;
 }
 
+/** One ranked page and its optional spelling suggestion. */
+export interface DiscoveryOut {
+	drafts_allowed: boolean;
+	items: MatchOut[];
+	next_cursor: string | null;
+	suggestion: string | null;
+}
+
 /** Groups per role on a catalog, inherited ones included. */
 export interface EffectiveGroupsOut {
 	catalog_admin: string[];
@@ -165,6 +173,19 @@ export interface Health {
 	organizations_managed: boolean;
 	status: string;
 	version: string;
+}
+
+/** A single visible search match. */
+export interface MatchOut {
+	catalog: string;
+	excerpt: string;
+	/** Format: uuid. */
+	id: string;
+	kind: string;
+	path: string;
+	reason: string;
+	state: string;
+	title: string;
 }
 
 /** Whether the namespace may hold collections. */

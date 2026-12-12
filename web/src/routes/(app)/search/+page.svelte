@@ -18,6 +18,15 @@
 		<h1 class="m-0 text-2xl font-semibold tracking-tight">Search</h1>
 		<p class="mt-2 mb-0 text-sm text-app-muted">
 			Find collections by text, metadata labels and state.
+			{#if data.selectedOrganization}
+				<a
+					class="ml-1 inline-block font-medium"
+					href={resolve('/(app)/search/all') +
+						'?' +
+						new URLSearchParams({ organization: data.selectedOrganization.name, q: data.search.q })}
+					>Search all object types</a
+				>
+			{/if}
 		</p>
 	</header>
 	{#if data.selectedOrganization === null}

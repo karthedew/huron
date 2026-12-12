@@ -16,14 +16,16 @@ from huron.applications.cli.commands.common import (
     show_list,
     table_mode,
 )
+from huron.applications.cli.output import Column
 from huron.applications.cli.tree import build_tree, render_tree
 
-__all__ = ["register", "search", "tree"]
+__all__ = ["find", "register", "search", "tree"]
 
 
 def register(app: typer.Typer, panel: str) -> None:
     """Add ``huron tree`` and ``huron search`` under the help panel ``panel``."""
     app.command("tree", rich_help_panel=panel)(tree)
+    app.command("find", rich_help_panel=panel)(find)
     app.command("search", rich_help_panel=panel)(search)
 
 
@@ -77,3 +79,41 @@ def search(
     if state:
         params["state"] = state
     show_list(ctx, api(ctx).pages(f"/api/v1/catalogs/{target}/search", params), COLLECTION_COLUMNS)
+
+
+def find(
+    ctx: typer.Context,
+    text: Annotated[str, typer.Argument(help="Words or a full identifier.")],
+    organization: Annotated[
+        str, typer.Option("--org", help="Search every visible catalog in the organization.")
+    ],
+    kind: Annotated[
+        str | None,
+        typer.Option("--type", help="Limit to catalog, namespace, collection or schema."),
+    ] = None,
+    catalog: Annotated[
+        str | None, typer.Option("--catalog", help="Limit the search to one catalog.")
+    ] = None,
+    label: Annotated[
+        list[str] | None,
+        typer.Option("--label", "-l", help="Require a collection label as key=value."),
+    ] = None,
+    drafts: Annotated[
+        bool, typer.Option("--drafts", help="Include drafts that you can edit.")
+    ] = False,
+) -> None:
+    """Find catalogs, namespaces, collections and schemas by ranked relevance."""
+    params: dict[str, object] = {"org": organization, "q": text, "drafts": drafts}
+    if kind:
+        params["type"] = kind
+    if label:
+        params["label"] = label
+    if catalog:
+        params["catalog"] = catalog
+    columns = [
+        Column("KIND", lambda h: h["kind"]),
+        Column("PATH", lambda h: h["path"]),
+        Column("TITLE", lambda h: h["title"]),
+        Column("MATCH", lambda h: h["reason"]),
+    ]
+    show_list(ctx, api(ctx).pages("/api/v1/search", params), columns)

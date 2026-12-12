@@ -28,6 +28,8 @@ export type {
 	SchemaIn,
 	RecomputeOut
 } from './openapi';
+export type Discovery = import('./openapi').DiscoveryOut;
+export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;
 export type Catalog = CatalogOut;
 export type CatalogChanges = import('./openapi').CatalogPatch;

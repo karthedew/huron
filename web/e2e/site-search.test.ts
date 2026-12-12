@@ -128,3 +128,49 @@ test.describe('on a phone', () => {
 		await expect(page.getByRole('main').getByRole('combobox', { name: 'Catalog' })).toBeVisible();
 	});
 });
+
+test('keyboard suggestions and full discovery share visible matches', async ({ page }) => {
+	await signIn(page, 'dave', { returnTo: '/orgs/helio' });
+	const box = siteSearch(page);
+	await page.keyboard.press('Control+k');
+	await expect(box.field).toBeFocused();
+	await box.field.fill('solar-wind.ace');
+	await expect(box.form.getByText('Top matches')).toBeVisible();
+	await box.field.press('ArrowDown');
+	await expect(box.form.getByRole('link').first()).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(box.field).toBeFocused();
+	await expect(box.form.getByText('Top matches')).toHaveCount(0);
+	await box.field.fill('wind solar');
+	await expect(box.form.getByText('Top matches')).toBeVisible();
+	await box.form.getByRole('link', { name: 'Search all object types' }).click();
+	const main = page.getByRole('main');
+	await expect(main.getByRole('heading', { name: 'Search all objects' })).toBeVisible();
+	await main.getByLabel('Object type').selectOption('collection');
+	await main.getByLabel('Include drafts').check();
+	await main.getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(
+		main.getByText('heliophysics.solar-wind.ace.mag-l1-draft', { exact: true })
+	).toBeVisible();
+	await main.getByRole('link', { name: 'ACE MAG level 1 (draft)' }).click();
+	await expect(page).toHaveURL(/collections\/solar-wind.ace.mag-l1-draft$/);
+});
+
+test('discovery hides drafts and suggests only visible words for readers', async ({ page }) => {
+	await signIn(page, 'erin', { returnTo: '/search/all?organization=helio&q=solra&drafts=1' });
+	const main = page.getByRole('main');
+	await expect(main.getByRole('link', { name: 'solar', exact: true })).toBeVisible();
+	await main.getByRole('link', { name: 'solar', exact: true }).click();
+	await expect(main.getByText('heliophysics.solar-wind', { exact: true })).toBeVisible();
+	await expect(main.getByLabel('Include drafts')).toHaveCount(0);
+	await expect(main.getByText(/mag-l1-draft/)).toHaveCount(0);
+});
+
+test('opens a platform schema from an organization search', async ({ page }) => {
+	await signIn(page, 'erin', {
+		returnTo: '/search/all?organization=helio&type=schema&q=huron-base'
+	});
+	const main = page.getByRole('main');
+	await main.getByRole('link', { name: 'huron-base v1', exact: true }).click();
+	await expect(main.getByRole('heading', { name: 'huron-base v1', level: 1 })).toBeVisible();
+});

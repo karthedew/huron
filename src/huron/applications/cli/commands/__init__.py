@@ -23,7 +23,7 @@ from huron.applications.cli.commands import (
 __all__ = ["LAYOUT", "PANELS", "PANEL_OF", "VERBS", "VerbGroup", "register"]
 
 LAYOUT: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "checkout")),
+    ("Catalog", ("org", "catalog", "get", "describe", "tree", "search", "find", "checkout")),
     (
         "Collection",
         ("edit", "validate", "publish", "activate"),

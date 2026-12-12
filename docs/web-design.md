@@ -77,6 +77,12 @@ Use the configured grant source. Change direct assignments at their original sco
 Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
 Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
 
+**Accepted amendment (2026-12-12, organization search).** Keep existing collection search links.
+Use `/search/all` and the authenticated suggestions route for ranked organization results.
+Both use the same API search. Include at most five quick matches. Discard superseded requests.
+Keep the search field usable without scripts. Construct local links from the result type and identifier.
+Limit result titles to 200 characters and excerpts to 300. Keep draft access specific to each catalog.
+
 ## 3. Architecture
 
 Backend-for-frontend: the browser talks only to the SvelteKit server; the SvelteKit server holds

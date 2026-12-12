@@ -104,6 +104,7 @@ export const CLI_VERBS: readonly string[] = [
 	'describe',
 	'tree',
 	'search',
+	'find',
 	'checkout',
 	'edit',
 	'validate',

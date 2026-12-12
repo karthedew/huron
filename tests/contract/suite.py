@@ -15,6 +15,7 @@ import pytest
 from huron.core.lake.audit.models import Action, AuditEntry, ObjectType
 from huron.core.lake.catalogs.models import Catalog
 from huron.core.lake.collections.models import Collection, Search, State
+from huron.core.lake.discovery import Discovery, Query
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
 from huron.core.lake.namespaces.models import Namespace
@@ -22,9 +23,10 @@ from huron.core.lake.organizations.models import Organization
 from huron.core.lake.schemas.models import SchemaEntry
 from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
-from huron.core.security.rbac import PLATFORM, Role, Scope
+from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.canonical import canonical_bytes
 from huron.pkg.identifiers import new_id
+from huron.pkg.paging import InvalidCursor
 from tests.support.clock import START, frozen
 
 SHA = "f" * 64
@@ -521,3 +523,59 @@ async def test_browse_orders_all_visible_rows_before_cursor_pagination(
         assert await tx.catalogs.list(org.id, ([], []), None, 20, ordering) == []
         assert await tx.namespaces.children(cat.id, namespaces[0].id, None, 20, ordering) == []
         assert await tx.collections.list_in_namespace(ns.id, set(), None, 20, ordering) == []
+
+
+async def test_discovery_projects_only_visible_sources_and_invalidates_stale_cursors(
+    uow: UnitOfWork,
+) -> None:
+    org, cat, ns = await tree(uow)
+    reader = Actor("reader", "Reader", frozenset({"team"}))
+    writer = Actor("writer", "Writer", frozenset({"writers"}))
+    visible = collection(
+        cat,
+        ns,
+        "ace",
+        metadata={
+            "title": "Solar fields",
+            "description": "Wind speed",
+            "labels": {"team": "A"},
+            "keywords": ["plasma"],
+        },
+    )
+    draft = collection(cat, ns, "secret", state=State.DRAFT, metadata={"title": "Unpublished"})
+    async with uow.transaction() as tx:
+        await tx.grants.replace(Scope.organization(org.id), Role.READER, ["team"], "admin")
+        await tx.grants.replace(Scope.catalog(cat.id), Role.CONTRIBUTOR, ["writers"], "admin")
+        await tx.collections.insert(visible)
+        await tx.collections.insert(draft)
+    search = Discovery(uow)
+    page = await search.search(reader, Query(org.name, drafts=True))
+    assert {hit.kind for hit in page.items} == {"catalog", "namespace", "collection", "schema"}
+    assert not page.drafts_allowed
+    assert all(hit.id != draft.id for hit in page.items)
+    ranked = await search.search(writer, Query(org.name, draft.identifier, drafts=True))
+    assert ranked.items[0].id == draft.id and ranked.items[0].reason == "Exact path"
+    assert not (await search.search(writer, Query(org.name, "unpublished"))).items
+    assert not (
+        await search.search(reader, Query(org.name, "unpublisheed", drafts=True))
+    ).suggestion
+    for text in ["wind solar", "solar wind", "plasma"]:
+        assert (await search.search(reader, Query(org.name, text, kind="collection"))).items[
+            0
+        ].id == visible.id
+    assert (await search.search(reader, Query(org.name, "solra"))).suggestion == "solar"
+    assert [
+        h.id for h in (await search.search(reader, Query(org.name, labels=(("team", "A"),)))).items
+    ] == [visible.id]
+    assert not (await search.search(reader, Query(org.name, labels=(("team", "a"),)))).items
+    query = Query(org.name)
+    first = await search.search(reader, query, limit=2)
+    assert first.next_cursor
+    second = await search.search(reader, query, first.next_cursor, 2)
+    assert first.items + second.items == page.items
+    with pytest.raises(InvalidCursor):
+        await search.search(reader, Query(org.name, "ace"), first.next_cursor, 2)
+    async with uow.transaction() as tx:
+        await tx.grants.replace(Scope.catalog(cat.id), Role.CONTRIBUTOR, ["team"], "admin")
+    with pytest.raises(InvalidCursor):
+        await search.search(reader, query, first.next_cursor, 2)

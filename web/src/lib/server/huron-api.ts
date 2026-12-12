@@ -4,6 +4,8 @@ import type { BrowseSort } from '$lib/browse-sort';
 import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
 	AuditEntry,
+	Discovery,
+	DiscoveryHit,
 	CatalogIn,
 	CollectionIn,
 	NamespaceIn,
@@ -294,6 +296,29 @@ export class HuronApi {
 			...pageQuery(page)
 		];
 		return this.#get(['catalogs', catalogName, 'search'], query, pageOf(collection), options);
+	}
+
+	discover(
+		org: string,
+		q: string,
+		{
+			kind = '',
+			catalog = '',
+			drafts = false,
+			labels = [],
+			...page
+		}: PageRequest & { kind?: string; catalog?: string; drafts?: boolean; labels?: string[] } = {},
+		options: RequestOptions = {}
+	): Promise<Discovery> {
+		const query: [string, string][] = [
+			['org', org],
+			['q', q]
+		];
+		if (kind) query.push(['type', kind]);
+		if (catalog) query.push(['catalog', catalog]);
+		if (drafts) query.push(['drafts', 'true']);
+		for (const label of labels) query.push(['label', label]);
+		return this.#get(['search'], [...query, ...pageQuery(page)], discovery, options);
 	}
 
 	/** Registered versions owned by an organization, ordered by name then newest version. */
@@ -908,6 +933,28 @@ const assignment: Decoder<RecomputeOut> = (value, path) => {
 		changed: f.integer('changed'),
 		active: f.integer('active'),
 		incomplete: f.integer('incomplete')
+	};
+};
+const match: Decoder<DiscoveryHit> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		id: f.string('id'),
+		catalog: f.string('catalog'),
+		kind: f.get('kind', asOneOf(['catalog', 'namespace', 'collection', 'schema'] as const)),
+		path: f.string('path'),
+		title: f.string('title'),
+		excerpt: f.string('excerpt'),
+		reason: f.string('reason'),
+		state: f.string('state')
+	};
+};
+const discovery: Decoder<Discovery> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		items: f.get('items', asArray(match)),
+		suggestion: f.nullableString('suggestion'),
+		next_cursor: f.nullableString('next_cursor'),
+		drafts_allowed: f.boolean('drafts_allowed')
 	};
 };
 const whoAmI: Decoder<WhoAmI> = (value, path) => {

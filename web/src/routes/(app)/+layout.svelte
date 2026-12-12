@@ -126,7 +126,8 @@
 	const SEARCH_ROUTES: readonly string[] = [
 		'/(app)/catalogs/[catalog=segment]/(overview)/search',
 		'/(app)/orgs/[org=segment]/search',
-		'/(app)/search'
+		'/(app)/search',
+		'/(app)/search/all'
 	];
 	const searching = $derived(SEARCH_ROUTES.includes(routeId));
 	const schemas = $derived(routeId.startsWith('/(app)/schemas'));
@@ -310,7 +311,12 @@
 		<div class="hidden min-w-0 md:flex md:justify-center">
 			<!-- Keep the text of a submitted search, without carrying unsubmitted text to another page. -->
 			{#key page.url.pathname + page.url.search}
-				<SiteSearch action={resolve('/(app)/search')} name={null} q={page.data.search?.q ?? ''} />
+				<SiteSearch
+					org={current?.name}
+					action={resolve('/(app)/search')}
+					name={null}
+					q={page.data.search?.q ?? ''}
+				/>
 			{/key}
 		</div>
 		<div class="ml-auto flex min-w-0 items-center justify-end gap-2 md:ml-0">

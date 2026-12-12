@@ -35,6 +35,10 @@
 				"slug": "reference/cli/search"
 			},
 			{
+				"label": "find",
+				"slug": "reference/cli/find"
+			},
+			{
 				"label": "checkout",
 				"slug": "reference/cli/checkout"
 			}

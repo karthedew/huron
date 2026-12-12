@@ -1,6 +1,31 @@
 # How search works
 
-A Huron search matches a text in the identifier, the title and the description of each collection
+## Search all objects
+
+Open **Search** and choose **Search all object types**. You can also press Ctrl+K or Command+K in the desktop toolbar.
+Start typing to see up to five matches in the current organization. Use the arrow keys to choose a match.
+Press Enter to open it or Escape to dismiss the list.
+
+```bash
+huron find "solar wind" --org helio
+huron find "mag" --org helio --type collection --label instrument=ACE --drafts
+```
+
+The clients use `GET /api/v1/search`. Huron checks every visible catalog in the selected organization.
+You can find catalogs, namespaces, collections and schema versions.
+Select **Include drafts** to include drafts in catalogs where you can create collections.
+Label filters select collections only. Keys and values must match exactly.
+An exact path ranks first. Next come names and title prefixes, then words in paths, titles, keywords and descriptions.
+All search words must match. You can change their order.
+If a word has no match, Huron can suggest a similar word from visible names.
+
+Each page contains up to 25 results. Start again if access or records change between pages.
+The service reads visible fields from PostgreSQL and ranks them in Huron.
+The work per request grows with the number of visible records.
+
+## Collection search
+
+A collection search matches a text in the identifier, the title and the description of each collection
 in one catalog. Label filters must equal the `labels` in the metadata exactly. By default, a search
 finds active and incomplete collections. The service sorts the results by identifier and sends one
 page at a time. You find only what your roles let you read. The CLI searches one catalog, and the
@@ -8,7 +33,7 @@ web searches one catalog or one organization.
 
 ## The path of a search
 
-The service has one search operation: `GET /api/v1/catalogs/{catalog}/search`. The CLI and the web
+Collection search uses `GET /api/v1/catalogs/{catalog}/search`. The CLI and the web
 both use it. The web makes one request for each catalog of an organization.
 
 ```text

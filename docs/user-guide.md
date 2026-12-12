@@ -25,7 +25,7 @@ their purpose:
 
 | Panel | Commands | Purpose |
 | --- | --- | --- |
-| Catalog | `org`, `catalog`, `get`, `describe`, `tree`, `search`, `checkout` | finding your way, searching and selecting a collection |
+| Catalog | `org`, `catalog`, `get`, `describe`, `tree`, `search`, `find`, `checkout` | finding your way, searching and selecting a collection |
 | Collection | `edit`, `validate`, `publish`, `activate` | manage collection metadata |
 | Manage | `create`, `delete`, `set`, `unset` | creating, deleting and configuring organizations, catalogs, namespaces and collections |
 | Administration | `adm` | manage grants and registry schemas |
@@ -60,6 +60,7 @@ In a script, name the collection.
 ```bash
 huron get namespaces                    # the top level of the current catalog
 huron get namespaces solar-wind         # its children
+huron find "solar wind" --org helio    # ranks all visible object types
 huron search -q "parker" -l site=a      # searches the current catalog
 huron describe collection solar-wind.run7
 huron get log solar-wind.run7

@@ -9,6 +9,7 @@ from huron.applications.api.routes.v1.endpoints import (
     auth,
     catalogs,
     collections,
+    discovery,
     grants,
     namespaces,
     organizations,
@@ -21,6 +22,7 @@ router = APIRouter(prefix="/api/v1")
 for module in (
     auth,
     organizations,
+    discovery,
     grants,
     schemas,
     catalogs,

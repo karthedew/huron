@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from huron.core.lake.audit.log import AuditLog
 from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
+from huron.core.lake.discovery import Discovery
 from huron.core.lake.keys import SigningKeys
 from huron.core.lake.namespaces.operations import Namespaces
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
@@ -51,6 +52,7 @@ class Lake:
     grants: GrantAdministration
     schemas: SchemaRegistry
     catalogs: Catalogs
+    discovery: Discovery
     namespaces: Namespaces
     collections: Collections
     audit: AuditLog
@@ -80,6 +82,7 @@ def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
             settings.organizations,
             settings.platform_admin_user_id,
         ),
+        discovery=Discovery(uow),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),
         namespaces=Namespaces(uow, clock),

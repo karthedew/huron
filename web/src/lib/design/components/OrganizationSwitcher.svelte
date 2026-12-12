@@ -5,7 +5,7 @@
 	import { Building2, Check, ChevronsUpDown } from '@lucide/svelte';
 	import { displayName, secondaryName } from '$lib/names';
 	import type { ShellOrganization } from '$lib/organizations';
-	import { readSearch, sharedSearch } from '$lib/search';
+	import { readSearch, sharedSearch, searchParams } from '$lib/search';
 	import { organizationSearchHref } from '$lib/search-links';
 	import { HeaderMenu } from './header-menu.svelte';
 
@@ -41,12 +41,26 @@
 	 * catalogs list reads only a cursor and a notice, which belong to the page that shows them.
 	 */
 	const keptSearch = $derived.by(() => {
-		if (page.route.id !== '/(app)/search' && subRoute !== '/search') return null;
+		if (
+			page.route.id !== '/(app)/search' &&
+			page.route.id !== '/(app)/search/all' &&
+			subRoute !== '/search'
+		)
+			return null;
 		const { search } = readSearch(page.url.searchParams, { drafts: true });
 		return sharedSearch(search, organizations.length);
 	});
 
 	function href(organization: ShellOrganization): string {
+		if (keptSearch && page.route.id === '/(app)/search/all') {
+			const params = searchParams(keptSearch);
+			params.set('organization', organization.name);
+			const type = page.url.searchParams.get('type');
+			if (type && ['namespace', 'catalog', 'collection', 'schema'].includes(type))
+				params.set('type', type);
+			if (page.url.searchParams.get('drafts') === '1') params.set('drafts', '1');
+			return resolve('/(app)/search/all') + '?' + params;
+		}
 		if (keptSearch !== null) return organizationSearchHref(organization.name, keptSearch);
 		const overview = resolve(ORGANIZATION_ROUTE, { org: organization.name });
 		return subRoute === null ? overview : `${overview}${subRoute}`;
