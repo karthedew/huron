@@ -10,6 +10,7 @@ organization fails startup.
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -26,6 +27,7 @@ from pydantic_settings import (
 
 from huron.core.lake.organizations.declarations import Declarations, DeclaredOrganization
 from huron.core.lake.organizations.models import OrganizationGroups
+from huron.pkg.canonical import document_sha256
 from huron.pkg.errors import HuronError
 
 if TYPE_CHECKING:
@@ -136,7 +138,10 @@ class Settings(BaseSettings):
     key_cache_seconds: int = 60
     company_issuer: str
     company_audience: str
+    company_client_ids: tuple[str, ...] = ()
     group_directory_url: str = ""
+    authorization_mode: Literal["directory", "internal", "oidc_groups"] = "directory"
+    groups_pointer: str | None = None
     platform_admin_group: str = ""
     platform_admin_user_id: uuid.UUID | None = None
     pool_size: int = 10
@@ -175,6 +180,42 @@ class Settings(BaseSettings):
         except HuronError as error:
             raise ValueError(error.message) from error
         return self
+
+    @model_validator(mode="after")
+    def _identity_source(self) -> Settings:
+        if self.authorization_mode == "oidc_groups":
+            self._validate_group_source()
+        elif self.groups_pointer is not None:
+            raise ValueError("groups_pointer requires oidc_groups")
+        if self.authorization_mode == "internal" and (
+            self.platform_admin_group or not self.platform_admin_user_id
+        ):
+            raise ValueError("set only platform_admin_user_id for internal grants")
+        if self.authorization_mode != "directory" and self.group_directory_url:
+            raise ValueError("remove group_directory_url when selecting a new authorization mode")
+        return self
+
+    def _validate_group_source(self) -> None:
+        pointer = self.groups_pointer
+        if not pointer or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+            raise ValueError("set groups_pointer to a JSON Pointer")
+        if not self.platform_admin_group.strip() or self.platform_admin_user_id:
+            raise ValueError("set only platform_admin_group for group grants")
+
+    @property
+    def policy(self) -> str | None:
+        """Bind tokens to one issuer, claim and authorization mode."""
+        if self.authorization_mode == "directory":
+            return None
+        return document_sha256(
+            [
+                self.authorization_mode,
+                self.company_issuer,
+                self.company_audience,
+                list(self.company_client_ids),
+                self.groups_pointer,
+            ]
+        )
 
     @property
     def declarations(self) -> Declarations:

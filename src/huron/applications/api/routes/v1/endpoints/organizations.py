@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import LakeDep
 from huron.applications.api.routes.pagination import Cursor, Limit
+from huron.applications.api.routes.preconditions import IfMatch, expected_tag
+from huron.applications.api.routes.v1.schema.catalogs import CatalogPatch
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.organizations import OrganizationIn, OrganizationOut
 from huron.applications.api.routes.v1.schema.schemas import SchemaIn, SchemaOut
@@ -35,9 +37,34 @@ async def create_organization(
 
 
 @router.get("/{organization}")
-async def get_organization(organization: str, actor: ActorDep, lake: LakeDep) -> OrganizationOut:
+async def get_organization(
+    organization: str, actor: ActorDep, lake: LakeDep, response: Response
+) -> OrganizationOut:
     """One organization."""
     view = await lake.organizations.get(actor, organization)
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
+    return OrganizationOut.model_validate(view.as_dict())
+
+
+@router.patch("/{organization}")
+async def update_organization(
+    organization: str,
+    body: CatalogPatch,
+    actor: ActorDep,
+    lake: LakeDep,
+    response: Response,
+    if_match: IfMatch = None,
+) -> OrganizationOut:
+    """Edit an organization's display name or description."""
+    fields = body.model_fields_set
+    view = await lake.organizations.update(
+        actor,
+        organization,
+        expected_tag(if_match),
+        body.display_name if "display_name" in fields else None,
+        body.description if "description" in fields else None,
+    )
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
     return OrganizationOut.model_validate(view.as_dict())
 
 

@@ -219,7 +219,8 @@ these bounds, and reuse them on new pages:
   unmatched twin and no catch-all route: an address no route matches gets the root 404 page.
 - `/search` owns search, with organization/catalog selectors; old scoped search routes redirect there.
   `/schemas` lists registered versions for an organization or the platform; `/schemas/[id=uuid]`
-  shows resolved fields and the authored document. These remain read-only.
+  shows resolved fields and the authored document. Published versions are immutable.
+  Use the named actions in `/manage` to publish a new version or assign one.
 - The organization switcher keeps no query from a catalogs list, and from a search page keeps the
   search as `readSearch` reads it, bounded by `sharedSearch`. The account menu's button reads
   "Sign out", as everywhere else.

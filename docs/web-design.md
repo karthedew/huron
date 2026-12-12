@@ -68,6 +68,15 @@ Show conflicts and preserve input. Keep CLI commands available as an alternate w
 Use the [console design](proposals/huron-platform/console.md) for new controls and the workspace shell.
 Test real writes on isolated records. Keep public documentation independent of sessions.
 
+**Accepted amendment (2026-12-12, management forms).** Offer contextual links to create each level of the hierarchy.
+Use the details editor for organization settings. Keep configuration-owned values locked.
+Use named actions on `/manage/[task]` for creation, activation, field patches, policy, schemas and access.
+Bind the form to the session, operation, scope, record ID and original version or group digest.
+Recheck the target and privileges on submission. Require a signed preview for a catalog schema assignment.
+Use the configured grant source. Change direct assignments at their original scope.
+Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
+Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
+
 ## 3. Architecture
 
 Backend-for-frontend: the browser talks only to the SvelteKit server; the SvelteKit server holds

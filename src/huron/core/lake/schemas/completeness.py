@@ -42,7 +42,9 @@ class Completeness:
         self._resolver = resolver
         self._clock = clock
 
-    async def recompute(self, tx: Transaction, actor: Actor, catalog: Catalog) -> RecomputeResult:
+    async def recompute(
+        self, tx: Transaction, actor: Actor, catalog: Catalog, *, preview: bool = False
+    ) -> RecomputeResult:
         """Validate every settled collection of ``catalog`` against its current schema.
 
         Lock drafts too: one may activate between the listing and the row lock.
@@ -59,7 +61,8 @@ class Completeness:
             counts[target] += 1
             if target is not collection.state:
                 changed += 1
-                await self._move(tx, actor, collection, target)
+                if not preview:
+                    await self._move(tx, actor, collection, target)
         return RecomputeResult(counts[State.ACTIVE], counts[State.INCOMPLETE], changed)
 
     async def _target_state(

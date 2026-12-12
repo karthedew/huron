@@ -83,3 +83,117 @@ test.describe('progressive enhancement', () => {
 		expect((await call('GET', 'catalogs/manual')).name).toBe('manual');
 	});
 });
+
+test('a manager creates the hierarchy, edits the organization and activates a draft', async ({
+	page
+}) => {
+	test.setTimeout(60000);
+	await signIn(page, 'alice', { returnTo: '/account' });
+	const link = async (name: string) =>
+		page.getByRole('link', { name, exact: true }).click({ timeout: 5000 });
+	const submit = async (name: string) =>
+		page.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
+	const create = async (kind: string, name: string) => {
+		await link('New ' + kind);
+		await page.getByLabel('Identifier').fill(name);
+		await submit('Create ' + kind);
+	};
+	await create('organization', 'voyager');
+	await link('Edit organization');
+	await page.getByLabel('Display name').fill('Voyager science');
+	await submit('Save changes');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Voyager science');
+	await create('catalog', 'physics');
+	await expect(page.getByRole('link', { name: 'New collection' })).toHaveCount(0);
+	await create('namespace', 'fields');
+	await expect(page.getByRole('link', { name: 'New collection' })).toHaveCount(0);
+	await link('Namespace settings');
+	await page.getByLabel('Allow collections').check();
+	await submit('Save changes');
+	await link('New collection');
+	await page.getByLabel('Identifier').fill('mag');
+	await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Solar readings');
+	await submit('Create draft');
+	await link('Update fields');
+	await page
+		.getByLabel('Fields to change')
+		.fill('{"description":"Solar wind measurements","instrument":"MAG"}');
+	await submit('Save fields');
+	await expect(page.getByText('Solar wind measurements', { exact: true }).first()).toBeVisible();
+	await link('Overview');
+	await link('Activate collection');
+	await submit('Activate collection');
+	await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Activate collection' })).toHaveCount(0);
+});
+
+test('publishing, previewing, assigning and pinning are distinct operations', async ({ page }) => {
+	const { call, record } = await setup('registry');
+	await signIn(page, 'alice', { returnTo: '/schemas?organization=registry' });
+	await page.getByRole('link', { name: 'Publish schema' }).click();
+	await page.getByLabel('Schema name').fill('magnetics');
+	await page
+		.getByLabel('Schema document')
+		.fill('{"type":"object","properties":{"instrument":{"type":"string"}}}');
+	await page.getByRole('button', { name: 'Publish version' }).click();
+	await expect(page).toHaveURL(/\/schemas\/[0-9a-f-]+/);
+	const schema = new URL(page.url()).pathname.split('/').at(-1)!;
+	await page.goto('/catalogs/registry/schema');
+	await page.getByRole('link', { name: 'Assign catalog schema' }).click();
+	await page.getByLabel('Schema version').selectOption(schema);
+	await page.getByRole('button', { name: 'Preview impact' }).click();
+	await expect(page.getByRole('heading', { name: /Impact of magnetics/ })).toBeVisible();
+	expect((await call('GET', 'catalogs/registry')).schema.id).not.toBe(schema);
+	await page.getByRole('button', { name: 'Assign schema' }).click();
+	await expect(page).toHaveURL(/\/catalogs\/registry\/schema$/);
+	expect((await call('GET', 'catalogs/registry')).schema.id).toBe(schema);
+	await page.goto('/catalogs/registry/collections/fields.run042/schema');
+	await page.getByRole('link', { name: 'Change schema' }).click();
+	await page.getByLabel('Schema version').selectOption(schema);
+	await page.getByRole('button', { name: 'Save schema' }).click();
+	await expect(page).toHaveURL(/fields.run042\/schema$/);
+	expect((await call('GET', 'collections/' + record.id)).schema_id).toBe(schema);
+	await page.getByRole('link', { name: 'Schema override' }).click();
+	await page
+		.getByLabel('Schema document')
+		.fill('{"type":"object","properties":{"confidence":{"type":"number"}}}');
+	await page.getByRole('button', { name: 'Save override' }).click();
+	await expect(page).toHaveURL(/fields.run042\/schema$/);
+	expect(
+		(await call('GET', 'collections/' + record.id)).schema_override.properties.confidence.type
+	).toBe('number');
+});
+
+test('access controls preserve unrelated grants and reject a stale group list', async ({
+	page
+}) => {
+	const { call } = await setup('policies');
+	const access = '/orgs/policies/access';
+	await signIn(page, 'alice', { returnTo: access });
+	await page.getByRole('link', { name: 'Change access' }).click();
+	await page.getByLabel('Assignment type').selectOption('group');
+	await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('reader');
+	await page.getByLabel('Account ID or group name').fill('signals');
+	await call('PUT', 'organizations/policies/grants/reader', { ldap_groups: ['scientists'] });
+	await page.getByRole('button', { name: 'Apply change' }).click();
+	await expect(page.getByRole('alert')).toContainText('record changed');
+	expect((await call('GET', 'organizations/policies/grants')).reader).toEqual(['scientists']);
+	await page.getByRole('button', { name: 'Apply change' }).click();
+	await expect(page).toHaveURL(new RegExp(access + '$'));
+	expect((await call('GET', 'organizations/policies/grants')).reader).toEqual([
+		'scientists',
+		'signals'
+	]);
+	const user = (await call('GET', 'auth/whoami')).user_id;
+	for (const change of ['grant', 'revoke']) {
+		await page.getByRole('link', { name: 'Change access' }).click();
+		await page.getByRole('combobox', { name: 'Change', exact: true }).selectOption(change);
+		await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('reader');
+		await page.getByLabel('Account ID or group name').fill(user);
+		await page.getByRole('button', { name: 'Apply change' }).click();
+		await expect(page).toHaveURL(new RegExp(access + '$'));
+		expect((await call('GET', 'organizations/policies/user-grants')).length).toBe(
+			change === 'grant' ? 1 : 0
+		);
+	}
+});

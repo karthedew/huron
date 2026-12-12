@@ -43,3 +43,5 @@ class WhoAmI(BaseModel):
     name: str
     groups: list[str]
     roles: list[RoleOut]
+    authorization_mode: str = "directory"
+    organizations_managed: bool = False

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Query, Response, status
 
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import LakeDep
 from huron.applications.api.routes.pagination import Cursor, Limit, Order, Sort
+from huron.applications.api.routes.preconditions import IfMatch, expected_tag
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.namespaces import (
     NamespaceConfigureIn,
@@ -56,9 +57,12 @@ async def create_namespace(
 
 
 @router.get("/{path}")
-async def get_namespace(catalog: str, path: str, actor: ActorDep, lake: LakeDep) -> NamespaceOut:
+async def get_namespace(
+    catalog: str, path: str, actor: ActorDep, lake: LakeDep, response: Response
+) -> NamespaceOut:
     """One namespace by dotted path."""
     view = await lake.namespaces.get(actor, catalog, path)
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
     return NamespaceOut.model_validate(view.as_dict())
 
 
@@ -69,9 +73,18 @@ async def configure_namespace(
     body: NamespaceConfigureIn,
     actor: ActorDep,
     lake: LakeDep,
+    response: Response,
+    if_match: IfMatch = None,
 ) -> NamespaceOut:
     """Allow or forbid collections in the namespace."""
-    view = await lake.namespaces.configure(actor, catalog, path, body.collections_allowed)
+    view = await lake.namespaces.configure(
+        actor,
+        catalog,
+        path,
+        body.collections_allowed,
+        expected_tag(if_match) if if_match is not None else None,
+    )
+    response.headers["ETag"] = f'"{view.fingerprint()}"'
     return NamespaceOut.model_validate(view.as_dict())
 
 

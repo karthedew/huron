@@ -43,10 +43,12 @@ class HuronClaims:
     exp: datetime
     jti: str
     user_id: uuid.UUID | None = None
+    policy: str | None = None
 
     def as_payload(self) -> dict[str, Any]:
         """Render as a JWT payload."""
         return {
+            **({"policy": self.policy} if self.policy else {}),
             "sub": self.sub,
             "name": self.name,
             "groups": list(self.groups),
@@ -63,16 +65,29 @@ class TokenIssuer:
     """Signs Huron tokens with the current key of a key ring."""
 
     def __init__(
-        self, ring: KeyRing, clock: Clock, issuer: str, audience: str, ttl: timedelta
+        self,
+        ring: KeyRing,
+        clock: Clock,
+        issuer: str,
+        audience: str,
+        ttl: timedelta,
+        policy: str | None = None,
     ) -> None:
         self._ring = ring
         self._clock = clock
         self._issuer = issuer
         self._audience = audience
+        self._policy = policy
         self._ttl = ttl
 
     def issue(
-        self, subject: str, name: str, groups: Iterable[str], user_id: uuid.UUID | None = None
+        self,
+        subject: str,
+        name: str,
+        groups: Iterable[str],
+        user_id: uuid.UUID | None = None,
+        *,
+        until: datetime | None = None,
     ) -> tuple[str, HuronClaims]:
         """Return a signed token and its claims."""
         now = self._clock.now().replace(microsecond=0)
@@ -83,7 +98,8 @@ class TokenIssuer:
             iss=self._issuer,
             aud=self._audience,
             iat=now,
-            exp=now + self._ttl,
+            exp=now + self._ttl if until is None else min(now + self._ttl, until),
+            policy=self._policy,
             jti=str(uuid.uuid4()),
             user_id=user_id,
         )
@@ -97,10 +113,13 @@ class TokenIssuer:
 class TokenVerifier:
     """Verifies Huron tokens against the key ring and the configured issuer and audience."""
 
-    def __init__(self, ring: KeyRing, issuer: str, audience: str, clock: Clock) -> None:
+    def __init__(
+        self, ring: KeyRing, issuer: str, audience: str, clock: Clock, policy: str | None = None
+    ) -> None:
         self._ring = ring
         self._issuer = issuer
         self._audience = audience
+        self._policy = policy
         self._clock = clock
 
     def verify(self, token: str) -> HuronClaims:
@@ -128,6 +147,8 @@ class TokenVerifier:
         return self._claims(payload)
 
     def _claims(self, payload: dict[str, Any]) -> HuronClaims:
+        if payload.get("policy") != self._policy:
+            raise TokenInvalid("the authorization settings changed. Sign in again")
         expires = datetime.fromtimestamp(payload["exp"], UTC)
         if expires <= self._clock.now():
             raise TokenInvalid("the token expired")
@@ -144,6 +165,7 @@ class TokenVerifier:
             exp=expires,
             jti=str(payload["jti"]),
             user_id=_user_id(payload),
+            policy=self._policy,
         )
 
 

@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from huron.core.security.rbac.grants import PLATFORM, Scope
-from huron.core.security.rbac.roles import ROLE_PRIVILEGES, Role, ScopeType
+from huron.core.security.rbac.privileges import Privilege
+from huron.core.security.rbac.roles import ROLE_PRIVILEGES, Role, ScopeType, role_scope
 from huron.pkg.errors import Forbidden
 
 if TYPE_CHECKING:
@@ -14,7 +15,6 @@ if TYPE_CHECKING:
 
     from huron.core.security.rbac.actor import Actor
     from huron.core.security.rbac.ports import GrantReader
-    from huron.core.security.rbac.privileges import Privilege
 
 __all__ = ["Authorizer", "EffectiveGroups", "GrantSource", "Visibility"]
 
@@ -77,9 +77,15 @@ class Authorizer:
         """Every scope and role the actor holds."""
         cached = self._roles.get(actor)
         if cached is None:
-            cached = frozenset(await self._grants.roles_for_groups(sorted(actor.groups)))
-            if actor.user_id is not None:
+            cached = frozenset()
+            if actor.authorization_mode != "internal":
+                cached = frozenset(await self._grants.roles_for_groups(sorted(actor.groups)))
+            if actor.user_id is not None and actor.authorization_mode != "oidc_groups":
                 cached = cached.union(await self._grants.roles_for_user(actor.user_id))
+            if actor.authorization_mode != "directory":
+                cached = frozenset(
+                    (scope, role) for scope, role in cached if scope.type == role_scope(role)
+                )
             if actor.configured_admin:
                 cached = cached.union({(PLATFORM, Role.PLATFORM_ADMIN)})
             self._roles[actor] = cached
@@ -134,24 +140,48 @@ class Authorizer:
         enclosing = await self._grants.enclosing(Scope.catalog(catalog_id))
         return any(scope in held for scope in enclosing)
 
-    async def effective_groups(self, scope: Scope) -> EffectiveGroups:
+    async def manages_grants(self, actor: Actor, scope: Scope) -> bool:
+        """Whether this actor may see the complete list of active grants at this scope."""
+        if actor.authorization_mode == "directory":
+            return True
+        privilege = (
+            Privilege.ORGANIZATION_GRANT
+            if scope.type is ScopeType.PLATFORM
+            else Privilege.CATALOG_GRANT_ADMIN
+        )
+        return await self.holds(actor, privilege, scope)
+
+    async def effective_groups(self, scope: Scope, actor: Actor | None = None) -> EffectiveGroups:
         """Groups per role at ``scope``, including those inherited from enclosing scopes."""
         collected: dict[Role, set[str]] = {role: set() for role in Role}
-        for source in await self.grant_sources(scope):
+        for source in await self.grant_sources(scope, actor):
             collected[source.role].add(source.ldap_group)
         return EffectiveGroups(**{role.value: tuple(sorted(collected[role])) for role in Role})
 
-    async def grant_sources(self, scope: Scope) -> list[GrantSource]:
+    async def grant_sources(self, scope: Scope, actor: Actor | None = None) -> list[GrantSource]:
         """Every grant that holds at ``scope``, with the scope it was made at.
 
         Sorted by role (Platform Admin first), then group, then scope (platform first).
         """
+        found = await self._all_sources(scope)
+        if actor and actor.authorization_mode != "directory":
+            if actor.authorization_mode == "internal":
+                return []
+            manager = await self.manages_grants(actor, scope)
+            found = {
+                s
+                for s in found
+                if s.scope.type == role_scope(s.role) and (manager or s.ldap_group in actor.groups)
+            }
+        return sorted(found, key=_source_order)
+
+    async def _all_sources(self, scope: Scope) -> set[GrantSource]:
         found: set[GrantSource] = set()
         for enclosing in await self._grants.enclosing(scope):
             granted = await self._grants.groups_for_scope(enclosing)
             for role, groups in granted.items():
                 found.update(GrantSource(role, group, enclosing) for group in groups)
-        return sorted(found, key=_source_order)
+        return found
 
     async def _organization_of(self, scope: Scope) -> set[uuid.UUID]:
         return {

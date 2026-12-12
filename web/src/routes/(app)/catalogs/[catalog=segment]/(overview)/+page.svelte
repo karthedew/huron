@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+
 	import { Pencil, CircleCheck } from '@lucide/svelte';
 	import { catalogCapabilities } from '$lib/capabilities';
 
@@ -33,16 +35,19 @@
 	</p>
 {/if}
 <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-	{#if catalog.description}<p class="m-0 min-w-0 flex-1 wrap-anywhere">
+	{#if catalog.description}<p class="m-0 min-w-0 grow basis-60 wrap-anywhere">
 			{catalog.description}
 		</p>{/if}
 	{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
-		<a
-			class="action"
-			href={resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', {
-				catalog: catalog.name
-			})}><Pencil size={14} />Edit catalog</a
-		>
+		<div class="flex flex-wrap gap-2">
+			<ManageLink task="namespace" catalog={catalog.name} />
+			<a
+				class="action"
+				href={resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', {
+					catalog: catalog.name
+				})}><Pencil size={14} />Edit catalog</a
+			>
+		</div>
 	{/if}
 </div>
 

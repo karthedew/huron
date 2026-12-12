@@ -351,6 +351,14 @@ Catalog Admins and higher may change a catalog display name or description. Keep
 Use a strong tag for catalog details and the existing version tag for collections.
 These rules supersede the read-only web restriction and the old CLI-only write path.
 
+The [role and sign-in rules](docs/proposals/huron-platform/README.md#access) apply when operators
+select `oidc_groups` or `internal`. Keep `directory` as the compatibility default for existing installations.
+Explicit modes use the five fixed scopes. Keep inactive grants in storage without widening them.
+A client can create records, set namespace policy and activate drafts through the existing operations.
+Use the original organization or namespace tag on edits. Use the previous group list for group replacements.
+Schema publication creates a new version. Preview and assignment are separate requests.
+These rules supersede conflicting client and role rules in sections 3–9.
+
 ## 4. Architecture
 
 ### 4.1 Components

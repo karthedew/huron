@@ -155,3 +155,4 @@ huron adm assign schema [OPTIONS] SCHEMA_ID
 | Option      | Type | Default | Description                         |
 | ----------- | ---- | ------- | ----------------------------------- |
 | `--catalog` | str  |         | The default is the current catalog. |
+| `--preview` | flag |         | Show the impact without saving.     |

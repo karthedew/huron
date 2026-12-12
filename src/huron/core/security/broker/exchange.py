@@ -39,9 +39,15 @@ class TokenExchange:
     async def exchange(self, company_token: str) -> ExchangeResult:
         """Return a Huron token for the user named by ``company_token``."""
         identity = await self._company.verify(company_token)
-        groups = await self._groups.groups_for(identity.username) if self._groups else frozenset()
+        groups = (
+            await self._groups.groups_for(identity.username) if self._groups else identity.groups
+        )
         token, claims = self._issuer.issue(
-            identity.username, identity.display_name, groups, identity.user_id
+            identity.username,
+            identity.display_name,
+            groups,
+            identity.user_id,
+            until=identity.evidence_expiry,
         )
         _log.info("broker.exchange", subject=claims.sub, group_count=len(claims.groups))
         return ExchangeResult(token, claims, identity)

@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import SchemaTable from '$design/components/SchemaTable.svelte';
 	import { identifierInCatalog } from '$lib/explorer';
@@ -19,6 +22,20 @@
 
 <svelte:head><title>{pageTitle('Schema', name)}</title></svelte:head>
 
+{#if catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
+	<div class="mb-4 flex flex-wrap gap-2">
+		<ManageLink
+			task="pin"
+			label="Change schema"
+			catalog={collection.catalog}
+			identifier={identifierInCatalog(collection.identifier)}
+		/>
+		<ManageLink
+			task="override"
+			catalog={collection.catalog}
+			identifier={identifierInCatalog(collection.identifier)}
+		/>
+	</div>{/if}
 <section aria-labelledby="collection-schema">
 	<h2 id="collection-schema" class="m-0 border-0 p-0 text-base font-semibold">
 		Schema <span class="mono font-semibold"

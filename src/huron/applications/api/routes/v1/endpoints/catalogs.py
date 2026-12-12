@@ -107,9 +107,17 @@ async def assign_catalog_schema(
     body: AssignIn,
     actor: ActorDep,
     lake: LakeDep,
+    if_match: IfMatch = None,
+    preview: bool = False,
 ) -> AssignOut:
     """Assign a registry entry and re-validate the catalog's settled collections."""
-    view, result = await lake.catalogs.assign_schema(actor, catalog, body.schema_id)
+    view, result = await lake.catalogs.assign_schema(
+        actor,
+        catalog,
+        body.schema_id,
+        expected=expected_tag(if_match) if if_match is not None else None,
+        preview=preview,
+    )
     return AssignOut(
         assigned=CatalogOut.model_validate(view.as_dict()),
         recompute=RecomputeOut.model_validate(result.as_dict()),

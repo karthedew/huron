@@ -229,7 +229,9 @@ describe("a collection's overview", () => {
 			schemaResolved: false
 		});
 		const problems = screen.getByRole('region', { name: '1 problem with the collection schema' });
-		expect(problems).toHaveTextContent('Use the CLI to change the pin or the inline override.');
+		expect(problems).toHaveTextContent(
+			'A contributor can change the pin or the inline override there.'
+		);
 		expect(problems).not.toHaveTextContent('Once its metadata is fixed');
 	});
 
@@ -241,7 +243,7 @@ describe("a collection's overview", () => {
 		});
 		expect(
 			screen.getByRole('region', { name: '1 problem with the collection schema' })
-		).toHaveTextContent('Use the CLI to change the pin or the inline override.');
+		).toHaveTextContent('A contributor can change the pin or the inline override there.');
 	});
 
 	it('shows no problems section for a valid collection', async () => {

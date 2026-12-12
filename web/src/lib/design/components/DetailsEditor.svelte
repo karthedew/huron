@@ -60,7 +60,11 @@
 
 <section class="max-w-3xl" aria-labelledby="edit-heading">
 	<h2 id="edit-heading" class="m-0 text-lg font-semibold">
-		{metadata ? 'Edit metadata' : 'Catalog settings'}
+		{metadata
+			? 'Edit metadata'
+			: action === 'saveOrganization'
+				? 'Organization settings'
+				: 'Catalog settings'}
 	</h2>
 	<p class="mt-1 mb-5 text-sm text-app-muted wrap-anywhere">
 		{#if metadata}
@@ -70,7 +74,7 @@
 		{:else}The identifier <code>{identifier}</code> stays the same.{/if}
 	</p>
 	{#if attempt && record.id !== attempt.id}
-		<p role="alert">The original record no longer exists. Return to the catalog.</p>
+		<p role="alert">The original record no longer exists. Return to the previous page.</p>
 		<a href={back} class="action">Close</a>
 	{:else if record.name === null || record.description === null}
 		<p role="alert">

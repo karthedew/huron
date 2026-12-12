@@ -146,6 +146,7 @@ export interface GrantSourcesOut {
 /** The complete set of LDAP groups for one role. */
 export interface GroupsIn {
 	ldap_groups: string[];
+	previous_groups?: string[] | null;
 }
 
 /** The LDAP groups holding one role. */
@@ -327,8 +328,10 @@ export interface ValidationError {
 
 /** The caller, their groups and their effective roles. */
 export interface WhoAmI {
+	authorization_mode?: string;
 	groups: string[];
 	name: string;
+	organizations_managed?: boolean;
 	roles: RoleOut[];
 	subject: string;
 	/** Format: uuid. */

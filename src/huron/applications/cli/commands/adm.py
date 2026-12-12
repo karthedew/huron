@@ -149,14 +149,25 @@ def assign_schema(
     catalog: Annotated[
         str | None, typer.Option("--catalog", help="The default is the current catalog.")
     ] = None,
+    preview: Annotated[
+        bool, typer.Option("--preview", help="Show the impact without saving.")
+    ] = False,
 ) -> None:
     """Assign a schema to a catalog and check its collections again."""
     target = catalog or services(ctx).require_catalog()
-    result = api(ctx).put(f"/api/v1/catalogs/{target}/schema", json={"schema_id": schema_id})
+    client = api(ctx)
+    path = f"/api/v1/catalogs/{target}"
+    tag = client.request("GET", path).headers["etag"]
+    result = client.put(
+        f"{path}/schema",
+        json={"schema_id": schema_id},
+        params={"preview": str(preview).lower()},
+        headers={"If-Match": tag},
+    )
     counts = result["recompute"]
     say(
         ctx,
-        f"{target} now uses {result['assigned']['schema']['name']}"
+        f"{target} {'would use' if preview else 'now uses'} {result['assigned']['schema']['name']}"
         f" v{result['assigned']['schema']['version']}:"
         f" {counts['active']} active, {counts['incomplete']} incomplete,"
         f" {counts['changed']} changed",
@@ -238,7 +249,7 @@ def _inherited(ctx: typer.Context, role: str, group: str, target: _GrantTarget) 
 
 def _set_role(ctx: typer.Context, role: str, target: _GrantTarget, groups: list[str]) -> None:
     try:
-        set_groups(ctx, target.path, groups)
+        set_groups(ctx, target.path, groups, target.groups)
     except ApiError as error:
         if target.organization is not None and error.code == "ORGANIZATION_DECLARED":
             error.hint = declared_groups_hint(role)

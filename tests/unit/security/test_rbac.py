@@ -47,6 +47,7 @@ TABLE[Role.CATALOG_ADMIN] = TABLE[Role.CONTRIBUTOR] | {
     P.COLLECTION_DELETE_ANY,
 }
 TABLE[Role.ORG_ADMIN] = TABLE[Role.CATALOG_ADMIN] | {
+    P.ORGANIZATION_UPDATE,
     P.CATALOG_CREATE,
     P.CATALOG_DELETE,
     P.CATALOG_GRANT_ADMIN,
@@ -245,4 +246,33 @@ async def test_grant_sources_name_the_scope_of_each_grant(authorizer: Authorizer
     assert await authorizer.grant_sources(Scope.catalog(CAT_B1)) == [
         GrantSource(Role.PLATFORM_ADMIN, "platform", PLATFORM),
         GrantSource(Role.READER, "b1-readers", Scope.catalog(CAT_B1)),
+    ]
+
+
+async def test_exclusive_sources_and_scopes_do_not_widen_legacy_grants() -> None:
+    class Mixed(FakeGrantReader):
+        async def roles_for_user(self, user_id: uuid.UUID) -> list[tuple[Scope, Role]]:
+            return [
+                (Scope.organization(ORG_B), Role.ORG_ADMIN),
+                (Scope.catalog(CAT_A2), Role.READER),
+            ]
+
+    membership = Scope.organization(ORG_A)
+    store = Mixed(
+        [
+            Grant(membership, Role.CONTRIBUTOR, "team"),
+            Grant(membership, Role.CATALOG_ADMIN, "team"),
+            Grant(membership, Role.READER, "private"),
+        ],
+        CATALOGS,
+    )
+    authz = Authorizer(store)
+    user = uuid.uuid4()
+    internal = Actor("alice", "Alice", frozenset({"team"}), user, authorization_mode="internal")
+    groups = Actor("alice", "Alice", frozenset({"team"}), user, authorization_mode="oidc_groups")
+    assert await authz.roles_for(groups) == {(membership, Role.CONTRIBUTOR)}
+    assert await authz.roles_for(internal) == {(Scope.organization(ORG_B), Role.ORG_ADMIN)}
+    assert await authz.grant_sources(membership, internal) == []
+    assert await authz.grant_sources(membership, groups) == [
+        GrantSource(Role.CONTRIBUTOR, "team", membership)
     ]

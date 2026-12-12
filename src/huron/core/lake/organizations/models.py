@@ -6,6 +6,7 @@ from dataclasses import dataclass, fields
 from typing import TYPE_CHECKING, Any
 
 from huron.core.security.rbac import ORGANIZATION_ROLES, Role
+from huron.pkg.canonical import document_sha256
 
 if TYPE_CHECKING:
     import uuid
@@ -77,6 +78,10 @@ class OrganizationView:
     organization: Organization
     catalog_count: int
     declaration: DeclaredOrganization | None = None
+
+    def fingerprint(self) -> str:
+        """Identify the complete view, including ID and revision."""
+        return document_sha256(self.as_dict())
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""

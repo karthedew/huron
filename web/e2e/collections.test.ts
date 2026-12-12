@@ -319,7 +319,9 @@ test.describe('a collection whose schema override no longer fits', () => {
 		const problems = main(page).getByRole('region', {
 			name: '1 problem with the collection schema'
 		});
-		await expect(problems).toContainText('Use the CLI to change the pin or the inline override.');
+		await expect(problems).toContainText(
+			'A contributor can change the pin or the inline override there.'
+		);
 		await expect(problems.getByRole('listitem')).toHaveCount(1);
 
 		await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();

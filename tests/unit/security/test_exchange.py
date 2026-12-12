@@ -175,6 +175,23 @@ async def test_exchange_fails_without_a_token_when_groups_are_unavailable(
         await exchange.exchange(issuer.sign("dave", now=NOW))
 
 
+async def test_verified_authorized_party_may_differ_from_the_api_audience(
+    issuer: FakeIssuer,
+) -> None:
+    async with httpx.AsyncClient(transport=issuer.transport()) as http:
+        verifier = CompanyTokenVerifier(http, ISSUER, AUDIENCE, frozen(), client_ids=("console",))
+        allowed = issuer.sign("alice", now=NOW, aud=["console", AUDIENCE], azp="console")
+        assert (await verifier.verify(allowed)).username == "alice"
+        for token in [
+            issuer.sign("alice", now=NOW, aud=["console", AUDIENCE]),
+            issuer.sign("alice", now=NOW, aud=["other", AUDIENCE], azp="other"),
+            issuer.sign("alice", now=NOW, azp="console"),
+            issuer.sign("alice", now=NOW, aud=["console", AUDIENCE], azp="console", exp="bad"),
+        ]:
+            with pytest.raises(TokenInvalid):
+                await verifier.verify(token)
+
+
 def _public_jwk(**fields: str) -> dict[str, str]:
     jwk: dict[str, str] = json.loads(
         RSAAlgorithm.to_jwk(rsa.generate_private_key(65537, 2048).public_key())

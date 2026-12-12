@@ -24,7 +24,12 @@ async def current_actor(request: Request, runtime: RuntimeDep) -> Actor:
         claims.user_id is not None and claims.user_id == runtime.settings.platform_admin_user_id
     )
     return Actor(
-        claims.sub, claims.name, frozenset(claims.groups), claims.user_id, configured_admin
+        claims.sub,
+        claims.name,
+        frozenset(claims.groups),
+        claims.user_id,
+        configured_admin,
+        runtime.settings.authorization_mode,
     )
 
 

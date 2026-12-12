@@ -89,7 +89,7 @@ async def platform_grants(actor: ActorDep, lake: LakeDep) -> GroupsOut:
 @router.put("/platform/grants/platform_admin")
 async def set_platform_grants(body: GroupsIn, actor: ActorDep, lake: LakeDep) -> GrantChangeOut:
     """Replace the Platform Admin groups; the configured group always stays."""
-    change = await lake.grants.set_platform_admins(actor, body.ldap_groups)
+    change = await lake.grants.set_platform_admins(actor, body.ldap_groups, body.previous_groups)
     return GrantChangeOut.model_validate(change.as_dict())
 
 
@@ -108,7 +108,7 @@ async def set_organization_grants(
 ) -> GrantChangeOut:
     """Replace the groups of one organization-scope role of an undeclared organization."""
     change = await lake.grants.set_organization_role(
-        actor, organization, Role(role), body.ldap_groups
+        actor, organization, Role(role), body.ldap_groups, body.previous_groups
     )
     return GrantChangeOut.model_validate(change.as_dict())
 
@@ -139,5 +139,7 @@ async def set_catalog_grants(
     catalog: str, role: CatalogRole, body: GroupsIn, actor: ActorDep, lake: LakeDep
 ) -> GrantChangeOut:
     """Replace the groups of a catalog role on the catalog; inherited groups stay."""
-    change = await lake.grants.set_catalog_role(actor, catalog, Role(role), body.ldap_groups)
+    change = await lake.grants.set_catalog_role(
+        actor, catalog, Role(role), body.ldap_groups, body.previous_groups
+    )
     return GrantChangeOut.model_validate(change.as_dict())

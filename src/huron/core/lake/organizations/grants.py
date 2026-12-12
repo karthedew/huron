@@ -24,7 +24,8 @@ from huron.core.security.rbac import (
     check_grant,
     scope_types_of,
 )
-from huron.pkg.errors import NotFound
+from huron.core.security.rbac.roles import role_scope
+from huron.pkg.errors import Conflict, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -81,10 +82,14 @@ class GrantAdministration:
         """Groups holding Platform Admin; needs ``ORGANIZATION_GRANT``."""
         async with self._uow.transaction() as tx:
             await Authorizer(tx.grants).require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
+            if actor.authorization_mode == "internal":
+                return []
             granted = await tx.grants.groups_for_scope(PLATFORM)
             return sorted(granted.get(Role.PLATFORM_ADMIN, []))
 
-    async def set_platform_admins(self, actor: Actor, groups: Iterable[str]) -> GrantChange:
+    async def set_platform_admins(
+        self, actor: Actor, groups: Iterable[str], previous: list[str] | None = None
+    ) -> GrantChange:
         """Replace the Platform Admin groups; the configured group always stays."""
         wanted = sorted(set(groups))
         async with self._uow.transaction() as tx:
@@ -96,7 +101,14 @@ class GrantAdministration:
                     {"ldap_group": self._platform_group},
                 )
             return await self._replace(
-                tx, actor, PLATFORM, Role.PLATFORM_ADMIN, wanted, ObjectType.PLATFORM, None
+                tx,
+                actor,
+                PLATFORM,
+                Role.PLATFORM_ADMIN,
+                wanted,
+                ObjectType.PLATFORM,
+                None,
+                previous,
             )
 
     async def organization_groups(self, actor: Actor, organization: str) -> OrganizationGroups:
@@ -106,10 +118,19 @@ class GrantAdministration:
             found = await find_organization(tx, authz, actor, organization)
             scope = Scope.organization(found.id)
             await authz.require(actor, Privilege.ORGANIZATION_READ, scope)
-            return OrganizationGroups.of(await tx.grants.groups_for_scope(scope))
+            direct: dict[Role, list[str]] = {}
+            for grant in await authz.grant_sources(scope, actor):
+                if grant.scope == scope:
+                    direct.setdefault(grant.role, []).append(grant.ldap_group)
+            return OrganizationGroups.of(direct)
 
     async def set_organization_role(
-        self, actor: Actor, organization: str, role: Role, groups: Iterable[str]
+        self,
+        actor: Actor,
+        organization: str,
+        role: Role,
+        groups: Iterable[str],
+        previous: list[str] | None = None,
     ) -> GrantChange:
         """Replace the groups of one organization-scope role of an undeclared organization.
 
@@ -134,7 +155,14 @@ class GrantAdministration:
                 f"`groups.{role}`",
             )
             return await self._replace(
-                tx, actor, scope, role, sorted(set(groups)), ObjectType.ORGANIZATION, found.id
+                tx,
+                actor,
+                scope,
+                role,
+                sorted(set(groups)),
+                ObjectType.ORGANIZATION,
+                found.id,
+                previous,
             )
 
     async def catalog_groups(self, actor: Actor, catalog: str) -> EffectiveGroups:
@@ -143,7 +171,7 @@ class GrantAdministration:
             authz = Authorizer(tx.grants)
             found = await find_catalog(tx, authz, actor, catalog)
             await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
-            return await authz.effective_groups(Scope.catalog(found.id))
+            return await authz.effective_groups(Scope.catalog(found.id), actor)
 
     async def catalog_grant_sources(self, actor: Actor, catalog: str) -> list[GrantSource]:
         """Every grant holding on a catalog, with its scope; needs ``CATALOG_READ``."""
@@ -151,7 +179,7 @@ class GrantAdministration:
             authz = Authorizer(tx.grants)
             found = await find_catalog(tx, authz, actor, catalog)
             await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
-            return await authz.grant_sources(Scope.catalog(found.id))
+            return await authz.grant_sources(Scope.catalog(found.id), actor)
 
     async def user_grants(
         self, actor: Actor, kind: ScopeType, name: str
@@ -169,12 +197,22 @@ class GrantAdministration:
             }
             if self._platform_user is not None:
                 grants.add((PLATFORM, Role.PLATFORM_ADMIN, self._platform_user))
+            if actor.authorization_mode == "oidc_groups":
+                return []
+            if actor.authorization_mode == "internal":
+                manager = await authz.manages_grants(actor, scope)
+                grants = {
+                    g
+                    for g in grants
+                    if g[0].type == role_scope(g[1]) and (manager or g[2] == actor.user_id)
+                }
             return sorted(grants)
 
     async def change_user_role(
         self, actor: Actor, kind: ScopeType, name: str, role: Role, user_id: uuid.UUID, grant: bool
     ) -> None:
         """Grant or revoke one user assignment without replacing any other grant."""
+        _check_mode(actor, kind, role, user=True)
         if kind not in scope_types_of(role):
             raise GrantInvalid(
                 "this role does not apply at this scope", {"role": role, "scope": kind}
@@ -201,7 +239,12 @@ class GrantAdministration:
                 )
 
     async def set_catalog_role(
-        self, actor: Actor, catalog: str, role: Role, groups: Iterable[str]
+        self,
+        actor: Actor,
+        catalog: str,
+        role: Role,
+        groups: Iterable[str],
+        previous: list[str] | None = None,
     ) -> GrantChange:
         """Replace the groups of a catalog role on one catalog.
 
@@ -222,7 +265,7 @@ class GrantAdministration:
             scope = Scope.catalog(found.id)
             await authz.require(actor, privilege, scope)
             return await self._replace(
-                tx, actor, scope, role, sorted(set(groups)), ObjectType.CATALOG, found.id
+                tx, actor, scope, role, sorted(set(groups)), ObjectType.CATALOG, found.id, previous
             )
 
     async def _replace(
@@ -234,7 +277,14 @@ class GrantAdministration:
         groups: list[str],
         object_type: ObjectType,
         object_id: uuid.UUID | None,
+        previous: list[str] | None = None,
     ) -> GrantChange:
+        _check_mode(actor, scope.type, role, user=False)
+        await tx.lock_bootstrap()
+        if previous is not None:
+            granted = await tx.grants.groups_for_scope(scope)
+            if set(previous) != set(granted.get(role, ())):
+                raise Conflict("the group list changed. Review the current grants")
         for group in groups:
             check_grant(Grant(scope, role, group))
         added, removed = await tx.grants.replace(scope, role, groups, actor.subject)
@@ -280,6 +330,15 @@ _READ_PRIVILEGES = {
     ScopeType.ORGANIZATION: Privilege.ORGANIZATION_READ,
     ScopeType.CATALOG: Privilege.CATALOG_READ,
 }
+
+
+def _check_mode(actor: Actor, kind: ScopeType, role: Role, *, user: bool) -> None:
+    if actor.authorization_mode == "directory":
+        return
+    if user != (actor.authorization_mode == "internal"):
+        raise GrantInvalid("this assignment source is inactive", {})
+    if kind != role_scope(role):
+        raise GrantInvalid("this role requires a different scope", {"scope": role_scope(role)})
 
 
 async def _named_scope(

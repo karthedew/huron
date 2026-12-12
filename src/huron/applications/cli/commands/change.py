@@ -184,20 +184,18 @@ def set_catalog(
     ] = None,
 ) -> None:
     """Change a catalog display name or description. Keep its identifier."""
-    body = {}
-    if display_name is not None:
-        body["display_name"] = display_name
-    if description is not None:
-        body["description"] = description
-    if not body:
-        raise UsageError("supply --display-name or --description")
-    path = f"/api/v1/catalogs/{name}"
-    client = api(ctx)
-    tag = client.request("GET", path).headers.get("etag")
-    if not tag:
-        raise CliError("the server does not support catalog edits")
-    result = client.patch(path, json=body, headers={"If-Match": tag})
-    say(ctx, f"updated {name} at version {result['version']}")
+    _details(ctx, "catalogs", name, display_name, description)
+
+
+@set_app.command("org")
+def set_organization(
+    ctx: typer.Context,
+    name: str,
+    display_name: str | None = None,
+    description: str | None = None,
+) -> None:
+    """Edit details for an organization that Huron manages."""
+    _details(ctx, "organizations", name, display_name, description)
 
 
 @set_app.command("namespace")
@@ -214,8 +212,12 @@ def set_namespace(
 ) -> None:
     """Allow or forbid collections in a namespace."""
     parsed, _ = fetch_namespace(ctx, identifier)
-    view = api(ctx).patch(
-        f"/api/v1/catalogs/{parsed.catalog}/namespaces/{parsed.namespace}",
+    client = api(ctx)
+    path = f"/api/v1/catalogs/{parsed.catalog}/namespaces/{parsed.namespace}"
+    tag = client.request("GET", path).headers["etag"]
+    view = client.patch(
+        path,
+        headers={"If-Match": tag},
         json={"collections_allowed": allow_collections},
     )
     state = "allows" if allow_collections else "does not allow"
@@ -228,6 +230,25 @@ def unset_override(ctx: typer.Context, identifier: CollectionArgument = None) ->
     collection = fetch_collection(ctx, identifier)
     updated = _patch(ctx, collection, {"schema_override": None})
     say(ctx, f"schema override cleared on {updated['identifier']}")
+
+
+def _details(
+    ctx: typer.Context, resource: str, name: str, display_name: str | None, description: str | None
+) -> None:
+    body = {}
+    if display_name is not None:
+        body["display_name"] = display_name
+    if description is not None:
+        body["description"] = description
+    if not body:
+        raise UsageError("supply --display-name or --description")
+    path = f"/api/v1/{resource}/{name}"
+    client = api(ctx)
+    tag = client.request("GET", path).headers.get("etag")
+    if not tag:
+        raise CliError("the server does not support these edits")
+    result = client.patch(path, json=body, headers={"If-Match": tag})
+    say(ctx, f"updated {name} at version {result['version']}")
 
 
 def _edit_base(

@@ -20,3 +20,4 @@ class Actor:
     groups: frozenset[str]
     user_id: uuid.UUID | None = None
     configured_admin: bool = False
+    authorization_mode: str = "directory"

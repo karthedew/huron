@@ -1,0 +1,100 @@
+import type { Role } from '$api/types';
+import type { Capabilities } from './capabilities';
+
+export const tasks = {
+	organization: [
+		'New organization',
+		'Create organization',
+		'An organization owns catalogs and sets access for its members.'
+	],
+	catalog: [
+		'New catalog',
+		'Create catalog',
+		'Create a catalog in this organization. Add a namespace before creating a collection.'
+	],
+	namespace: [
+		'New namespace',
+		'Create namespace',
+		'Group related collections or create a parent for other namespaces.'
+	],
+	policy: [
+		'Namespace settings',
+		'Save changes',
+		'This setting applies only to this namespace. Child namespaces keep their own settings.'
+	],
+	collection: [
+		'New collection',
+		'Create draft',
+		'Contributors can work on the draft. Readers can see it after activation.'
+	],
+	activate: [
+		'Activate collection',
+		'Activate collection',
+		'Huron checks the metadata against the schema. Activation makes this collection visible to readers.'
+	],
+	metadata: [
+		'Update metadata fields',
+		'Save fields',
+		'Enter only the fields to change. Omitted fields stay unchanged. Use null to remove a field. Arrays replace existing arrays.'
+	],
+	schema: [
+		'Publish schema',
+		'Publish version',
+		'A publication creates a permanent version. Existing catalogs and collections keep their current schemas.'
+	],
+	assign: [
+		'Assign catalog schema',
+		'Preview impact',
+		'See how a new version affects collections before assigning it. Pinned rules still apply alongside the catalog schema.'
+	],
+	pin: [
+		'Collection schema',
+		'Save schema',
+		'Pin an additional version or follow the catalog alone. The catalog rules always apply.'
+	],
+	override: [
+		'Schema override',
+		'Save override',
+		'Set additional rules for this collection. An empty document field removes the override.'
+	],
+	access: [
+		'Change access',
+		'Apply change',
+		'Change one direct role assignment. Inherited roles stay in effect.'
+	]
+} as const;
+export type Task = keyof typeof tasks;
+export interface Location {
+	org?: string;
+	catalog?: string;
+	path?: string;
+	identifier?: string;
+}
+
+export const roleLabels: Record<Role, string> = {
+	platform_admin: 'Datalake admin',
+	org_admin: 'Organization admin',
+	catalog_admin: 'Catalog admin',
+	contributor: 'Contributor',
+	reader: 'Reader'
+};
+
+/** Restrict role choices to the active assignment mode and the manager's scope. */
+export function grantRoles(
+	allowed: Capabilities,
+	mode: string,
+	scope: 'organization' | 'catalog' | 'platform'
+): Role[] {
+	if (scope === 'platform') return allowed.platformAdmin ? ['platform_admin'] : [];
+	const roles: Role[] = [];
+	if (scope === 'organization' && allowed.platformAdmin) roles.push('org_admin');
+	if ((scope === 'catalog' || mode === 'directory') && allowed.administerOrganization)
+		roles.push('catalog_admin');
+	if (
+		scope === 'organization'
+			? allowed.administerOrganization
+			: allowed.administerCatalog && mode === 'directory'
+	)
+		roles.push('contributor', 'reader');
+	return roles;
+}

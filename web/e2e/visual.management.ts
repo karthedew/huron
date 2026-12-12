@@ -5,18 +5,47 @@ import { seed } from './support/seed.mjs';
 test('visual review of management pages', async ({ page }) => {
 	const dir = process.env.HURON_VISUAL_DIR;
 	test.skip(!dir, 'Only capture layouts on demand');
-	test.setTimeout(240000);
+	test.setTimeout(520000);
 	await seed({ apiUrl: stack.apiUrl, issuer: stack.issuer });
 	await signIn(page, 'alice');
 	const catalog = '/catalogs/heliophysics';
 	const meta = catalog + '/collections/solar-wind.ace.mag-l2-2024/metadata';
+	const ns = 'solar-wind.ace';
+	const draft = ns + '.mag-l1-draft';
+	const query = '?catalog=heliophysics';
+	const record = query + '&identifier=' + draft;
 	const pages: Record<string, string> = {
+		home: '/',
+		account: '/account',
+		org: '/orgs/helio',
+		orgaccess: '/orgs/helio/access',
+		orgedit: '/orgs/helio/settings',
+		cataccess: catalog + '/access',
+		catschema: catalog + '/schema',
+		namespace: catalog + '/namespaces/' + ns,
+		draft: catalog + '/collections/' + draft,
+		collectionschema: catalog + '/collections/' + draft + '/schema',
+		registry: '/schemas?organization=helio',
+		createorg: '/manage/organization',
+		createcatalog: '/manage/catalog?org=helio',
+		createns: '/manage/namespace' + query,
+		policy: '/manage/policy' + query + '&path=' + ns,
+		createcollection: '/manage/collection' + query + '&path=' + ns,
+		activate: '/manage/activate' + record,
+		fields: '/manage/metadata' + record,
+		publish: '/manage/schema?org=helio',
+		assign: '/manage/assign' + query,
+		pin: '/manage/pin' + record,
+		override: '/manage/override' + record,
+		access: '/manage/access?org=helio',
 		catalog,
 		metadata: meta,
 		settings: catalog + '/settings',
 		edit: meta + '/edit'
 	};
 	for (const [name, path] of Object.entries(pages)) {
+		if (process.env.HURON_VISUAL_PAGES && !process.env.HURON_VISUAL_PAGES.split(',').includes(name))
+			continue;
 		const photos: string[] = [];
 		for (const theme of ['light', 'dark', 'contrast']) {
 			await page.emulateMedia({
@@ -28,15 +57,20 @@ test('visual review of management pages', async ({ page }) => {
 				? [VIEWPORTS.desktop]
 				: [VIEWPORTS.phone, VIEWPORTS.tablet, { width: 1024, height: 900 }, VIEWPORTS.desktop]) {
 				await page.setViewportSize(size);
-				await page.goto(path, { waitUntil: 'networkidle' });
+				if (name === 'home') await page.context().clearCookies({ name: 'huron_org' });
+				const response = await page.goto(path);
+				expect(response?.ok(), path).toBeTruthy();
+				await page.evaluate(() => document.fonts.ready.then(() => undefined));
 				expect(await horizontalOverflow(page), name + ' ' + size.width).toBe(0);
-				if (['edit', 'settings'].includes(name))
-					await page.locator('main input[type=text],main input.form-control').first().focus();
+				const control = page
+					.locator('main .form-control,main .action-primary,main a.action')
+					.first();
+				if (await control.count()) await control.focus();
 				const file = dir + '/' + name + '-' + theme + '-' + size.width + '.png';
 				const bytes = await page.screenshot({ path: file });
 				photos.push(
 					'<img style="width:' +
-						Math.round(size.width * 0.34) +
+						Math.round(size.width * 0.22) +
 						'px" src="data:image/png;base64,' +
 						bytes.toString('base64') +
 						'"/>'
@@ -44,7 +78,7 @@ test('visual review of management pages', async ({ page }) => {
 			}
 		}
 		const sheet = await page.context().newPage();
-		await sheet.setViewportSize({ width: 1290, height: 945 });
+		await sheet.setViewportSize({ width: 823, height: 620 });
 		await sheet.setContent(
 			'<body style="margin:0;background:#ccc">' +
 				[photos.slice(0, 4), photos.slice(4, 8), photos.slice(8)]

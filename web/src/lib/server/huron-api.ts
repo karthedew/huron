@@ -1,8 +1,16 @@
 import type { ExchangeOut } from '$api/openapi';
+import { exactJson } from '$lib/json';
 import type { BrowseSort } from '$lib/browse-sort';
 import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
 	AuditEntry,
+	CatalogIn,
+	CollectionIn,
+	NamespaceIn,
+	OrganizationIn,
+	SchemaIn,
+	RecomputeOut,
+	Role,
 	Catalog,
 	CatalogChanges,
 	CollectionChanges,
@@ -325,12 +333,107 @@ export class HuronApi {
 		return this.#write('PATCH', ['collections', id], changes, collection, tag);
 	}
 
+	organizationForEdit(name: string) {
+		return this.#versioned(['organizations', name], organization);
+	}
+
+	namespaceForEdit(name: string, path: string) {
+		return this.#versioned(['catalogs', name, 'namespaces', path], namespace);
+	}
+
+	updateOrganization(name: string, tag: string, changes: CatalogChanges) {
+		return this.#write('PATCH', ['organizations', name], changes, organization, tag);
+	}
+
+	createOrganization(body: OrganizationIn) {
+		return this.#write('POST', ['organizations'], body, organization);
+	}
+
+	createCatalog(org: string, body: CatalogIn) {
+		return this.#write('POST', ['organizations', org, 'catalogs'], body, catalog);
+	}
+
+	createNamespace(name: string, body: NamespaceIn) {
+		return this.#write('POST', ['catalogs', name, 'namespaces'], body, namespace);
+	}
+
+	configureNamespace(name: string, path: string, tag: string, allowed: boolean) {
+		return this.#write(
+			'PATCH',
+			['catalogs', name, 'namespaces', path],
+			{ collections_allowed: allowed },
+			namespace,
+			tag
+		);
+	}
+
+	createCollection(name: string, path: string, body: CollectionIn) {
+		return this.#write(
+			'POST',
+			['catalogs', name, 'namespaces', path, 'collections'],
+			body,
+			collection
+		);
+	}
+
+	activateCollection(id: string, tag: string) {
+		return this.#write('POST', ['collections', id, 'activate'], undefined, collection, tag);
+	}
+
+	publishSchema(org: string, body: SchemaIn) {
+		return this.#write(
+			'POST',
+			org ? ['organizations', org, 'schemas'] : ['platform', 'schemas'],
+			body,
+			schemaEntry
+		);
+	}
+
+	assignSchema(name: string, schema_id: string, tag: string, preview: boolean) {
+		return this.#write(
+			'PUT',
+			['catalogs', name, 'schema'],
+			{ schema_id },
+			assignment,
+			tag,
+			preview ? [['preview', 'true']] : []
+		);
+	}
+
+	platformGroups() {
+		return this.#get(['platform', 'grants'], [], (value, path) =>
+			new JsonFields(value, path).strings('ldap_groups')
+		);
+	}
+
+	changeGroups(scope: GrantTarget, role: Role, groups: string[], previous: string[]) {
+		return this.#write(
+			'PUT',
+			[...scope, 'grants', role],
+			{ ldap_groups: groups, previous_groups: previous },
+			(value, path) => new JsonFields(value, path).strings('ldap_groups')
+		);
+	}
+
+	changeUser(scope: GrantTarget, role: Role, id: string, add: boolean) {
+		return this.#write(
+			add ? 'PUT' : 'DELETE',
+			[...scope, 'user-grants', role, id],
+			undefined,
+			(value, path) => {
+				if (value !== null) throw new DecodeError(path, 'empty response');
+				return null;
+			}
+		);
+	}
+
 	async #write<T>(
 		method: 'PATCH' | 'POST' | 'PUT' | 'DELETE',
 		segments: string[],
 		body: unknown,
 		decode: Decoder<T>,
-		tag?: string
+		tag?: string,
+		query: Query = []
 	): Promise<T> {
 		const init: RequestInit = {
 			method,
@@ -340,17 +443,20 @@ export class HuronApi {
 				'content-type': 'application/json',
 				...(tag ? { 'if-match': tag } : {})
 			},
-			body: JSON.stringify(body)
+			body: body === undefined ? undefined : exactJson(body as JsonValue)
 		};
 		try {
 			const response = await request(
 				this.#fetch,
-				this.#url(segments, []),
+				this.#url(segments, query),
 				init,
 				this.#timeoutMs,
 				false
 			);
-			return decodeAnswer(await readJson(response, this.#maxAnswerBytes), decode);
+			return decodeAnswer(
+				response.status === 204 ? null : await readJson(response, this.#maxAnswerBytes),
+				decode
+			);
 		} finally {
 			this.#json?.clear();
 			this.#text?.clear();
@@ -792,9 +898,27 @@ const roleGrant: Decoder<RoleGrant> = (value, path) => {
 	};
 };
 
+export type GrantTarget = ['platform'] | ['organizations' | 'catalogs', string];
+
+const assignment: Decoder<RecomputeOut> = (value, path) => {
+	const result = new JsonFields(value, path);
+	result.get('assigned', catalog);
+	const f = new JsonFields(result.object('recompute'), path + '.recompute');
+	return {
+		changed: f.integer('changed'),
+		active: f.integer('active'),
+		incomplete: f.integer('incomplete')
+	};
+};
 const whoAmI: Decoder<WhoAmI> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
+		...(f.raw('authorization_mode') === undefined
+			? {}
+			: { authorization_mode: f.string('authorization_mode') }),
+		...(f.raw('organizations_managed') === undefined
+			? {}
+			: { organizations_managed: f.boolean('organizations_managed') }),
 		groups: f.strings('groups'),
 		name: f.string('name'),
 		roles: f.get('roles', asArray(roleGrant)),

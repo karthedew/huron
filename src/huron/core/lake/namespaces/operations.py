@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_namespace
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
@@ -89,13 +90,22 @@ class Namespaces:
         return ordering.page(views, size, lambda view: view.namespace)
 
     async def configure(
-        self, actor: Actor, catalog: str, path: str, collections_allowed: bool
+        self,
+        actor: Actor,
+        catalog: str,
+        path: str,
+        collections_allowed: bool,
+        expected: str | None = None,
     ) -> NamespaceView:
         """Allow or forbid collections; forbidding needs the namespace to hold none."""
         async with self._uow.transaction() as tx:
             found = await self._catalog(tx, actor, catalog, Privilege.NAMESPACE_CONFIGURE)
             await tx.lock_catalog(found.id)
             namespace = await find_namespace(tx, found, path)
+            if expected is not None:
+                view = await _view(tx, actor, found, namespace)
+                if view.fingerprint() != expected:
+                    raise VersionConflict(namespace.version)
             _, collections = await tx.namespaces.child_counts(namespace.id)
             if not collections_allowed and collections:
                 raise NamespaceNotEmpty(

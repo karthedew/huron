@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
-import { catalogCapabilities } from '$lib/capabilities';
+import { capabilities, catalogCapabilities } from '$lib/capabilities';
 import { ORGANIZATION_LIMIT } from '$lib/organizations';
 import { api, guarded, fail as failRead, type GuardEvent } from './guard';
 import { HuronApiError } from './huron-api';
 import { formToken, submission } from './forms';
 
-type Target = { catalog: string; identifier?: string };
+type Target = { org: string } | { catalog: string; identifier?: string };
 const binding = ['id', 'tag', 'nameHash', 'descriptionHash'];
 const limit = 65536;
 
@@ -22,6 +22,24 @@ function text(value: unknown) {
 
 async function snapshot(event: GuardEvent, target: Target) {
 	const client = api(event);
+	if ('org' in target) {
+		const [{ value, tag }, account] = await Promise.all([
+			client.organizationForEdit(target.org),
+			client.whoami()
+		]);
+		if (
+			value.declared ||
+			!capabilities(account.roles, { organizationId: value.id }).administerOrganization
+		)
+			error(403);
+		return {
+			name: text(value.display_name),
+			description: text(value.description),
+			id: value.id,
+			tag,
+			draft: false
+		};
+	}
 	const [catalog, account, orgs] = await Promise.all([
 		client.catalogForEdit(target.catalog),
 		client.whoami(),
@@ -95,16 +113,17 @@ export async function saveDetails(event: RequestEvent, target: Target, returnTo:
 		});
 	if (form.name.length > limit || form.description.length > limit) return issue(422, 'size');
 	if (original.tag !== form.tag) return issue(412, 'conflict');
-	const isCatalog = target.identifier === undefined;
-	if (isCatalog && !form.name.trim()) return issue(422, 'name', ['name']);
+	const isDetails = 'org' in target || target.identifier === undefined;
+	if (isDetails && !form.name.trim()) return issue(422, 'name', ['name']);
 	const changes = {
-		...(nameChanged ? (isCatalog ? { display_name: form.name } : { title: form.name }) : {}),
+		...(nameChanged ? (isDetails ? { display_name: form.name } : { title: form.name }) : {}),
 		...(descriptionChanged ? { description: form.description } : {})
 	};
 	if (!Object.keys(changes).length) redirect(303, returnTo);
 	const client = api(event);
 	try {
-		if (isCatalog) await client.updateCatalog(target.catalog, form.tag, changes);
+		if ('org' in target) await client.updateOrganization(target.org, form.tag, changes);
+		else if (isDetails) await client.updateCatalog(target.catalog, form.tag, changes);
 		else await client.updateCollection(original.id, form.tag, { metadata: changes });
 	} catch (failure) {
 		if (!(failure instanceof HuronApiError)) throw failure;

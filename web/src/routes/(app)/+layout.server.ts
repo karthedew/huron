@@ -25,6 +25,12 @@ export const load = (async (event) => {
 		organizationsUnavailable: !organizations.ok,
 		roles: whoami.ok ? whoami.value.roles : [],
 		rolesUnavailable: !whoami.ok,
+		...(whoami.ok && whoami.value.authorization_mode
+			? {
+					authorizationMode: whoami.value.authorization_mode,
+					managed: whoami.value.organizations_managed
+				}
+			: {}),
 		rememberedOrganization: requestCookies(event).rememberedOrganization()
 	};
 }) satisfies LayoutServerLoad;

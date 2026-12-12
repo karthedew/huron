@@ -20,6 +20,14 @@ import type {
 	WhoAmI as ApiWhoAmI
 } from './openapi';
 
+export type {
+	CatalogIn,
+	CollectionIn,
+	NamespaceIn,
+	OrganizationIn,
+	SchemaIn,
+	RecomputeOut
+} from './openapi';
 export type Organization = OrganizationOut;
 export type Catalog = CatalogOut;
 export type CatalogChanges = import('./openapi').CatalogPatch;

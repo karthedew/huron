@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from huron.pkg.canonical import document_sha256
+
 if TYPE_CHECKING:
     import uuid
     from datetime import datetime
@@ -46,6 +48,10 @@ class NamespaceView:
     def identifier(self) -> str:
         """``catalog.path``."""
         return f"{self.catalog}.{self.namespace.path}"
+
+    def fingerprint(self) -> str:
+        """Identify the complete view, including ID and revision."""
+        return document_sha256(self.as_dict())
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""

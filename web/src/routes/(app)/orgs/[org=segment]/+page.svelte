@@ -1,4 +1,8 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { capabilities } from '$lib/capabilities';
+	import { resolve } from '$app/paths';
+
 	import { page } from '$app/state';
 	import CatalogList from '$design/components/CatalogList.svelte';
 	import EmptyState from '$design/components/EmptyState.svelte';
@@ -14,6 +18,17 @@
 
 <svelte:head><title>{pageTitle('Catalogs', displayName(organization))}</title></svelte:head>
 <PageExpiredNotice />
+{#if page.url.searchParams.get('saved') === '1'}<p role="status">Changes saved</p>{/if}
+{#if capabilities(data.roles, { organizationId: organization.id }).administerOrganization}
+	<div class="mb-4 flex flex-wrap gap-2">
+		<ManageLink task="catalog" org={organization.name} />
+		{#if !organization.declared}<a
+				class="action"
+				href={resolve('/(app)/orgs/[org=segment]/settings', { org: organization.name })}
+				>Edit organization</a
+			>{/if}
+	</div>
+{/if}
 {#if organization.description}<p class="mt-0 mb-4 max-w-3xl wrap-anywhere">
 		{organization.description}
 	</p>{/if}

@@ -69,6 +69,8 @@ def test_assign_schema_defaults_to_the_current_catalog(seeded_cli: Cli) -> None:
     base = json.loads(cli.ok("-o", "json", "get", "schemas").stdout)[0]["id"]
     assert cli.run("adm", "assign", "schema", base).exit_code == 2
     cli.ok("catalog", "heliophysics")
+    preview = cli.ok("adm", "assign", "schema", base, "--preview")
+    assert "heliophysics would use huron-base v1" in preview.stdout
     assigned = cli.ok("adm", "assign", "schema", base)
     assert "heliophysics now uses huron-base v1" in assigned.stdout
     assert cli.run("adm", "assign", "schema", base, "--catalog", "missing").exit_code == 5
@@ -131,3 +133,19 @@ def test_edit_meta_from_scratch_ignores_the_existing_draft(collection: Cli) -> N
     collection.prompter.answers.extend([None, None, *([False] * 7)])
     collection.ok("edit", "meta")
     assert collection.state.read_draft(copy) == {"title": "Old", "description": "old", "kept": 1}
+
+
+def test_org_admin_updates_only_supplied_organization_fields(seeded_cli: Cli) -> None:
+    cli = seeded_cli
+    cli.login_as("bob")
+    assert cli.run("set", "org", "helio").exit_code == 2
+    changed = cli.ok("set", "org", "helio", "--display-name", "Sun observations")
+    assert "updated helio at version" in changed.stdout
+    cli.ok("set", "org", "helio", "--description", "Measurements")
+    current = next(
+        row
+        for row in json.loads(cli.ok("-o", "json", "get", "orgs").stdout)
+        if row["name"] == "helio"
+    )
+    assert current["display_name"] == "Sun observations"
+    assert current["description"] == "Measurements"

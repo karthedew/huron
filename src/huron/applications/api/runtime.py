@@ -73,7 +73,11 @@ class Runtime:
     async def verifier(self) -> TokenVerifier:
         """A verifier over the current key ring."""
         return TokenVerifier(
-            await self.ring(), self.settings.issuer, self.settings.audience, self.clock
+            await self.ring(),
+            self.settings.issuer,
+            self.settings.audience,
+            self.clock,
+            self.settings.policy,
         )
 
     async def exchange(self) -> TokenExchange:
@@ -84,6 +88,7 @@ class Runtime:
             self.settings.issuer,
             self.settings.audience,
             self.settings.token_ttl,
+            self.settings.policy,
         )
         return TokenExchange(self.company, self.groups, issuer)
 
@@ -133,9 +138,16 @@ async def build_runtime(
         lake=build_lake(store, clock, lake_settings),
         http=client,
         company=CompanyTokenVerifier(
-            client, settings.company_issuer, settings.company_audience, clock
+            client,
+            settings.company_issuer,
+            settings.company_audience,
+            clock,
+            settings.groups_pointer,
+            settings.company_client_ids,
         ),
-        groups=groups
+        groups=None
+        if settings.authorization_mode != "directory"
+        else groups
         or (
             HttpGroupDirectory(client, settings.group_directory_url)
             if settings.group_directory_url

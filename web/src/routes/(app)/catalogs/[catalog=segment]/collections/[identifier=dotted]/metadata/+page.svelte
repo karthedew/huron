@@ -1,4 +1,6 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+
 	import { Pencil, CircleCheck } from '@lucide/svelte';
 	import { catalogCapabilities } from '$lib/capabilities';
 	import { page } from '$app/state';
@@ -37,6 +39,12 @@
 		<h2 id="collection-metadata" class="m-0 border-0 p-0 text-sm font-semibold">Metadata</h2>
 		<div class="flex flex-wrap items-center gap-3">
 			{#if catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
+				<ManageLink
+					task="metadata"
+					label="Update fields"
+					catalog={collection.catalog}
+					identifier={identifierInCatalog(collection.identifier)}
+				/>
 				<a
 					class="action"
 					href={resolve(

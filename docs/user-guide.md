@@ -71,6 +71,30 @@ organization of that catalog. The saved catalog does not change.
 
 [How search works](concepts/search.md) tells what a search matches and which collections it finds.
 
+## Manage the catalog in the web app
+
+1. A datalake admin can select **New organization** on the **Account** page.
+2. Open the organization. Choose **Edit organization** to change its display name or description.
+   The service configuration controls some organizations. Ask the operator to change those.
+3. Choose **New catalog**. In the catalog, choose **New namespace**.
+4. Select **Allow collections** to let contributors create drafts here. You can change this option in **Namespace settings**.
+   Leave it on while the namespace contains collections.
+5. Select **New collection**. Give the draft an identifier and a title.
+6. In **Metadata**, use **Edit metadata** for the title and description.
+   Use **Update fields** for other values. Enter a JSON object with only the fields to change.
+   A null value removes a field. An array replaces the previous array.
+7. Check the issues on **Overview**. Choose **Activate collection** to make a valid draft visible to readers.
+
+In **Schemas**, choose the organization or platform and select **Publish schema**.
+Select a parent and enter a schema document. Each publication creates a version.
+In a catalog, open **Schema** and choose **Assign catalog schema**. Preview the impact before assigning a version.
+The preview counts active and incomplete collections. Metadata can change between preview and assignment.
+On a collection, **Change schema** pins an additional version. **Schema override** changes the rules for that collection alone.
+
+Open **Access** on the organization or catalog to review your roles. Managers can select **Change access**.
+Choose a role and enter the exact group name or Huron account ID. Get the ID from the person's **Account** page.
+Datalake admins can manage platform access from their own **Account** page.
+
 ## Who has access
 
 Huron grants roles to groups and accounts. `huron whoami` shows your account ID, groups and effective

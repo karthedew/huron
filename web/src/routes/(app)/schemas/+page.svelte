@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { capabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { FileJson } from '@lucide/svelte';
@@ -56,6 +59,8 @@
 		The source list shows the first 500 organizations you can see.
 	</p>{/if}
 
+{#if capabilities( data.roles, { organizationId: data.schemaOrganization?.id } ).administerOrganization}
+	<div class="mb-4"><ManageLink task="schema" org={selected} /></div>{/if}
 <h2 class="m-0 mb-2 border-0 p-0 text-base font-semibold wrap-anywhere">{scope} schemas</h2>
 <p class="mt-0 mb-4 text-sm text-app-muted">
 	{data.schemaOrganization === null

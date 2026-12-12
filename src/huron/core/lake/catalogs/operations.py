@@ -176,17 +176,29 @@ class Catalogs:
             )
 
     async def assign_schema(
-        self, actor: Actor, name: str, schema_id: uuid.UUID
+        self,
+        actor: Actor,
+        name: str,
+        schema_id: uuid.UUID,
+        *,
+        expected: str | None = None,
+        preview: bool = False,
     ) -> tuple[CatalogView, RecomputeResult]:
         """Assign a registry entry to the catalog and re-validate its collections."""
         async with self._uow.transaction() as tx:
             authz = Authorizer(tx.grants)
             catalog = await find_catalog(tx, authz, actor, name)
-            await authz.require(actor, Privilege.SCHEMA_ASSIGN, Scope.catalog(catalog.id))
             await tx.lock_catalog(catalog.id)
+            authz = Authorizer(tx.grants)
             catalog = await find_catalog(tx, authz, actor, name)
+            await authz.require(actor, Privilege.SCHEMA_ASSIGN, Scope.catalog(catalog.id))
+            if expected is not None and (await _view(tx, catalog)).fingerprint() != expected:
+                raise VersionConflict(catalog.version)
             schema = await _schema_for(tx, catalog.organization_id, schema_id)
             updated = replace(catalog, schema_id=schema.id, version=catalog.version + 1)
+            if preview:
+                result = await self._completeness.recompute(tx, actor, updated, preview=True)
+                return await _view(tx, updated), result
             await tx.catalogs.update(updated)
             await AuditWriter(tx.audit, self._clock).record(
                 actor,

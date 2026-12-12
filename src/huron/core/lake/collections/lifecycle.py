@@ -321,7 +321,8 @@ class Collections:
         if await authz.holds(actor, Privilege.COLLECTION_DELETE_ANY, scope):
             return
         own = actor.user_id is not None and collection.creator_id == actor.user_id
-        if own and await authz.holds(actor, Privilege.COLLECTION_DELETE_OWN, scope):
+        eligible = actor.authorization_mode == "directory" or collection.state is State.DRAFT
+        if own and eligible and await authz.holds(actor, Privilege.COLLECTION_DELETE_OWN, scope):
             return
         raise Forbidden(
             "only the collection's creator or a catalog admin may delete it",

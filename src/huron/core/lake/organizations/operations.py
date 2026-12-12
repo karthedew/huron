@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.errors import VersionConflict
 from huron.core.lake.lookups import cursor_value, find_organization, page_of
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.organizations.models import Organization, OrganizationView
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
+from huron.pkg.errors import Invalid
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
 from huron.schema.naming import check_segment
@@ -85,10 +88,54 @@ class Organizations:
             views = [self._view(o, await _visible_count(tx, authz, actor, o)) for o in rows]
         return page_of(views, size, lambda view: view.organization.name)
 
+    async def update(
+        self,
+        actor: Actor,
+        name: str,
+        expected: str,
+        display_name: str | None,
+        description: str | None,
+    ) -> OrganizationView:
+        """Update the name and description of an undeclared organization."""
+        _validate_changes(display_name, description)
+        async with self._uow.transaction() as tx:
+            await tx.lock_bootstrap()
+            authz = Authorizer(tx.grants)
+            org = await find_organization(tx, authz, actor, name)
+            await authz.require(actor, Privilege.ORGANIZATION_UPDATE, Scope.organization(org.id))
+            self._declarations.require_undeclared(
+                name, "Change the organization in the configuration"
+            )
+            view = self._view(org, await _visible_count(tx, authz, actor, org))
+            if view.fingerprint() != expected:
+                raise VersionConflict(org.version)
+            changed = replace(
+                org,
+                display_name=display_name or org.display_name,
+                description=org.description if description is None else description,
+            )
+            if changed == org:
+                return view
+            updated = replace(changed, version=org.version + 1)
+            await tx.organizations.update(updated)
+            fields = [
+                k for k in ("display_name", "description") if getattr(org, k) != getattr(updated, k)
+            ]
+            await AuditWriter(tx.audit, self._clock).record(
+                actor,
+                Action.ORGANIZATION_UPDATE,
+                ObjectType.ORGANIZATION,
+                org.id,
+                organization_id=org.id,
+                detail={"name": name, "fields": fields},
+            )
+            return self._view(updated, view.catalog_count)
+
     async def delete(self, actor: Actor, name: str) -> None:
         """Delete an undeclared organization without catalogs; needs ``ORGANIZATION_DELETE``."""
         async with self._uow.transaction() as tx:
             authz = Authorizer(tx.grants)
+            await tx.lock_bootstrap()
             organization = await find_organization(tx, authz, actor, name)
             await authz.require(actor, Privilege.ORGANIZATION_DELETE, PLATFORM)
             self._declarations.require_undeclared(name, "Delete the declaration first")
@@ -121,3 +168,10 @@ async def _visible_count(
         return await tx.organizations.catalog_count(organization.id)
     filters = (visible.managed_organization_ids, visible.catalog_ids)
     return len(await tx.catalogs.list(organization.id, filters, None, 100_000))
+
+
+def _validate_changes(display_name: str | None, description: str | None) -> None:
+    if display_name is None and description is None:
+        raise Invalid("supply a display name or description")
+    if display_name is not None and not display_name.strip():
+        raise Invalid("the display name cannot be blank")

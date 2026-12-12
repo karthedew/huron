@@ -645,6 +645,20 @@
             "maxItems": 200,
             "title": "Ldap Groups",
             "type": "array"
+          },
+          "previous_groups": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Groups"
           }
         },
         "required": [
@@ -1472,6 +1486,11 @@
       "WhoAmI": {
         "description": "The caller, their groups and their effective roles.",
         "properties": {
+          "authorization_mode": {
+            "default": "directory",
+            "title": "Authorization Mode",
+            "type": "string"
+          },
           "groups": {
             "items": {
               "type": "string"
@@ -1482,6 +1501,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "organizations_managed": {
+            "default": false,
+            "title": "Organizations Managed",
+            "type": "boolean"
           },
           "roles": {
             "items": {
@@ -2482,6 +2506,22 @@
               "title": "Path",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
           }
         ],
         "requestBody": {
@@ -2749,6 +2789,32 @@
             "schema": {
               "title": "Catalog",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "preview",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Preview",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
             }
           }
         ],
@@ -3517,6 +3583,73 @@
           }
         },
         "summary": "Get Organization",
+        "tags": [
+          "organizations"
+        ]
+      },
+      "patch": {
+        "description": "Edit an organization's display name or description.",
+        "operationId": "update_organization_api_v1_organizations__organization__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "title": "Organization",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Organization",
         "tags": [
           "organizations"
         ]

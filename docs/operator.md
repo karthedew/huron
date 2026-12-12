@@ -156,7 +156,41 @@ organization. A Platform Admin grants `org_admin`. An Org Admin or a Platform Ad
 catalog roles. An organization-wide Catalog Admin administers each catalog of the organization,
 together with its member grants. But that Catalog Admin does not grant organization-wide roles.
 
-### Direct user grants
+### Choose one assignment source
+
+Company OIDC handles sign-in in each mode. Keep the issuer and audience settings.
+Use one of these configurations to select the source of roles. Remove `group_directory_url` in either mode.
+
+```yaml
+authorization_mode: oidc_groups
+company_client_ids: [huron-web, huron-cli]
+groups_pointer: /company/groups
+platform_admin_group: huron-platform-admins
+```
+
+Set `company_client_ids` to the registered clients for your web app and CLI.
+The optional list restricts the authorized party. A token with multiple audiences must identify that party.
+The pointer reads the verified ID token. Use `/groups` for a top-level claim.
+Use `~1` for a slash and `~0` for a tilde in a key.
+Supply an array of up to 512 nonempty group names. Each name can contain up to 255 characters.
+An empty array gives no roles. A missing or invalid claim prevents sign-in.
+Group evidence expires at the earlier of token expiry and 15 minutes after issue.
+
+```yaml
+authorization_mode: internal
+platform_admin_user_id: 01234567-89ab-cdef-0123-456789abcdef
+```
+
+Replace the example with the bootstrap administrator's Huron UUID. Remove `platform_admin_group`.
+Huron checks current account assignments on each request. It ignores group claims in this mode.
+
+In either mode, grant contributors, readers and organization admins at organization scope.
+Grant catalog admins on individual catalogs. The platform admin has full access.
+Review all existing grants before you switch. A switch disables assignments from the other source and at unsupported scopes.
+It preserves those assignments in the database. Verify the bootstrap admin and sign in again after a change.
+The default `directory` mode preserves the original directory and account grants described below.
+
+## Direct user grants
 
 A verified company issuer and subject identify a Huron account. The account survives a username
 change. A new account with the same username cannot inherit its direct grants.

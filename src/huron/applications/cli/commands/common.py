@@ -266,9 +266,13 @@ def grant_sources(ctx: typer.Context, catalog: str) -> list[dict[str, Any]]:
     return items
 
 
-def set_groups(ctx: typer.Context, path: str, groups: list[str]) -> dict[str, Any]:
+def set_groups(
+    ctx: typer.Context, path: str, groups: list[str], previous: tuple[str, ...]
+) -> dict[str, Any]:
     """Replace a role's groups and report what changed."""
-    change: dict[str, Any] = api(ctx).put(path, json={"ldap_groups": groups})
+    change: dict[str, Any] = api(ctx).put(
+        path, json={"ldap_groups": groups, "previous_groups": previous}
+    )
     added = ", ".join(change["added"]) or "-"
     removed = ", ".join(change["removed"]) or "-"
     say(ctx, f"{change['role']}: added {added}, revoked {removed}")

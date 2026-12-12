@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from huron.core.lake.audit.models import ObjectType
+from huron.core.lake.audit.models import Action, ObjectType
 from huron.core.lake.lookups import cursor_value, find_catalog, find_collection, page_of
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.paging import Page, clamp_limit, encode_cursor
@@ -62,6 +62,12 @@ class AuditLog:
             rows = list(await tx.audit.for_catalog(found.id, before, size + 1))
             next_cursor = encode_cursor([rows[size - 1].id]) if len(rows) > size else None
             shown = rows[:size]
+            if not await authz.manages_grants(actor, scope):
+                shown = [
+                    entry
+                    for entry in shown
+                    if entry.action not in {Action.CATALOG_GRANT, Action.CATALOG_REVOKE}
+                ]
             if not await authz.holds(actor, Privilege.COLLECTION_CREATE, scope):
                 shown = [entry for entry in shown if await _settled_or_other(tx, entry)]
         return Page(tuple(shown), next_cursor)

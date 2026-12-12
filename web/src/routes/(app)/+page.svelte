@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { capabilities } from '$lib/capabilities';
+
 	import NoOrganizations from '$design/components/NoOrganizations.svelte';
 	import OrganizationCard from '$design/components/OrganizationCard.svelte';
 	import { pageTitle } from '$lib/title';
@@ -10,6 +13,12 @@
 <svelte:head><title>{pageTitle('Organizations')}</title></svelte:head>
 
 <h1>Organizations</h1>
+{#if capabilities(data.roles).platformAdmin}
+	<div class="my-4 flex flex-wrap gap-2">
+		{#if !data.managed}<ManageLink task="organization" />{/if}
+		<ManageLink task="access" label="Platform access" />
+	</div>
+{/if}
 {#if data.organizationList.length === 0}
 	<div class="mt-6"><NoOrganizations groups={data.user.groups} /></div>
 {:else}

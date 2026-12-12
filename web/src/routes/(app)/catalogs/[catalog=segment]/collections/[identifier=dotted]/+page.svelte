@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import Badge from '$design/components/Badge.svelte';
 	import { statePresentation } from '$lib/collection-state';
@@ -28,7 +31,7 @@
 	);
 	const problemsNote = $derived.by(() => {
 		if (collection.schemaIncompatible) {
-			return 'Check the Schema tab for conflicting rules. Use the CLI to change the pin or the inline override.';
+			return 'Check the Schema tab for conflicting rules. A contributor can change the pin or the inline override there.';
 		}
 		return draft
 			? 'The draft can be activated once its metadata is fixed.'
@@ -44,6 +47,17 @@
 	<time datetime={timestampAttribute(iso)}>{formatTimestamp(iso)}</time>
 {/snippet}
 
+{#if draft && catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
+	<div class="mb-4 flex flex-wrap gap-2">
+		<a
+			class="action"
+			href={resolve(
+				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata/edit',
+				params
+			)}>Edit metadata</a
+		>
+		<ManageLink task="activate" {...params} />
+	</div>{/if}
 <div class="mb-5">
 	<Badge tone={shown.tone}>{shown.label}</Badge>
 	{#if shown.explanation}<p class="mt-2 mb-0 text-sm wrap-anywhere text-app-muted">

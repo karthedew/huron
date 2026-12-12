@@ -31,6 +31,7 @@ class GroupsIn(BaseModel):
     """The complete set of LDAP groups for one role."""
 
     ldap_groups: list[str] = Field(max_length=200)
+    previous_groups: list[str] | None = None
 
 
 class GroupsOut(BaseModel):

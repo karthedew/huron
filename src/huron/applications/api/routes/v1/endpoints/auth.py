@@ -41,6 +41,8 @@ async def whoami(actor: ActorDep, runtime: RuntimeDep) -> WhoAmI:
         subject=actor.subject,
         name=actor.display_name,
         groups=sorted(actor.groups),
+        authorization_mode=actor.authorization_mode,
+        organizations_managed=runtime.settings.declarations.managed,
         roles=[
             RoleOut(
                 scope=str(scope.type),

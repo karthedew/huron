@@ -1,4 +1,7 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { capabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { LogOut } from '@lucide/svelte';
@@ -31,9 +34,15 @@
 
 <h1>Account</h1>
 <p class="mt-2 mb-0 text-sm text-app-muted">
-	How Huron knows you in this browser. The website reads; the huron CLI makes changes.
+	Review your profile, sign-in details and access across Huron.
 </p>
 
+{#if capabilities(data.roles).platformAdmin}
+	<div class="my-4 flex flex-wrap gap-2">
+		{#if !data.managed}<ManageLink task="organization" />{/if}
+		<ManageLink task="access" label="Platform access" />
+	</div>
+{/if}
 <div class="mt-6 grid items-start gap-4 lg:grid-cols-2">
 	<section
 		aria-labelledby="account-identity"
