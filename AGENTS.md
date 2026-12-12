@@ -59,6 +59,7 @@ Enforced by import-linter (`pyproject.toml`):
 | `src/huron/core/metastore/`, `migrations/` | `postgresql-table-design` |
 | `web/` | `svelte-core-bestpractices`, `svelte-code-writer`, `tailwind-design-system` |
 | Documentation, CLI help and messages, API error messages, web CLI hint titles | `asd-ste100` |
+| Huron GitHub issues, roadmap epics, triage and blockers | [`huron-issues`](.agents/skills/huron-issues/SKILL.md) |
 | `AGENTS.md`, `CLAUDE.md`, skills (load before editing) | `writing-for-agents` |
 
 ## Gate
