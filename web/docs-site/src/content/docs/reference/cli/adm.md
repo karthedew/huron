@@ -118,9 +118,10 @@ huron adm publish schema [OPTIONS] ORGANIZATION NAME FILE
 
 ### Options
 
-| Option      | Type | Default | Description                           |
-| ----------- | ---- | ------- | ------------------------------------- |
-| `--extends` | str  |         | The ID of the schema that it extends. |
+| Option                         | Type    | Default       | Description                                                         |
+| ------------------------------ | ------- | ------------- | ------------------------------------------------------------------- |
+| `--extends`                    | str     |               | The ID of the schema that it extends.                               |
+| `--validate` / `--no-validate` | boolean | `no-validate` | Check the schema and show its resolved document without publishing. |
 
 ## `huron adm assign`
 

@@ -87,7 +87,19 @@ organization of that catalog. The saved catalog does not change.
 7. Check the issues on **Overview**. Choose **Activate collection** to make a valid draft visible to readers.
 
 In **Schemas**, choose the organization or platform and select **Publish schema**.
-Select a parent and enter a schema document. Each publication creates a version.
+Select a parent and enter a schema document. **Validate** checks the document and shows inherited fields without publishing.
+Each publication creates a version. Use **Latest per name** to see one row per schema.
+Select **History** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
+**Used by** shows visible catalog assignments and direct collection pins within one organization.
+
+```sh
+huron adm publish schema helio measurements schema.json --extends PARENT_ID --validate
+huron get schemas helio --name measurements --latest
+huron describe schema VERSION_ID --changes
+huron describe schema VERSION_ID --previous OTHER_VERSION_ID
+huron find "" --org helio --schema-id VERSION_ID --drafts
+```
+
 In a catalog, open **Schema** and choose **Assign catalog schema**. Preview the impact before assigning a version.
 The preview counts active and incomplete collections. Metadata can change between preview and assignment.
 On a collection, **Change schema** pins an additional version. **Schema override** changes the rules for that collection alone.

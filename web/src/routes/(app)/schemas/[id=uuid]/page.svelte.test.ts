@@ -17,6 +17,14 @@ function show({ platform = false, unnamedOwner = false } = {}) {
 		props: {
 			data: {
 				...catalogPageData(),
+				view: 'fields',
+				scope: null,
+				choices: [],
+				changes: null,
+				previous: null,
+				versions: [],
+				historyCursor: null,
+				uses: null,
 				schemaOrganization: platform || unnamedOwner ? null : organizationFixture(),
 				entry: schemaSummary(
 					schemaFixture({

@@ -232,6 +232,35 @@
         "title": "CatalogPatch",
         "type": "object"
       },
+      "Change": {
+        "description": "One field or document rule, with bounded values for review.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "after": {
+            "title": "After",
+            "type": "string"
+          },
+          "before": {
+            "title": "Before",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "action",
+          "before",
+          "after"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
       "CollectionIn": {
         "description": "A new draft collection.",
         "properties": {
@@ -435,6 +464,45 @@
           }
         },
         "title": "CollectionPatch",
+        "type": "object"
+      },
+      "Comparison": {
+        "description": "Version numbers and a bounded record of changes to resolved constraints.",
+        "properties": {
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "previous",
+          "current",
+          "items"
+        ],
+        "title": "Comparison",
         "type": "object"
       },
       "DiscoveryOut": {
@@ -3966,6 +4034,32 @@
               "description": "Page size, 1 to 500.",
               "title": "Limit"
             }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "latest",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Latest",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4042,6 +4136,61 @@
           }
         },
         "summary": "Publish Organization Schema",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
+    "/api/v1/organizations/{organization}/schemas/validate": {
+      "post": {
+        "description": "Check publication rules without saving a registry version.",
+        "operationId": "validate_organization_schema_api_v1_organizations__organization__schemas_validate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "title": "Organization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Organization Schema Api V1 Organizations  Organization  Schemas Validate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Organization Schema",
         "tags": [
           "organizations"
         ]
@@ -4153,6 +4302,32 @@
               "description": "Page size, 1 to 500.",
               "title": "Limit"
             }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "latest",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Latest",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4218,6 +4393,50 @@
           }
         },
         "summary": "Publish Platform Schema",
+        "tags": [
+          "schemas"
+        ]
+      }
+    },
+    "/api/v1/platform/schemas/validate": {
+      "post": {
+        "description": "Check publication rules without saving a registry version.",
+        "operationId": "validate_platform_schema_api_v1_platform_schemas_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Validate Platform Schema Api V1 Platform Schemas Validate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Validate Platform Schema",
         "tags": [
           "schemas"
         ]
@@ -4365,6 +4584,67 @@
         ]
       }
     },
+    "/api/v1/schemas/{schema_id}/changes": {
+      "get": {
+        "description": "Compare resolved fields with a previous version in the same registry.",
+        "operationId": "schema_changes_api_v1_schemas__schema_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schema_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schema Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "previous",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Previous"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Schema Changes",
+        "tags": [
+          "schemas"
+        ]
+      }
+    },
     "/api/v1/schemas/{schema_id}/resolved": {
       "get": {
         "description": "The entry composed with everything it extends.",
@@ -4496,6 +4776,23 @@
               "default": false,
               "title": "Drafts",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "schema_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Schema Id"
             }
           },
           {

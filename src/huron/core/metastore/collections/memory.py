@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
+from huron.pkg.errors import Invalid
 
 if TYPE_CHECKING:
     import uuid
@@ -47,6 +48,10 @@ class MemoryCollections:
 
     async def insert(self, collection: Collection) -> None:
         """Store a collection."""
+        parent_id = collection.namespace_id
+        parent = self._state.namespaces.get(parent_id)
+        if parent is None or parent.catalog_id != collection.catalog_id:
+            raise Invalid("the parent namespace must be in the same catalog")
         taken = any(
             c.identifier == collection.identifier for c in self._state.collections.values()
         ) or any(

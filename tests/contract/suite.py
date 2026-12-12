@@ -25,6 +25,7 @@ from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.canonical import canonical_bytes
+from huron.pkg.errors import Invalid
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import InvalidCursor
 from tests.support.clock import START, frozen
@@ -323,6 +324,19 @@ async def test_collections_keep_integers_of_any_size(uow: UnitOfWork) -> None:
     )
 
 
+async def test_cross_catalog_parents_are_rejected(uow: UnitOfWork) -> None:
+    org, cat, ns = await tree(uow)
+    other = catalog(org, cat.schema_id, "other")
+    async with uow.transaction() as tx:
+        await tx.catalogs.insert(other)
+    with pytest.raises(Invalid):
+        async with uow.transaction() as tx:
+            await tx.namespaces.insert(namespace(other, "solar-wind.child", ns))
+    with pytest.raises(Invalid):
+        async with uow.transaction() as tx:
+            await tx.collections.insert(collection(other, ns, "file"))
+
+
 async def test_schemas(uow: UnitOfWork) -> None:
     org, _, _ = await tree(uow)
     async with uow.transaction() as tx:
@@ -342,6 +356,9 @@ async def test_schemas(uow: UnitOfWork) -> None:
         assert await tx.schemas.latest(org.id, "zzz") is None
         listed = [(e.name, e.version) for e in await tx.schemas.list(org.id, None, 10)]
         assert listed == [("a", 1), ("b", 2), ("b", 1)]
+        assert await tx.schemas.list(org.id, None, 10, "b", True) == [entries[1]]
+        assert not await tx.schemas.list(org.id, ("b", 2), 10, latest=True)
+        assert await tx.schemas.list(org.id, ("b", 2), 10, "b") == [entries[0]]
         after = [(e.name, e.version) for e in await tx.schemas.list(org.id, ("b", 2), 10)]
         assert after == [("b", 1)]
         assert [e.name for e in await tx.schemas.list(None, None, 10)] == ["huron-base"]
@@ -542,13 +559,19 @@ async def test_discovery_projects_only_visible_sources_and_invalidates_stale_cur
             "keywords": ["plasma"],
         },
     )
-    draft = collection(cat, ns, "secret", state=State.DRAFT, metadata={"title": "Unpublished"})
+    draft = replace(
+        collection(cat, ns, "secret", state=State.DRAFT, metadata={"title": "Unpublished"}),
+        schema_id=cat.schema_id,
+    )
     async with uow.transaction() as tx:
         await tx.grants.replace(Scope.organization(org.id), Role.READER, ["team"], "admin")
         await tx.grants.replace(Scope.catalog(cat.id), Role.CONTRIBUTOR, ["writers"], "admin")
         await tx.collections.insert(visible)
         await tx.collections.insert(draft)
     search = Discovery(uow)
+    used = Query(org.name, drafts=True, schema_id=cat.schema_id)
+    assert {hit.id for hit in (await search.search(reader, used)).items} == {cat.id}
+    assert {hit.id for hit in (await search.search(writer, used)).items} == {cat.id, draft.id}
     page = await search.search(reader, Query(org.name, drafts=True))
     assert {hit.kind for hit in page.items} == {"catalog", "namespace", "collection", "schema"}
     assert not page.drafts_allowed

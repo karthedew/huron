@@ -101,9 +101,17 @@ def find(
     drafts: Annotated[
         bool, typer.Option("--drafts", help="Include drafts that you can edit.")
     ] = False,
+    schema_id: Annotated[
+        str | None,
+        typer.Option(
+            help="Find catalog assignments and explicit collection pins for this schema ID."
+        ),
+    ] = None,
 ) -> None:
     """Find catalogs, namespaces, collections and schemas by ranked relevance."""
     params: dict[str, object] = {"org": organization, "q": text, "drafts": drafts}
+    if schema_id:
+        params["schema_id"] = schema_id
     if kind:
         params["type"] = kind
     if label:

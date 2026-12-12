@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { base } from '$app/paths';
 import { isRole, type Role, type SchemaEntry, type RecomputeOut } from '$api/types';
+import { schemaView } from '$lib/schema-view';
 import { capabilities } from '$lib/capabilities';
 import { exactJson, isJsonDocument } from '$lib/json';
 import { grantRoles, tasks, type Task } from '$lib/management';
@@ -24,7 +25,7 @@ const fields: Record<Task, string[]> = {
 	activate: [],
 	metadata: ['document'],
 	override: ['document'],
-	schema: ['name', 'document', 'parent'],
+	schema: ['name', 'document', 'parent', 'validate'],
 	assign: ['schema', 'confirmation'],
 	pin: ['schema'],
 	access: ['role', 'source', 'subject', 'change']
@@ -297,18 +298,29 @@ async function execute(event: RequestEvent, ctx: Context, form: Values) {
 		case 'schema': {
 			if (!form.parent && (org || name !== 'huron-base'))
 				throw new Invalid('Choose a parent schema. Most schemas extend huron-base.');
-			const version = await client.publishSchema(org, {
+			const body = {
 				name,
 				document: document(form.document),
 				extends_id: form.parent || null
-			});
+			};
+			if (form.validate === 'yes')
+				return {
+					validation: schemaView(await client.validateSchema(org, body)),
+					preview: null,
+					confirmation: ''
+				};
+			const version = await client.publishSchema(org, body);
 			redirect(303, base + '/schemas/' + version.id + (org ? '?organization=' + org : ''));
 		}
 		case 'assign': {
 			if (!schema) throw new Invalid('Choose a registered version.');
 			const confirmation = formToken(event, 'assign', id, tag, schema);
 			if (!form.confirmation)
-				return { preview: await client.assignSchema(catalog, schema, tag, true), confirmation };
+				return {
+					validation: null,
+					preview: await client.assignSchema(catalog, schema, tag, true),
+					confirmation
+				};
 			if (form.confirmation !== confirmation)
 				throw new Invalid('Preview this version again before assigning it.');
 			await client.assignSchema(catalog, schema, tag, false);
@@ -343,7 +355,13 @@ export async function applyManagement(event: RequestEvent) {
 		keys.filter((k) => k !== 'confirmation' && form[k] !== undefined).map((k) => [k, form[k]])
 	);
 	const issue = (status: number, message: string) =>
-		fail(status, { message, values, preview: null as RecomputeOut | null, confirmation: '' });
+		fail(status, {
+			message,
+			values,
+			validation: null,
+			preview: null as RecomputeOut | null,
+			confirmation: ''
+		});
 	const conflict = 'This record changed. Review its current settings before submitting again.';
 	if (form.tag !== ctx.data.tag) return issue(412, conflict);
 	try {

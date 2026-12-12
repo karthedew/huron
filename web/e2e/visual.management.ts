@@ -8,6 +8,9 @@ test('visual review of management pages', async ({ page }) => {
 	test.setTimeout(520000);
 	await seed({ apiUrl: stack.apiUrl, issuer: stack.issuer });
 	await signIn(page, 'alice');
+	await page.goto('/schemas?organization=helio');
+	const schemaLink = await page.getByRole('table').getByRole('link').first().getAttribute('href');
+	if (!schemaLink) throw new Error('Missing schema details');
 	const catalog = '/catalogs/heliophysics';
 	const meta = catalog + '/collections/solar-wind.ace.mag-l2-2024/metadata';
 	const ns = 'solar-wind.ace';
@@ -29,6 +32,9 @@ test('visual review of management pages', async ({ page }) => {
 		draft: catalog + '/collections/' + draft,
 		collectionschema: catalog + '/collections/' + draft + '/schema',
 		registry: '/schemas?organization=helio',
+		version: schemaLink,
+		changes: schemaLink + '&view=changes',
+		uses: schemaLink + '&view=uses',
 		createorg: '/manage/organization',
 		createcatalog: '/manage/catalog?org=helio',
 		createns: '/manage/namespace' + query,

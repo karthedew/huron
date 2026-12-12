@@ -77,6 +77,10 @@ Use the configured grant source. Change direct assignments at their original sco
 Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
 Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
 
+**Accepted amendment (2026-12-12, schema registry).** Keep links to all published versions.
+Allow exact name filtering and the latest version per name. Compare resolved versions of a schema within one scope.
+List only visible catalog assignments and direct pins. The validation action checks publication rules without writing a version.
+
 **Accepted amendment (2026-12-12, organization search).** Keep existing collection search links.
 Use `/search/all` and the authenticated suggestions route for ranked organization results.
 Both use the same API search. Include at most five quick matches. Discard superseded requests.

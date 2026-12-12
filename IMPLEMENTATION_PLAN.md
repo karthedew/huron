@@ -360,6 +360,10 @@ Schema publication creates a new version. Preview and assignment are separate re
 These rules supersede conflicting client and role rules in sections 3–9.
 The [organization search](docs/concepts/search.md) adds a ranked API across object types.
 Keep the existing per-catalog endpoint and CLI syntax. Filter by visibility before ranking or suggesting words.
+Group latest schema versions before pagination. Show direct assignments separately from inheritance.
+Publication and validation share authorization and composition rules. Only publication writes a version.
+Require the catalog and parent namespace to match in PostgreSQL. Migration `0004_catalog_membership` validates existing references.
+Stop the upgrade on any mismatch. Never infer a replacement parent.
 
 ## 4. Architecture
 

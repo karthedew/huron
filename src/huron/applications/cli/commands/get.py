@@ -189,6 +189,10 @@ def get_schemas(
         str | None,
         typer.Argument(help="An organization. With no argument, list the platform schemas."),
     ] = None,
+    name: Annotated[str | None, typer.Option(help="List versions of this name.")] = None,
+    latest: Annotated[
+        bool, typer.Option(help="Show only the latest version of each name.")
+    ] = False,
 ) -> None:
     """List the schemas of an organization or of the platform.
 
@@ -199,7 +203,12 @@ def get_schemas(
         if organization
         else "/api/v1/platform/schemas"
     )
-    show_list(ctx, api(ctx).pages(path), SCHEMA_COLUMNS)
+    params: dict[str, object] = {}
+    if name:
+        params["name"] = name
+    if latest:
+        params["latest"] = True
+    show_list(ctx, api(ctx).pages(path, params), SCHEMA_COLUMNS)
 
 
 @noun("grants", "grant")

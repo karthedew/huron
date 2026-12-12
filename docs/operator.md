@@ -331,6 +331,20 @@ Revision `0003_metadata_catalog` preserves catalog records, grants, schema assig
 history. It moves the old file and commit tables to `huron_file_archive`. Huron no longer writes
 to them. Deleting a collection does not delete its archived inventory.
 
+Revision `0004_catalog_membership` requires each namespace and collection to share a catalog with its parent namespace.
+The upgrade stops if the catalog IDs differ. Check the original identities before you repair a mismatch.
+The following query lists the affected records.
+
+```sql
+select 'collection' as kind, c.id, c.catalog_id, p.catalog_id as parent_catalog
+from huron.collections c join huron.namespaces p on p.id = c.namespace_id
+where c.catalog_id <> p.catalog_id
+union all
+select 'namespace', n.id, n.catalog_id, p.catalog_id
+from huron.namespaces n join huron.namespaces p on p.id = n.parent_id
+where n.catalog_id <> p.catalog_id;
+```
+
 The migration neither opens raw data nor changes storage permissions. Existing metadata and
 inline overrides remain usable. A Catalog Admin can delete a legacy collection with no creator account ID.
 A username alone does not prove ownership. Sign in again to obtain a token with an account ID.

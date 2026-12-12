@@ -76,10 +76,16 @@ async def delete_organization(organization: str, actor: ActorDep, lake: LakeDep)
 
 @router.get("/{organization}/schemas")
 async def list_organization_schemas(
-    organization: str, actor: ActorDep, lake: LakeDep, cursor: Cursor = None, limit: Limit = None
+    organization: str,
+    actor: ActorDep,
+    lake: LakeDep,
+    cursor: Cursor = None,
+    limit: Limit = None,
+    name: str | None = None,
+    latest: bool = False,
 ) -> Page[SchemaOut]:
     """Registry entries of the organization, by name and newest version first."""
-    page = await lake.schemas.list(actor, organization, cursor, limit)
+    page = await lake.schemas.list(actor, organization, cursor, limit, name=name, latest=latest)
     return page_of(SchemaOut, [e.as_dict() for e in page.items], page.next_cursor)
 
 
@@ -92,3 +98,13 @@ async def publish_organization_schema(
         actor, organization, body.name, body.extends_id, body.document
     )
     return SchemaOut.model_validate(entry.as_dict())
+
+
+@router.post("/{organization}/schemas/validate")
+async def validate_organization_schema(
+    organization: str, body: SchemaIn, actor: ActorDep, lake: LakeDep
+) -> dict[str, object]:
+    """Check publication rules without saving a registry version."""
+    return await lake.schemas.validate(
+        actor, organization, body.name, body.extends_id, body.document
+    )

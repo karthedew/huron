@@ -25,10 +25,11 @@ huron find [OPTIONS] TEXT
 
 ## Options
 
-| Option          | Type | Default | Description                                                 |
-| --------------- | ---- | ------- | ----------------------------------------------------------- |
-| `--org`         | str  |         | Search every visible catalog in the organization. Required. |
-| `--type`        | str  |         | Limit to catalog, namespace, collection or schema.          |
-| `--catalog`     | str  |         | Limit the search to one catalog.                            |
-| `--label`, `-l` | str  |         | Require a collection label as key=value. Repeatable.        |
-| `--drafts`      | flag |         | Include drafts that you can edit.                           |
+| Option          | Type | Default | Description                                                               |
+| --------------- | ---- | ------- | ------------------------------------------------------------------------- |
+| `--org`         | str  |         | Search every visible catalog in the organization. Required.               |
+| `--type`        | str  |         | Limit to catalog, namespace, collection or schema.                        |
+| `--catalog`     | str  |         | Limit the search to one catalog.                                          |
+| `--label`, `-l` | str  |         | Require a collection label as key=value. Repeatable.                      |
+| `--drafts`      | flag |         | Include drafts that you can edit.                                         |
+| `--schema-id`   | str  |         | Find catalog assignments and explicit collection pins for this schema ID. |

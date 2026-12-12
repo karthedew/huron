@@ -16,6 +16,7 @@ from huron.applications.cli.commands.common import (
     say,
     services,
     set_groups,
+    show,
 )
 from huron.applications.cli.errors import ApiError, UsageError
 
@@ -129,6 +130,10 @@ def publish_schema(
     extends: Annotated[
         str | None, typer.Option("--extends", help="The ID of the schema that it extends.")
     ] = None,
+    validate: Annotated[
+        bool,
+        typer.Option(help="Check the schema and show its resolved document without publishing."),
+    ] = False,
 ) -> None:
     """Publish the next version of a named schema from a JSON file."""
     document = read_document(file)
@@ -138,6 +143,9 @@ def publish_schema(
         if organization == "platform"
         else f"/api/v1/organizations/{organization}/schemas"
     )
+    if validate:
+        show(ctx, api(ctx).post(path + "/validate", json=body))
+        return
     entry = api(ctx).post(path, json=body)
     say(ctx, f"published {entry['name']} v{entry['version']} ({entry['id']})")
 

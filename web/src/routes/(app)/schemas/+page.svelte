@@ -54,6 +54,32 @@
 		class="min-h-10 rounded-md border border-transparent bg-brand px-4 py-2 text-sm font-semibold text-brand-ink hover:brightness-95"
 		>Browse schemas</button
 	>
+	<a
+		class="action"
+		href={resolve('/(app)/schemas') +
+			'?' +
+			new URLSearchParams({
+				organization: selected,
+				...(data.latest ? {} : { latest: '1' }),
+				...(data.name ? { name: data.name } : {})
+			})}>{data.latest ? 'All versions' : 'Latest per name'}</a
+	>
+</form>
+<form method="GET" action={resolve('/(app)/schemas')} class="mb-5 flex flex-wrap items-end gap-3">
+	<input type="hidden" name="organization" value={selected} />
+	{#if data.latest}<input type="hidden" name="latest" value="1" />{/if}
+	<label class="grid min-w-0 gap-1.5 text-sm font-semibold"
+		>Schema name
+		<input
+			class="form-control"
+			name="name"
+			value={data.name}
+			maxlength="63"
+			placeholder="Exact name"
+		/>
+	</label>
+	<button class="action" type="submit">Filter</button>
+	{#if data.name}<a href={resolve('/(app)/schemas') + '?organization=' + selected}>Clear</a>{/if}
 </form>
 {#if data.moreOrganizations}<p class="mb-4 text-sm text-app-muted">
 		The source list shows the first 500 organizations you can see.
@@ -93,7 +119,17 @@
 								>{entry.name}</a
 							></th
 						>
-						<td class="mono px-4 py-3">v{entry.version}</td>
+						<td class="px-4 py-3"
+							><span class="mono">v{entry.version}</span>
+							{#if entry.version > 1 && (data.latest || !data.name)}
+								<a
+									class="ml-2 text-xs"
+									href={resolve('/(app)/schemas') +
+										'?' +
+										new URLSearchParams({ organization: selected, name: entry.name })}>History</a
+								>
+							{/if}
+						</td>
 						<td class="px-4 py-3 wrap-anywhere"
 							>{#if entry.extendsId}<a
 									href={resolve('/(app)/schemas/[id=uuid]', { id: entry.extendsId })}
@@ -112,9 +148,11 @@
 	</ScrollRegion>
 {:else}
 	<p class="rounded-card border border-app-line bg-app-card p-5 text-sm text-app-muted">
-		{firstPage
-			? 'No schema versions have been published here.'
-			: 'No schema versions on this page.'}
+		{data.name
+			? 'No versions match this name.'
+			: firstPage
+				? 'No schema versions have been published here.'
+				: 'No schema versions on this page.'}
 	</p>
 {/if}
 <Pager label="Schema pages" next={data.nextCursor} />

@@ -102,3 +102,5 @@ huron describe schema [OPTIONS] SCHEMA_ID
 | Option                         | Type    | Default       | Description                                                |
 | ------------------------------ | ------- | ------------- | ---------------------------------------------------------- |
 | `--resolved` / `--no-resolved` | boolean | `no-resolved` | Show the schema combined with all schemas that it extends. |
+| `--changes` / `--no-changes`   | boolean | `no-changes`  | Compare with the previous published version.               |
+| `--previous`                   | str     |               | Compare with this schema version ID.                       |

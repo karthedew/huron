@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.lookups import find_organization, page_of
+from huron.core.lake.schemas.changes import Comparison, compare
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
-from huron.pkg.errors import NotFound
+from huron.pkg.errors import Invalid, NotFound
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import InvalidCursor, Page, clamp_limit, decode_cursor, encode_cursor
 from huron.schema.composition import SchemaIncompatible, compose, resolve_chain
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     import uuid
 
     from huron.core.lake.schemas.ports import SchemaStore
-    from huron.core.lake.transaction import UnitOfWork
+    from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
 
@@ -112,19 +113,10 @@ class SchemaRegistry:
         document: dict[str, Any],
     ) -> SchemaEntry:
         """Publish the next version of ``name`` in the organization (or platform when ``None``)."""
-        if name != BASE_SCHEMA_NAME:
-            check_segment(name)
-        check_schema_document(document)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            organization_id: uuid.UUID | None = None
-            if organization is None:
-                await authz.require(actor, Privilege.PLATFORM_SCHEMA_PUBLISH, PLATFORM)
-            else:
-                found = await find_organization(tx, authz, actor, organization)
-                await authz.require(actor, Privilege.SCHEMA_PUBLISH, Scope.organization(found.id))
-                organization_id = found.id
-            await self._check_parent(tx.schemas, organization_id, name, extends_id, document)
+            organization_id, _ = await self._prepare(
+                tx, actor, organization, name, extends_id, document
+            )
             latest = await tx.schemas.latest(organization_id, name)
             entry = SchemaEntry(
                 id=new_id(),
@@ -147,6 +139,19 @@ class SchemaRegistry:
             )
             return entry
 
+    async def validate(
+        self,
+        actor: Actor,
+        organization: str | None,
+        name: str,
+        extends_id: uuid.UUID | None,
+        document: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Check publication permissions and return the resolved document without a write."""
+        async with self._uow.transaction() as tx:
+            _, resolved = await self._prepare(tx, actor, organization, name, extends_id, document)
+            return resolved
+
     async def get(self, actor: Actor, schema_id: uuid.UUID) -> SchemaEntry:
         """An entry the actor may see: platform entries are public, others need the organization."""
         async with self._uow.transaction() as tx:
@@ -159,6 +164,29 @@ class SchemaRegistry:
                 raise NotFound("schema not found", {"schema": str(schema_id)})
             return entry
 
+    async def changes(
+        self, actor: Actor, schema_id: uuid.UUID, previous_id: uuid.UUID | None = None
+    ) -> Comparison:
+        """Compare two visible versions of one schema, defaulting to the prior publication."""
+        current = await self.get(actor, schema_id)
+        previous = await self.get(actor, previous_id) if previous_id is not None else None
+        async with self._uow.transaction() as tx:
+            if previous is None:
+                entries = await tx.schemas.list(
+                    current.organization_id, (current.name, current.version), 1, current.name
+                )
+                if not entries:
+                    return Comparison(None, current.version, ())
+                previous = entries[0]
+            if (previous.organization_id, previous.name) != (current.organization_id, current.name):
+                raise Invalid("choose two versions of the same schema in one scope")
+            return compare(
+                previous.version,
+                current.version,
+                await self._resolver.resolve(tx.schemas, previous.id),
+                await self._resolver.resolve(tx.schemas, current.id),
+            )
+
     async def resolved(self, actor: Actor, schema_id: uuid.UUID) -> dict[str, Any]:
         """The composed document of an entry the actor may see."""
         await self.get(actor, schema_id)
@@ -166,7 +194,14 @@ class SchemaRegistry:
             return await self._resolver.resolve(tx.schemas, schema_id)
 
     async def list(
-        self, actor: Actor, organization: str | None, cursor: str | None, limit: int | None
+        self,
+        actor: Actor,
+        organization: str | None,
+        cursor: str | None,
+        limit: int | None,
+        *,
+        name: str | None = None,
+        latest: bool = False,
     ) -> Page[SchemaEntry]:
         """Entries of one organization (or the platform), by name then newest version."""
         size = clamp_limit(limit)
@@ -177,12 +212,35 @@ class SchemaRegistry:
                 organization_id = (
                     await find_organization(tx, Authorizer(tx.grants), actor, organization)
                 ).id
-            rows = await tx.schemas.list(organization_id, after, size + 1)
+            rows = await tx.schemas.list(organization_id, after, size + 1, name, latest)
         page = page_of(rows, size, lambda entry: entry.name)
         if page.next_cursor is not None:
             last = page.items[-1]
             page = Page(page.items, encode_cursor([last.name, last.version]))
         return page
+
+    async def _prepare(
+        self,
+        tx: Transaction,
+        actor: Actor,
+        organization: str | None,
+        name: str,
+        extends_id: uuid.UUID | None,
+        document: dict[str, Any],
+    ) -> tuple[uuid.UUID | None, dict[str, Any]]:
+        authz = Authorizer(tx.grants)
+        organization_id = None
+        if organization is None:
+            await authz.require(actor, Privilege.PLATFORM_SCHEMA_PUBLISH, PLATFORM)
+        else:
+            found = await find_organization(tx, authz, actor, organization)
+            await authz.require(actor, Privilege.SCHEMA_PUBLISH, Scope.organization(found.id))
+            organization_id = found.id
+        if name != BASE_SCHEMA_NAME:
+            check_segment(name)
+        check_schema_document(document)
+        resolved = await self._check_parent(tx.schemas, organization_id, name, extends_id, document)
+        return organization_id, resolved
 
     async def _check_parent(
         self,
@@ -191,10 +249,10 @@ class SchemaRegistry:
         name: str,
         extends_id: uuid.UUID | None,
         document: dict[str, Any],
-    ) -> None:
+    ) -> dict[str, Any]:
         if extends_id is None:
             if organization_id is None and name == BASE_SCHEMA_NAME:
-                return
+                return document
             raise SchemaIncompatible(
                 f"every schema must extend {BASE_SCHEMA_NAME}"
                 f" or a schema that extends {BASE_SCHEMA_NAME}",
@@ -208,7 +266,7 @@ class SchemaRegistry:
                 "a schema can extend only platform schemas or the schemas of its own organization",
                 {"extends_id": str(extends_id)},
             )
-        compose(await self._resolver.resolve(store, extends_id), document)
+        return compose(await self._resolver.resolve(store, extends_id), document)
 
 
 def _schema_cursor(cursor: str | None) -> tuple[str, int] | None:

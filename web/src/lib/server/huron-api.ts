@@ -11,6 +11,7 @@ import type {
 	NamespaceIn,
 	OrganizationIn,
 	SchemaIn,
+	SchemaComparison,
 	RecomputeOut,
 	Role,
 	Catalog,
@@ -46,6 +47,11 @@ import {
 interface ReadAnswer {
 	body: JsonValue;
 	tag: string | null;
+}
+
+interface SchemaQuery extends PageRequest {
+	name?: string;
+	latest?: boolean;
 }
 
 export interface PageRequest {
@@ -305,15 +311,23 @@ export class HuronApi {
 			kind = '',
 			catalog = '',
 			drafts = false,
+			schemaId = '',
 			labels = [],
 			...page
-		}: PageRequest & { kind?: string; catalog?: string; drafts?: boolean; labels?: string[] } = {},
+		}: PageRequest & {
+			kind?: string;
+			catalog?: string;
+			schemaId?: string;
+			drafts?: boolean;
+			labels?: string[];
+		} = {},
 		options: RequestOptions = {}
 	): Promise<Discovery> {
 		const query: [string, string][] = [
 			['org', org],
 			['q', q]
 		];
+		if (schemaId) query.push(['schema_id', schemaId]);
 		if (kind) query.push(['type', kind]);
 		if (catalog) query.push(['catalog', catalog]);
 		if (drafts) query.push(['drafts', 'true']);
@@ -322,13 +336,13 @@ export class HuronApi {
 	}
 
 	/** Registered versions owned by an organization, ordered by name then newest version. */
-	organizationSchemas(name: string, page: PageRequest = {}): Promise<Page<SchemaEntry>> {
-		return this.#get(['organizations', name, 'schemas'], pageQuery(page), pageOf(schemaEntry));
+	organizationSchemas(name: string, page: SchemaQuery = {}): Promise<Page<SchemaEntry>> {
+		return this.#get(['organizations', name, 'schemas'], schemaQuery(page), pageOf(schemaEntry));
 	}
 
 	/** Platform schema versions available to every signed-in user. */
-	platformSchemas(page: PageRequest = {}): Promise<Page<SchemaEntry>> {
-		return this.#get(['platform', 'schemas'], pageQuery(page), pageOf(schemaEntry));
+	platformSchemas(page: SchemaQuery = {}): Promise<Page<SchemaEntry>> {
+		return this.#get(['platform', 'schemas'], schemaQuery(page), pageOf(schemaEntry));
 	}
 
 	/** A visible registry entry; exact reads keep the authored document's integer digits. */
@@ -405,6 +419,26 @@ export class HuronApi {
 		return this.#write('POST', ['collections', id, 'activate'], undefined, collection, tag);
 	}
 
+	schemaChanges(id: string, previous: string | null) {
+		return this.#get(
+			['schemas', id, 'changes'],
+			previous ? [['previous', previous]] : [],
+			comparison
+		);
+	}
+
+	validateSchema(org: string, body: SchemaIn) {
+		return this.#write(
+			'POST',
+			org ? ['organizations', org, 'schemas', 'validate'] : ['platform', 'schemas', 'validate'],
+			body,
+			schemaDocument,
+			undefined,
+			[],
+			true
+		);
+	}
+
 	publishSchema(org: string, body: SchemaIn) {
 		return this.#write(
 			'POST',
@@ -458,7 +492,8 @@ export class HuronApi {
 		body: unknown,
 		decode: Decoder<T>,
 		tag?: string,
-		query: Query = []
+		query: Query = [],
+		exact = false
 	): Promise<T> {
 		const init: RequestInit = {
 			method,
@@ -479,7 +514,7 @@ export class HuronApi {
 				false
 			);
 			return decodeAnswer(
-				response.status === 204 ? null : await readJson(response, this.#maxAnswerBytes),
+				response.status === 204 ? null : await readJson(response, this.#maxAnswerBytes, exact),
 				decode
 			);
 		} finally {
@@ -607,6 +642,13 @@ function checkSegment(segment: string): string {
 		});
 	}
 	return segment;
+}
+
+function schemaQuery({ name, latest, ...page }: SchemaQuery): Query {
+	const params: [string, string][] = [];
+	if (name) params.push(['name', name]);
+	if (latest) params.push(['latest', 'true']);
+	return [...pageQuery(page), ...params];
 }
 
 function pageQuery({ cursor, limit }: PageRequest): Query {
@@ -865,6 +907,27 @@ const auditEntry: Decoder<AuditEntry> = (value, path) => {
 		object_id: f.nullableString('object_id'),
 		object_type: f.string('object_type'),
 		organization_id: f.nullableString('organization_id')
+	};
+};
+
+const comparison: Decoder<SchemaComparison> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		current: f.integer('current'),
+		previous: f.raw('previous') === null ? null : f.integer('previous'),
+		truncated: f.boolean('truncated'),
+		items: f.get(
+			'items',
+			asArray((item, key) => {
+				const row = new JsonFields(item, key);
+				return {
+					path: row.string('path'),
+					action: row.string('action'),
+					before: row.string('before'),
+					after: row.string('after')
+				};
+			})
+		)
 	};
 };
 

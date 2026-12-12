@@ -17,6 +17,8 @@ function show({ empty = false, platform = false, cursor = false } = {}) {
 		props: {
 			data: {
 				...catalogPageData(),
+				name: '',
+				latest: false,
 				schemaOrganization: platform ? null : organizationFixture(),
 				organizationChoices: [organizationFixture()],
 				moreOrganizations: false,

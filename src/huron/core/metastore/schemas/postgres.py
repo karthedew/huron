@@ -59,17 +59,27 @@ class PostgresSchemas:
         return None if row is None else SchemaEntry(**row)
 
     async def list(
-        self, organization_id: uuid.UUID | None, after: tuple[str, int] | None, limit: int
+        self,
+        organization_id: uuid.UUID | None,
+        after: tuple[str, int] | None,
+        limit: int,
+        filter_name: str | None = None,
+        latest: bool = False,
     ) -> Sequence[SchemaEntry]:
         """Entries sorted by name, then version descending."""
         name, version = after if after is not None else (None, None)
         rows = await self._db.fetch(
-            f"select {_COLUMNS} from huron.schemas where organization_id is not distinct from $1"
+            f"select {_COLUMNS} from ("
+            f"select {_COLUMNS}, row_number() over(partition by name order by version desc) as n "
+            "from huron.schemas where organization_id is not distinct from $1 "
+            "and ($5::text is null or name=$5)) versions where (not $6::boolean or n=1)"
             " and ($2::text is null or name > $2 or (name = $2 and version < $3))"
             " order by name, version desc limit $4",
             organization_id,
             name,
             version,
             limit,
+            filter_name,
+            latest,
         )
         return [SchemaEntry(**row) for row in rows]

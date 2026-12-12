@@ -131,10 +131,14 @@ test('publishing, previewing, assigning and pinning are distinct operations', as
 	const { call, record } = await setup('registry');
 	await signIn(page, 'alice', { returnTo: '/schemas?organization=registry' });
 	await page.getByRole('link', { name: 'Publish schema' }).click();
+	await expect(page.getByRole('heading', { name: 'Publish schema', level: 1 })).toBeVisible();
 	await page.getByLabel('Schema name').fill('magnetics');
 	await page
 		.getByLabel('Schema document')
 		.fill('{"type":"object","properties":{"instrument":{"type":"string"}}}');
+	await page.getByRole('button', { name: 'Validate', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Resolved preview' })).toBeVisible();
+	expect((await call('GET', 'organizations/registry/schemas')).items).toHaveLength(0);
 	await page.getByRole('button', { name: 'Publish version' }).click();
 	await expect(page).toHaveURL(/\/schemas\/[0-9a-f-]+/);
 	const schema = new URL(page.url()).pathname.split('/').at(-1)!;
@@ -153,6 +157,26 @@ test('publishing, previewing, assigning and pinning are distinct operations', as
 	await page.getByRole('button', { name: 'Save schema' }).click();
 	await expect(page).toHaveURL(/fields.run042\/schema$/);
 	expect((await call('GET', 'collections/' + record.id)).schema_id).toBe(schema);
+	await page.goto('/schemas/' + schema + '?organization=registry');
+	await page.getByRole('link', { name: 'Used by' }).click();
+	await expect(page.getByRole('heading', { name: 'Catalog assignments' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'registry.fields.run042' })).toBeVisible();
+	await page.getByRole('link', { name: 'Changes', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'First published version' })).toBeVisible();
+	const version = await call('GET', 'schemas/' + schema);
+	const next = await call('POST', 'organizations/registry/schemas', {
+		name: version.name,
+		extends_id: version.extends_id,
+		document: { type: 'object', properties: { probe: { type: 'number' } } }
+	});
+	await page.goto('/schemas?organization=registry&latest=1&name=magnetics');
+	await expect(page.getByRole('table').getByRole('link', { name: 'magnetics' })).toHaveCount(1);
+	await page.getByRole('link', { name: 'magnetics' }).click();
+	await expect(page).toHaveURL('/schemas/' + next.id + '?organization=registry');
+	await page.getByRole('link', { name: 'Changes', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Changes from v1 to v2' })).toBeVisible();
+	await expect(page.getByText('/properties/probe', { exact: true })).toBeVisible();
+	await page.goto('/catalogs/registry/collections/fields.run042/schema');
 	await page.getByRole('link', { name: 'Schema override' }).click();
 	await page
 		.getByLabel('Schema document')

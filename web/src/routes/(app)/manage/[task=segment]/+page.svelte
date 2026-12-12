@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowLeft, Check } from '@lucide/svelte';
+	import SchemaTable from '$design/components/SchemaTable.svelte';
 	import Field from '$design/components/ui/Field.svelte';
 	import { tasks, roleLabels } from '$lib/management';
 	import { pageTitle } from '$lib/title';
@@ -263,8 +264,20 @@
 				/>
 			</div>
 		{/if}
+		{#if form?.validation}
+			<section class="rounded-card border border-app-line p-4">
+				<h2 class="mt-0 text-base">Resolved preview</h2>
+				<p class="mb-4 text-sm text-app-muted" role="status">
+					Validation passed. This version has not been published.
+				</p>
+				<SchemaTable label="Preview fields" schema={form.validation} />
+			</section>
+		{/if}
 		<div class="flex flex-wrap items-center justify-end gap-3 border-t border-app-line pt-4">
 			<a class="action" href={back}>Cancel</a>
+			{#if task === 'schema'}<button type="submit" class="action" name="validate" value="yes"
+					>Validate</button
+				>{/if}
 			{#if !blocked}<button type="submit" class="action action-primary"
 					><Check size={15} />{form?.preview ? 'Assign schema' : info[1]}</button
 				>{/if}

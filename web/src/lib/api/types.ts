@@ -28,6 +28,7 @@ export type {
 	SchemaIn,
 	RecomputeOut
 } from './openapi';
+export type SchemaComparison = import('./openapi').Comparison;
 export type Discovery = import('./openapi').DiscoveryOut;
 export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
+from huron.pkg.errors import Invalid
 
 if TYPE_CHECKING:
     import uuid
@@ -25,6 +26,11 @@ class MemoryNamespaces:
 
     async def insert(self, namespace: Namespace) -> None:
         """Store a namespace."""
+        parent_id = namespace.parent_id
+        if parent_id is not None:
+            parent = self._state.namespaces.get(parent_id)
+            if parent is None or parent.catalog_id != namespace.catalog_id:
+                raise Invalid("the parent namespace must be in the same catalog")
         taken = any(
             n.catalog_id == namespace.catalog_id and n.path == namespace.path
             for n in self._state.namespaces.values()

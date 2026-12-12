@@ -56,6 +56,20 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
             }
         )
     )
+    preview = cli.ok(
+        "-o",
+        "json",
+        "adm",
+        "publish",
+        "schema",
+        "helio",
+        "helio",
+        str(document),
+        "--extends",
+        base,
+        "--validate",
+    )
+    assert "title" in json.loads(preview.stdout)["properties"]
     published = cli.ok(
         "adm", "publish", "schema", "helio", "helio", str(document), "--extends", base
     )
@@ -69,6 +83,12 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
     assert cli.ok("describe", "schema", schema_id).exit_code == 0
     assigned = cli.ok("adm", "assign", "schema", schema_id, "--catalog", "heliophysics")
     assert "heliophysics now uses helio v1: 0 active" in assigned.stdout
+    latest = cli.ok("-o", "json", "get", "schemas", "helio", "--name", "helio", "--latest")
+    assert json.loads(latest.stdout) == listed
+    changes = cli.ok("-o", "json", "describe", "schema", schema_id, "--changes")
+    assert json.loads(changes.stdout)["previous"] is None
+    using = cli.ok("-o", "json", "find", "", "--org", "helio", "--schema-id", schema_id)
+    assert [r["path"] for r in json.loads(using.stdout)] == ["heliophysics"]
     bad = tmp_path / "bad.json"
     bad.write_text("[1]")
     assert cli.run("adm", "publish", "schema", "helio", "x", str(bad)).exit_code == 2

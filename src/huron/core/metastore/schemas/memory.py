@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
@@ -50,13 +51,25 @@ class MemorySchemas:
         return versions[-1] if versions else None
 
     async def list(
-        self, organization_id: uuid.UUID | None, after: tuple[str, int] | None, limit: int
+        self,
+        organization_id: uuid.UUID | None,
+        after: tuple[str, int] | None,
+        limit: int,
+        filter_name: str | None = None,
+        latest: bool = False,
     ) -> Sequence[SchemaEntry]:
         """Entries sorted by name, then version descending."""
         rows = sorted(
-            (e for e in self._state.schemas.values() if e.organization_id == organization_id),
+            (
+                e
+                for e in self._state.schemas.values()
+                if e.organization_id == organization_id
+                and (filter_name is None or e.name == filter_name)
+            ),
             key=lambda e: (e.name, -e.version),
         )
+        if latest:
+            rows = [next(group) for _, group in groupby(rows, key=lambda row: row.name)]
         if after is not None:
             rows = [e for e in rows if (e.name, -e.version) > (after[0], -after[1])]
         return rows[:limit]

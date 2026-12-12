@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Query
 
@@ -28,11 +29,12 @@ async def search(
     kind: Annotated[str | None, Query(alias="type")] = None,
     label: Annotated[list[str] | None, Query(max_length=10)] = None,
     drafts: bool = False,
+    schema_id: UUID | None = None,
     cursor: Cursor = None,
     limit: Annotated[int, Query(ge=1, le=25)] = 25,
 ) -> DiscoveryOut:
     """Find visible catalogs, namespaces, collections and schema versions in one organization."""
-    query = DiscoveryQuery(org, q, catalog, kind, _labels(label or []), drafts)
+    query = DiscoveryQuery(org, q, catalog, kind, _labels(label or []), drafts, schema_id)
     page = await lake.discovery.search(actor, query, cursor, limit)
     return DiscoveryOut(
         items=[MatchOut.model_validate(hit, from_attributes=True) for hit in page.items],

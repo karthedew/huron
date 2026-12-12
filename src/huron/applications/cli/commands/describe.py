@@ -15,6 +15,7 @@ from huron.applications.cli.commands.common import (
     services,
     show,
 )
+from huron.applications.cli.errors import UsageError
 
 __all__ = ["describe_app", "register"]
 
@@ -67,7 +68,24 @@ def describe_schema(
     resolved: Annotated[
         bool, typer.Option(help="Show the schema combined with all schemas that it extends.")
     ] = False,
+    changes: Annotated[
+        bool, typer.Option(help="Compare with the previous published version.")
+    ] = False,
+    previous: Annotated[
+        str | None, typer.Option(help="Compare with this schema version ID.")
+    ] = None,
 ) -> None:
     """Show one schema entry, or its resolved document."""
+    if changes or previous:
+        if resolved:
+            raise UsageError("Choose changes or the resolved document.")
+        show(
+            ctx,
+            api(ctx).get(
+                f"/api/v1/schemas/{schema_id}/changes",
+                params={"previous": previous} if previous else {},
+            ),
+        )
+        return
     suffix = "/resolved" if resolved else ""
     show(ctx, api(ctx).get(f"/api/v1/schemas/{schema_id}{suffix}"))

@@ -153,3 +153,36 @@ async def test_ranked_discovery_has_no_per_catalog_cutoff(seeded_api: Service) -
         "&cursor=oops",
     ]:
         assert (await api.get(path + query, headers=admin)).status_code in (400, 422)
+
+
+async def test_validate_publish_and_compare_versions_by_scope(seeded_api: Service) -> None:
+    api = seeded_api.client
+    headers = await seeded_api.headers("bob")
+    reader = await seeded_api.headers("erin")
+    root = "/api/v1/organizations/helio/schemas"
+    base = (await api.get("/api/v1/platform/schemas", headers=headers)).json()["items"][0]["id"]
+    body = {"name": "run", "extends_id": base, "document": {"type": "object"}}
+    assert (await api.post(root + "/validate", headers=reader, json=body)).status_code == 403
+    assert (
+        await api.post("/api/v1/platform/schemas/validate", headers=headers, json=body)
+    ).status_code == 403
+    assert (await api.post(root + "/validate", headers=headers, json=body)).status_code == 200
+    assert (await api.get(root + "?name=run", headers=headers)).json()["items"] == []
+    first = (await api.post(root, headers=headers, json=body)).json()
+    body["document"] = {
+        "type": "object",
+        "properties": {"sensor": {"type": "string"}},
+        "required": ["sensor"],
+    }
+    second = (await api.post(root, headers=headers, json=body)).json()
+    change_url = "/api/v1/schemas/" + second["id"] + "/changes"
+    changes = (await api.get(change_url, headers=reader)).json()
+    assert (changes["previous"], changes["current"]) == (1, 2)
+    assert {row["path"] for row in changes["items"]} == {"/properties/sensor", "/required/sensor"}
+    assert (
+        await api.get(change_url + "?previous=" + first["id"], headers=reader)
+    ).json() == changes
+    assert (await api.get(change_url + "?previous=" + base, headers=reader)).status_code == 422
+    assert (await api.get(root + "?name=run&latest=true", headers=reader)).json()["items"] == [
+        second
+    ]

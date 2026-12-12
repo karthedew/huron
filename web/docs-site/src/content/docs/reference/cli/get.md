@@ -114,6 +114,13 @@ huron get schemas [OPTIONS] [ORGANIZATION]
 | -------------- | ---- | ------------------------------------------------------------- |
 | `ORGANIZATION` | str  | An organization. With no argument, list the platform schemas. |
 
+### Options
+
+| Option                     | Type    | Default     | Description                                |
+| -------------------------- | ------- | ----------- | ------------------------------------------ |
+| `--name`                   | str     |             | List versions of this name.                |
+| `--latest` / `--no-latest` | boolean | `no-latest` | Show only the latest version of each name. |
+
 ## `huron get grants`
 
 List who holds each role on a catalog and why, or list the groups of an organization.

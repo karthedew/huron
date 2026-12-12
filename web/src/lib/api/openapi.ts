@@ -57,6 +57,14 @@ export interface CatalogPatch {
 	display_name?: string;
 }
 
+/** One field or document rule, with bounded values for review. */
+export interface Change {
+	action: string;
+	after: string;
+	before: string;
+	path: string;
+}
+
 /** A new draft collection. */
 export interface CollectionIn {
 	metadata?: Record<string, unknown> | null;
@@ -96,6 +104,14 @@ export interface CollectionPatch {
 	/** Format: uuid. */
 	schema_id?: string | null;
 	schema_override?: Record<string, unknown> | null;
+}
+
+/** Version numbers and a bounded record of changes to resolved constraints. */
+export interface Comparison {
+	current: number;
+	items: Change[];
+	previous: number | null;
+	truncated?: boolean;
 }
 
 /** One ranked page and its optional spelling suggestion. */

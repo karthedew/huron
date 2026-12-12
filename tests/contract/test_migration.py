@@ -9,13 +9,14 @@ from pathlib import Path
 import asyncpg
 import pytest
 from alembic import command
+from sqlalchemy.exc import IntegrityError
 
 from huron.core.lake.audit import Action
 from huron.core.lake.bootstrap import build_lake
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.errors import Forbidden
-from tests.contract.suite import tree
+from tests.contract.suite import catalog, collection, tree
 from tests.support.clock import frozen
 from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, PLATFORM_GROUP, SETTINGS
 from tests.support.postgres import alembic_config, migrated_database, with_database
@@ -58,6 +59,40 @@ def test_populated_upgrade_preserves_catalog_history_and_detaches_the_inventory(
         collection_id, schema_id = asyncio.run(_legacy_collection(url))
         command.upgrade(alembic_config(url), "head")
         asyncio.run(_read_and_delete_upgraded_collection(url, collection_id, schema_id))
+
+
+def test_upgrade_refuses_to_reparent_an_inconsistent_collection(database_url: str) -> None:
+    with migrated_database(with_database(database_url, "postgres"), "0003_metadata_catalog") as url:
+        original = asyncio.run(_cross_catalog_record(url))
+        with pytest.raises(IntegrityError, match="fk_collections_catalog_parent"):
+            command.upgrade(alembic_config(url), "head")
+        assert asyncio.run(_read_membership(url)) == original
+
+
+async def _cross_catalog_record(url: str) -> tuple[uuid.UUID, uuid.UUID]:
+    store = PostgresStore(url)
+    await store.connect()
+    try:
+        org, cat, ns = await tree(store)
+        other = catalog(org, cat.schema_id, "other")
+        async with store.transaction() as tx:
+            await tx.catalogs.insert(other)
+            await tx.collections.insert(collection(other, ns, "legacy"))
+        return other.id, ns.id
+    finally:
+        await store.close()
+
+
+async def _read_membership(url: str) -> tuple[uuid.UUID, uuid.UUID]:
+    db = await asyncpg.connect(url)
+    try:
+        row = await db.fetchrow(
+            "select catalog_id,namespace_id from huron.collections where name='legacy'"
+        )
+        assert row
+        return row["catalog_id"], row["namespace_id"]
+    finally:
+        await db.close()
 
 
 async def _legacy_collection(url: str) -> tuple[uuid.UUID, uuid.UUID]:

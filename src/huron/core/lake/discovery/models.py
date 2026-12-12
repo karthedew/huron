@@ -20,6 +20,7 @@ class Query:
     kind: str | None = None
     labels: tuple[tuple[str, str], ...] = ()
     drafts: bool = False
+    schema_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

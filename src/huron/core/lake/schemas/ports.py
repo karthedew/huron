@@ -29,7 +29,12 @@ class SchemaStore(Protocol):
         ...
 
     async def list(
-        self, organization_id: uuid.UUID | None, after: tuple[str, int] | None, limit: int
+        self,
+        organization_id: uuid.UUID | None,
+        after: tuple[str, int] | None,
+        limit: int,
+        filter_name: str | None = None,
+        latest: bool = False,
     ) -> Sequence[SchemaEntry]:
         """Entries of one scope sorted by name, then version descending."""
         ...
