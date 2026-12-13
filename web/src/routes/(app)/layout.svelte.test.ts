@@ -319,10 +319,10 @@ describe('the shell', () => {
 		expect(field).toHaveValue('typed');
 	});
 
-	it('mentions the terminal workflow', () => {
+	it('keeps the sidebar free of terminal hints', () => {
 		show();
 		const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
-		expect(within(sidebar).getByText(/Use Huron from the terminal/)).toBeInTheDocument();
+		expect(within(sidebar).queryByText(/Use Huron from the terminal/)).toBeNull();
 	});
 
 	it('remembers a visible organization after a navigation', async () => {

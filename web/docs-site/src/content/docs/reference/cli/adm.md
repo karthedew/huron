@@ -132,13 +132,17 @@ huron adm publish [OPTIONS] COMMAND [ARGS]...
 
 ### Commands
 
-| Command                                                 | Description                                                  |
-| ------------------------------------------------------- | ------------------------------------------------------------ |
-| [`huron adm publish schema`](#huron-adm-publish-schema) | Publish the next version of a named schema from a JSON file. |
+| Command                                                 | Description                                                                        |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [`huron adm publish schema`](#huron-adm-publish-schema) | Publish a new schema version from a JSON file. Existing assignments stay in place. |
 
 ## `huron adm publish schema`
 
-Publish the next version of a named schema from a JSON file.
+Publish a new schema version from a JSON file. Existing assignments stay in place.
+
+Omit `--extends` for an independent organization schema. For a new version,
+use the same name and set `--expected-version` to the latest version number.
+Repeat `--extends` to keep a parent.
 
 ```text
 huron adm publish schema [OPTIONS] ORGANIZATION NAME FILE
@@ -154,10 +158,12 @@ huron adm publish schema [OPTIONS] ORGANIZATION NAME FILE
 
 ### Options
 
-| Option                         | Type    | Default       | Description                                                         |
-| ------------------------------ | ------- | ------------- | ------------------------------------------------------------------- |
-| `--extends`                    | str     |               | The ID of the schema that it extends.                               |
-| `--validate` / `--no-validate` | boolean | `no-validate` | Check the schema and show its resolved document without publishing. |
+| Option                         | Type      | Default       | Description                                                        |
+| ------------------------------ | --------- | ------------- | ------------------------------------------------------------------ |
+| `--extends`                    | str       |               | Inherit rules from this exact version ID.                          |
+| `--expected-version`           | int range | `0`           | The latest version number you reviewed. Zero starts a series.      |
+| `--preview`                    | flag      |               | Show resolved changes and current uses without publishing.         |
+| `--validate` / `--no-validate` | boolean   | `no-validate` | Show the resolved document without checking history or publishing. |
 
 ## `huron adm assign`
 

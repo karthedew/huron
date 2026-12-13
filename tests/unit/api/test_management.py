@@ -173,6 +173,7 @@ async def test_validate_publish_and_compare_versions_by_scope(seeded_api: Servic
     assert (await api.post(root + "/validate", headers=headers, json=body)).status_code == 200
     assert (await api.get(root + "?name=run", headers=headers)).json()["items"] == []
     first = (await api.post(root, headers=headers, json=body)).json()
+    body["expected_version"] = first["version"]
     body["document"] = {
         "type": "object",
         "properties": {"sensor": {"type": "string"}},
@@ -190,3 +191,53 @@ async def test_validate_publish_and_compare_versions_by_scope(seeded_api: Servic
     assert (await api.get(root + "?name=run&latest=true", headers=reader)).json()["items"] == [
         second
     ]
+
+
+async def test_preview_and_publish_guard_the_exact_reviewed_version(seeded_api: Service) -> None:
+    api = seeded_api.client
+    writer = await seeded_api.headers("bob")
+    reader = await seeded_api.headers("erin")
+    path = "/api/v1/organizations/helio/schemas"
+    document = {"type": "object", "properties": {"epoch": {"type": "integer", "const": 2**64 + 1}}}
+    body = {"name": "events", "document": document}
+    assert (await api.post(path + "/preview", headers=reader, json=body)).status_code == 403
+    preview = (await api.post(path + "/preview", headers=writer, json=body)).json()
+    assert preview["latest_id"] is None
+    assert preview["comparison"] == {
+        "previous": None,
+        "current": 1,
+        "items": [],
+        "truncated": False,
+    }
+    assert preview["resolved"] == {**document, "required": []}
+    assert (await api.get(path, headers=reader)).json()["items"] == []
+    first = (await api.post(path, headers=writer, json=body)).json()
+    assert first["document"] == document and first["extends_id"] is None
+    revision = {**body, "expected_version": 1, "document": {"type": "object"}}
+    review = (await api.post(path + "/preview", headers=writer, json=revision)).json()
+    assert review["latest_id"] == first["id"]
+    assert str(2**64 + 1) in review["comparison"]["items"][0]["before"]
+    second = (await api.post(path, headers=writer, json=revision)).json()
+    assert second["id"] != first["id"] and second["version"] == 2
+    for url in [path, path + "/preview"]:
+        stale = await api.post(url, headers=writer, json=revision)
+        assert stale.status_code == 412 and stale.json()["context"]["current_version"] == 2
+        assert (await api.post(url, headers=writer, json=body)).status_code == 412
+        for invalid in [-1, True, "2", None]:
+            bad = await api.post(url, headers=writer, json={**body, "expected_version": invalid})
+            assert bad.status_code == 422
+    assert (await api.get(path, headers=reader)).json()["items"] == [second, first]
+
+
+async def test_only_platform_publishers_can_preview_platform_versions(seeded_api: Service) -> None:
+    api = seeded_api.client
+    admin = await seeded_api.headers("alice")
+    org = await seeded_api.headers("bob")
+    path = "/api/v1/platform/schemas"
+    proposal = {"name": "huron-base", "expected_version": 1, "document": {"type": "object"}}
+    assert (await api.post(path + "/preview", headers=org, json=proposal)).status_code == 403
+    preview = (await api.post(path + "/preview", headers=admin, json=proposal)).json()
+    assert preview["comparison"]["current"] == 2
+    assert preview["catalogs"] == 1
+    assert (await api.post(path, headers=admin, json=proposal)).status_code == 201
+    assert (await api.post(path, headers=admin, json=proposal)).status_code == 412

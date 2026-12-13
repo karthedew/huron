@@ -1,10 +1,9 @@
 <script lang="ts">
-	import ManageLink from '$design/components/ManageLink.svelte';
-	import { capabilities } from '$lib/capabilities';
-
+	import SchemaWorkspace from '$design/components/SchemaWorkspace.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { FileJson } from '@lucide/svelte';
+	import { Braces } from '@lucide/svelte';
+	import Badge from '$design/components/Badge.svelte';
 	import PageExpiredNotice from '$design/components/PageExpiredNotice.svelte';
 	import Pager from '$design/components/Pager.svelte';
 	import ScrollRegion from '$design/components/ScrollRegion.svelte';
@@ -15,144 +14,150 @@
 
 	let { data }: PageProps = $props();
 	const scope = $derived(
-		data.schemaOrganization === null ? 'Platform' : displayName(data.schemaOrganization)
+		data.schemaOrganization === null ? 'Shared bases' : displayName(data.schemaOrganization)
 	);
 	const selected = $derived(data.schemaOrganization?.name ?? '');
 	const firstPage = $derived(!page.url.searchParams.get('cursor'));
 	const parents = $derived(
 		new Map(data.schemas.map((entry) => [entry.id, `${entry.name} v${entry.version}`]))
 	);
+	const organizationQuery = $derived(
+		selected ? '?organization=' + encodeURIComponent(selected) : ''
+	);
 </script>
 
 <svelte:head><title>{pageTitle('Schemas', scope)}</title></svelte:head>
 
-<header class="mb-6 border-b border-app-line pb-5">
-	<h1 class="flex items-center gap-2">
-		<FileJson size={24} class="shrink-0 text-app-muted" aria-hidden="true" />Schemas
-	</h1>
-	<p class="mt-2 mb-0 text-sm text-app-muted">
-		Browse published metadata schemas and their versions.
-	</p>
-</header>
-
-<form method="GET" action={resolve('/(app)/schemas')} class="mb-6 flex flex-wrap items-end gap-3">
-	<label class="grid min-w-0 max-w-full gap-1.5 text-sm font-semibold">
-		Schema source
-		<select
-			name="organization"
-			value={selected}
-			class="min-h-10 max-w-full rounded-md border border-app-line-strong bg-app-card px-3 py-2 text-app-fg"
+<SchemaWorkspace
+	owner={data.schemaOrganization}
+	roles={data.roles}
+	entries={data.schemas}
+	filter={data.name}
+	latest={data.latest}
+	next={data.nextCursor}
+	organization={data.organizationChoices.find((choice) => choice.name === data.organization) ??
+		data.organizationChoices[0]}
+>
+	<header class="mb-5 flex flex-wrap items-center justify-between gap-3">
+		<h1 class="flex items-center gap-2">
+			<Braces size={24} class="shrink-0 text-brand-strong" aria-hidden="true" />Schemas
+		</h1>
+		<a
+			class="action"
+			href={resolve('/(app)/schemas') +
+				'?' +
+				new URLSearchParams({
+					organization: selected,
+					...(data.latest ? {} : { latest: '1' }),
+					...(data.name ? { name: data.name } : {})
+				})}>{data.latest ? 'All versions' : 'Latest per name'}</a
 		>
-			<option value="">Platform</option>
-			{#each data.organizationChoices as organization (organization.id)}
-				<option value={organization.name}>{displayName(organization)}</option>
-			{/each}
-		</select>
-	</label>
-	<button
-		type="submit"
-		class="min-h-10 rounded-md border border-transparent bg-brand px-4 py-2 text-sm font-semibold text-brand-ink hover:brightness-95"
-		>Browse schemas</button
-	>
-	<a
-		class="action"
-		href={resolve('/(app)/schemas') +
-			'?' +
-			new URLSearchParams({
-				organization: selected,
-				...(data.latest ? {} : { latest: '1' }),
-				...(data.name ? { name: data.name } : {})
-			})}>{data.latest ? 'All versions' : 'Latest per name'}</a
-	>
-</form>
-<form method="GET" action={resolve('/(app)/schemas')} class="mb-5 flex flex-wrap items-end gap-3">
-	<input type="hidden" name="organization" value={selected} />
-	{#if data.latest}<input type="hidden" name="latest" value="1" />{/if}
-	<label class="grid min-w-0 gap-1.5 text-sm font-semibold"
-		>Schema name
-		<input
-			class="form-control"
-			name="name"
-			value={data.name}
-			maxlength="63"
-			placeholder="Exact name"
-		/>
-	</label>
-	<button class="action" type="submit">Filter</button>
-	{#if data.name}<a href={resolve('/(app)/schemas') + '?organization=' + selected}>Clear</a>{/if}
-</form>
-{#if data.moreOrganizations}<p class="mb-4 text-sm text-app-muted">
-		The source list shows the first 500 organizations you can see.
-	</p>{/if}
-
-{#if capabilities( data.roles, { organizationId: data.schemaOrganization?.id } ).administerOrganization}
-	<div class="mb-4"><ManageLink task="schema" org={selected} /></div>{/if}
-<h2 class="m-0 mb-2 border-0 p-0 text-base font-semibold wrap-anywhere">{scope} schemas</h2>
-<p class="mt-0 mb-4 text-sm text-app-muted">
-	{data.schemaOrganization === null
-		? 'Platform schemas are available to every organization.'
-		: 'Versions published by this organization. Inherited platform schemas are listed under Platform.'}
-</p>
-<PageExpiredNotice />
-
-{#if data.schemas.length > 0}
-	<ScrollRegion label="Published schema versions">
-		<table class="w-full min-w-2xl border-collapse text-left text-sm">
-			<caption class="sr-only">Published schema versions</caption>
-			<thead class="text-xs text-app-muted"
-				><tr class="border-b border-app-line">
-					<th scope="col" class="px-4 py-3 font-semibold">Schema</th><th
-						scope="col"
-						class="px-4 py-3 font-semibold">Version</th
-					><th scope="col" class="px-4 py-3 font-semibold">Extends</th><th
-						scope="col"
-						class="px-4 py-3 font-semibold">Published</th
-					>
-				</tr></thead
-			>
-			<tbody>
-				{#each data.schemas as entry (entry.id)}
-					<tr class="border-b border-app-line align-top last:border-0">
-						<th scope="row" class="px-4 py-3 font-semibold wrap-anywhere"
-							><a
-								href={`${resolve('/(app)/schemas/[id=uuid]', { id: entry.id })}${selected === '' ? '' : `?organization=${encodeURIComponent(selected)}`}`}
-								>{entry.name}</a
-							></th
-						>
-						<td class="px-4 py-3"
-							><span class="mono">v{entry.version}</span>
-							{#if entry.version > 1 && (data.latest || !data.name)}
-								<a
-									class="ml-2 text-xs"
-									href={resolve('/(app)/schemas') +
-										'?' +
-										new URLSearchParams({ organization: selected, name: entry.name })}>History</a
-								>
-							{/if}
-						</td>
-						<td class="px-4 py-3 wrap-anywhere"
-							>{#if entry.extendsId}<a
-									href={resolve('/(app)/schemas/[id=uuid]', { id: entry.extendsId })}
-									>{parents.get(entry.extendsId) ?? 'View parent schema'}</a
-								>{:else}<span class="text-app-muted">Base schema</span>{/if}</td
-						>
-						<td class="px-4 py-3 wrap-anywhere"
-							><time datetime={timestampAttribute(entry.createdAt)}
-								>{formatTimestamp(entry.createdAt)}</time
-							><span class="mt-1 block text-xs text-app-muted">by {entry.createdBy}</span></td
-						>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</ScrollRegion>
-{:else}
-	<p class="rounded-card border border-app-line bg-app-card p-5 text-sm text-app-muted">
-		{data.name
-			? 'No versions match this name.'
-			: firstPage
-				? 'No schema versions have been published here.'
-				: 'No schema versions on this page.'}
+	</header>
+	<h2 class="m-0 mb-2 border-0 p-0 text-base font-semibold wrap-anywhere">
+		{data.schemaOrganization ? scope + ' schemas' : scope}
+	</h2>
+	<p class="mt-0 mb-4 text-sm text-app-muted">
+		{data.schemaOrganization === null
+			? 'Every organization can view these versions. Open an organization to publish an independent base.'
+			: 'Start a base from scratch or extend an exact version. Catalogs and collection pins keep their assigned versions until you change them.'}
 	</p>
-{/if}
-<Pager label="Schema pages" next={data.nextCursor} />
+	{#if data.name}<p class="mb-4 flex flex-wrap gap-3 text-sm">
+			Filtered by {data.name}<a href={resolve('/(app)/schemas') + '?organization=' + selected}
+				>Clear</a
+			>
+		</p>{/if}
+	<PageExpiredNotice />
+
+	{#if data.schemas.length > 0}
+		<ScrollRegion label="Published schema versions">
+			<table class="w-full border-collapse text-left text-sm">
+				<caption class="sr-only">Published schema versions</caption>
+				<thead class="text-xs text-app-muted @max-xl:sr-only"
+					><tr class="border-b border-app-line">
+						<th scope="col" class="px-4 py-3 font-semibold">Schema</th><th
+							scope="col"
+							class="px-4 py-3 font-semibold">Version</th
+						><th scope="col" class="px-4 py-3 font-semibold">Extends</th><th
+							scope="col"
+							class="px-4 py-3 font-semibold">Published</th
+						>
+					</tr></thead
+				>
+				<tbody>
+					{#each data.schemas as entry, index (entry.id)}
+						{@const detail =
+							resolve('/(app)/schemas/[id=uuid]', { id: entry.id }) + organizationQuery}
+						<!-- The first series on a later page can continue from the previous page. -->
+						{@const newest =
+							data.latest ||
+							((firstPage || index > 0) && data.schemas[index - 1]?.name !== entry.name)}
+						<tr
+							class="border-b border-app-line align-top last:border-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-3 @max-xl:gap-y-2 @max-xl:p-4 @max-xl:[&>*]:p-0"
+						>
+							<th scope="row" class="px-4 py-3 font-semibold wrap-anywhere"
+								><a href={detail}>{entry.name}</a>
+								{#if newest && entry.version > 1 && (data.latest || !data.name)}
+									<a
+										class="mt-1 block w-fit text-xs font-normal"
+										href={resolve('/(app)/schemas') +
+											'?' +
+											new URLSearchParams({ organization: selected, name: entry.name })}>History</a
+									>
+								{/if}
+							</th>
+							<td class="px-4 py-3">
+								<div class="flex flex-wrap items-center gap-2">
+									<span class="mono">v{entry.version}</span>
+									{#if newest}<Badge tone="accent">Latest</Badge>{/if}
+								</div>
+								<a
+									class="mt-1 block w-fit text-xs"
+									href={detail + (selected ? '&' : '?') + 'view=uses'}
+									aria-label={'Used by · ' + entry.name + ' v' + entry.version}>Used by</a
+								>
+							</td>
+							<td class="px-4 py-3 wrap-anywhere @max-xl:col-span-2 @max-xl:text-xs"
+								>{#if entry.extendsId}<a
+										href={resolve('/(app)/schemas/[id=uuid]', { id: entry.extendsId }) +
+											(parents.has(entry.extendsId) ? organizationQuery : '')}
+										>{parents.get(entry.extendsId) ?? 'View parent schema'}</a
+									>{:else}<span class="text-app-muted">Base schema</span>{/if}</td
+							>
+							<td class="px-4 py-3 wrap-anywhere @max-xl:col-span-2 @max-xl:text-xs"
+								><span class="hidden @max-xl:inline">Published </span><time
+									datetime={timestampAttribute(entry.createdAt)}
+									>{formatTimestamp(entry.createdAt)}</time
+								><span class="mt-1 block text-xs text-app-muted @max-xl:ml-1 @max-xl:inline"
+									>by {entry.createdBy}</span
+								></td
+							>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</ScrollRegion>
+	{:else}
+		<div
+			class="grid justify-items-center gap-3 rounded-card border border-dashed border-app-line-strong px-4 py-12 text-center text-sm"
+		>
+			<span class="grid size-11 place-items-center rounded-xl bg-brand-soft text-brand-strong"
+				><Braces size={22} aria-hidden="true" /></span
+			>
+			<p class="m-0 font-medium">
+				{data.name
+					? 'No versions match this name.'
+					: firstPage
+						? 'No schema versions have been published here.'
+						: 'No schema versions on this page.'}
+			</p>
+			{#if data.name}<a href={resolve('/(app)/schemas') + '?organization=' + selected}
+					>Show all schemas</a
+				>{:else if firstPage && data.schemaOrganization}
+				<p class="m-0 max-w-sm text-app-muted">
+					An organization administrator can publish the first version with New schema.
+				</p>
+			{/if}
+		</div>
+	{/if}
+	<Pager label="Schema pages" next={data.nextCursor} />
+</SchemaWorkspace>

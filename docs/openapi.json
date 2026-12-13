@@ -1595,6 +1595,13 @@
             "title": "Document",
             "type": "object"
           },
+          "expected_version": {
+            "default": 0,
+            "description": "Latest reviewed version. Zero starts a new series.",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
           "extends_id": {
             "anyOf": [
               {
@@ -1689,6 +1696,52 @@
           "created_by"
         ],
         "title": "SchemaOut",
+        "type": "object"
+      },
+      "SchemaPreview": {
+        "description": "Proposed rules, changes and direct references that stay on the latest version.",
+        "properties": {
+          "catalogs": {
+            "title": "Catalogs",
+            "type": "integer"
+          },
+          "children": {
+            "title": "Children",
+            "type": "integer"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/Comparison"
+          },
+          "latest_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Id"
+          },
+          "pins": {
+            "title": "Pins",
+            "type": "integer"
+          },
+          "resolved": {
+            "additionalProperties": true,
+            "title": "Resolved",
+            "type": "object"
+          }
+        },
+        "required": [
+          "resolved",
+          "comparison",
+          "latest_id",
+          "catalogs",
+          "pins",
+          "children"
+        ],
+        "title": "SchemaPreview",
         "type": "object"
       },
       "SchemaRefOut": {
@@ -4623,6 +4676,59 @@
         ]
       }
     },
+    "/api/v1/organizations/{organization}/schemas/preview": {
+      "post": {
+        "description": "Preview an organization version and the direct uses of its predecessor.",
+        "operationId": "preview_organization_schema_api_v1_organizations__organization__schemas_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization",
+            "required": true,
+            "schema": {
+              "title": "Organization",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Organization Schema",
+        "tags": [
+          "organizations"
+        ]
+      }
+    },
     "/api/v1/organizations/{organization}/schemas/validate": {
       "post": {
         "description": "Check publication rules without saving a registry version.",
@@ -4875,6 +4981,48 @@
           }
         },
         "summary": "Publish Platform Schema",
+        "tags": [
+          "schemas"
+        ]
+      }
+    },
+    "/api/v1/platform/schemas/preview": {
+      "post": {
+        "description": "Preview a platform version and the direct uses of its predecessor.",
+        "operationId": "preview_platform_schema_api_v1_platform_schemas_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchemaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Platform Schema",
         "tags": [
           "schemas"
         ]

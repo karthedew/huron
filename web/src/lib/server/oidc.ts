@@ -404,12 +404,16 @@ export async function startSignIn(request: AuthRequest, deps: AuthDependencies):
 		exp: nowSeconds + TRANSACTION_MAX_AGE_SECONDS
 	};
 	jar.setTransaction(transaction.state, deps.sealer.seal(transaction));
-	return deps.oidc.authorizationUrl(discovery, {
+	const destination = deps.oidc.authorizationUrl(discovery, {
 		redirectUri: callbackUri(origin),
 		state: transaction.state,
 		nonce: transaction.nonce,
 		codeVerifier: transaction.codeVerifier
 	});
+	if (request.url.searchParams.get('reauth') !== '1') return destination;
+	const url = new URL(destination);
+	url.searchParams.set('prompt', 'login');
+	return url.href;
 }
 
 /** `GET /auth/callback`: finish the sign-in and create the session; returns where to go next. */

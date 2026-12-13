@@ -324,3 +324,6 @@ has the details.
 `make gate` runs the full validation gate: ruff, mypy, ty, import-linter, the unit tier with coverage,
 radon, complexipy and the schema-map check. `make test-contract` and `make test-integration` run the
 PostgreSQL-backed tiers.
+
+For isolated search and capacity tests, see the [performance suite](docs/proposals/performance-tests.md#run-the-suite).
+Run `uv run --offline --no-sync python -m scripts.performance plan` to inspect the workload without starting a service.

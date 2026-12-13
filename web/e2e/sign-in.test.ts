@@ -119,7 +119,7 @@ test.describe('signing in and out', () => {
 		await expect(page.getByRole('alert')).toContainText("Huron didn't accept this sign-in.");
 		await expect(page.getByRole('link', { name: 'Try again' })).toHaveAttribute(
 			'href',
-			/\/auth\/login$/
+			/\/auth\/login\?reauth=1$/
 		);
 		expect(await webCookie(page.context(), COOKIES.session)).toBeUndefined();
 	});

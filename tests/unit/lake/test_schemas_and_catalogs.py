@@ -1,11 +1,13 @@
 """The schema registry, catalogs and schema assignment."""
 
 import uuid
+from dataclasses import replace
 
 import pytest
 
 from huron.core.lake.catalogs.errors import CatalogNotEmpty
 from huron.core.lake.errors import NameTaken
+from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.pkg.errors import Forbidden, NotFound
@@ -46,7 +48,9 @@ async def test_organization_schemas_extend_the_base_and_version(seeded: World) -
     lake = seeded.lake
     base = await base_id(seeded)
     first = await lake.schemas.publish(ORG_ADMIN, "helio", "helio", base, HELIO)
-    second = await lake.schemas.publish(ORG_ADMIN, "helio", "helio", base, HELIO)
+    second = await lake.schemas.publish(
+        ORG_ADMIN, "helio", "helio", base, HELIO, expected_version=1
+    )
     assert (first.version, second.version) == (1, 2)
     resolved = await lake.schemas.resolved(READER, second.id)
     assert resolved["required"] == ["title", "description", "mission"]
@@ -66,7 +70,7 @@ async def test_publishing_refuses_bad_documents_and_scopes(seeded: World) -> Non
     with pytest.raises(SchemaInvalid):
         await lake.schemas.publish(ORG_ADMIN, "helio", "x", base, {"type": "array"})
     with pytest.raises(SchemaIncompatible):
-        await lake.schemas.publish(ORG_ADMIN, "helio", "x", None, HELIO)
+        await lake.schemas.publish(PLATFORM_ADMIN, None, "x", None, HELIO)
     bad = {"type": "object", "properties": {"title": {"type": "integer"}}}
     with pytest.raises(SchemaIncompatible):
         await lake.schemas.publish(ORG_ADMIN, "helio", "x", base, bad)
@@ -80,7 +84,9 @@ async def test_publishing_refuses_bad_documents_and_scopes(seeded: World) -> Non
     geo = await lake.schemas.publish(PLATFORM_ADMIN, "geo", "geo", base, HELIO)
     with pytest.raises(SchemaScope):
         await lake.schemas.publish(PLATFORM_ADMIN, "helio", "x", geo.id, HELIO)
-    platform = await lake.schemas.publish(PLATFORM_ADMIN, None, BASE_SCHEMA_NAME, None, HELIO)
+    platform = await lake.schemas.publish(
+        PLATFORM_ADMIN, None, BASE_SCHEMA_NAME, None, HELIO, expected_version=1
+    )
     assert platform.version == 2
 
 
@@ -154,3 +160,35 @@ async def test_schema_assignment_checks_scope(seeded: World) -> None:
     assert "mission" in resolved["required"]
     created = await lake.catalogs.create(ORG_ADMIN, "helio", "with-schema", schema_id=helio.id)
     assert created.schema.id == helio.id
+
+
+async def test_local_root_changes_new_catalogs_and_preserves_historical_reads(
+    seeded: World,
+) -> None:
+    lake = seeded.lake
+    base = await lake.schemas.get(READER, await base_id(seeded))
+    child = await lake.schemas.publish(ORG_ADMIN, "helio", "legacy", base.id, HELIO)
+    old = await lake.catalogs.get(READER, "heliophysics")
+
+    local = replace(base, id=uuid.uuid4(), organization_id=old.catalog.organization_id)
+    async with seeded.store.transaction() as tx:
+        await tx.schemas.insert(local)
+    assert (await lake.catalogs.create(ORG_ADMIN, "helio", "solar")).schema.id == local.id
+    assert (await lake.catalogs.get(READER, "heliophysics")).schema.id == base.id
+    assert await lake.schemas.get(READER, child.id) == child
+    await lake.schemas.publish(ORG_ADMIN, "helio", "solar", local.id, HELIO)
+    for entry in (base, child):
+        with pytest.raises(SchemaScope):
+            await lake.schemas.publish(ORG_ADMIN, "helio", "extra", entry.id, HELIO)
+        with pytest.raises(SchemaScope):
+            await lake.catalogs.assign_schema(ORG_ADMIN, "solar", entry.id)
+    with pytest.raises(SchemaScope):
+        await lake.schemas.publish(ORG_ADMIN, "helio", BASE_SCHEMA_NAME, local.id, HELIO)
+
+
+async def test_published_schemas_protect_an_organization_without_catalogs(seeded: World) -> None:
+    lake = seeded.lake
+    await lake.organizations.create(PLATFORM_ADMIN, "geo")
+    await lake.schemas.publish(PLATFORM_ADMIN, "geo", "geo", await base_id(seeded), HELIO)
+    with pytest.raises(OrganizationNotEmpty):
+        await lake.organizations.delete(PLATFORM_ADMIN, "geo")

@@ -145,6 +145,10 @@ class Organizations:
                 raise OrganizationNotEmpty(
                     f"organization {name!r} has {count} catalogs", {"catalog_count": count}
                 )
+            if await tx.schemas.list(organization.id, None, 1):
+                raise OrganizationNotEmpty(
+                    f"organization {name!r} has published schemas", {"organization": name}
+                )
             await tx.grants.delete_scope(Scope.organization(organization.id))
             await check_storage(tx, organization.id, deleting=True)
             await tx.organizations.delete(organization.id)

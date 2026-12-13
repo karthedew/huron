@@ -381,6 +381,24 @@ Require verified ancestors, a ready directory before activation and separate cre
 Keep deletion blocked for all reserved resources until a verified retirement workflow is available.
 The application manages metadata as before on unbound records. No CLI creates a directory on behalf of the owner.
 
+### Amendment (2026-12-12): independent organization schemas
+
+The [publication workflow](docs/proposals/organization-schema-migration.md#proposed-publication-workflow-after-the-pilot)
+updates D-13 through D-16 and sections 5.5, 8 and 9. Keep publication permissions and historical reads.
+The latest version of a series determines its next number. Only an explicit parent contributes inherited rules.
+Use the same checks for the web, CLI and API. Keep catalog assignment separate from publication.
+
+### Amendment (2026-12-12) — Search and OpenShift scaling
+
+Keep PostgreSQL authoritative for metadata, permissions and audit history.
+Use PostgreSQL full-text search and pg_trgm for lexical search. Use pgvector for optional semantic search.
+Choose Valkey for shared caching and web sessions. Isolate sessions from cache eviction.
+Defer Apache Solr and Neon. Neither is a dependency for this phase.
+
+The [search design](docs/proposals/huron-platform/search.md#engine-choice) describes the planned changes.
+Verify [OpenShift capacity](docs/proposals/performance-tests.md#openshift-validation) at 100 active users, then at 500.
+These are acceptance goals. The local trials do not establish either capacity.
+
 ## 4. Architecture
 
 ### 4.1 Components
@@ -723,6 +741,21 @@ Scopes: `platform`, `organization` (by organization id), `catalog` (by catalog i
   organization schema must extend `huron-base` or another entry that does.
 - Assignment: `assign(actor, catalog, schema_id)` requires `SCHEMA_ASSIGN`; the entry must belong to the
   catalog's organization or to the platform (422 `SCHEMA_SCOPE`); then `recompute(catalog)`.
+
+#### Accepted amendment (2026-12-12)
+
+An organization can publish any named schema without a parent. Only `huron-base` can be a platform root.
+`huron-base` always has no parent. New catalogs default to its latest local version, or the platform version before adoption.
+After adoption, require local ancestry for new parents, catalog assignments and pins. Preserve existing references.
+Other bases do not change the default. Metadata must be a JSON object of at most 1 MiB.
+The selected rules determine required fields. Use the identifier when a title is absent.
+
+Use `expected_version` on publication and on `POST …/schemas/preview`. Zero or omission starts a new series.
+For an existing series, require the latest version number. Reject stale and concurrent attempts with HTTP 412.
+Preview returns resolved rules, changes since the latest version and its direct catalog, pin and child counts.
+Validation checks permissions and composition alone. Neither operation writes a version.
+The CLI exports the authored document with `describe schema --authored`.
+Use `adm publish schema --preview` and the same `--expected-version` for review and publication.
 
 ### 5.6 Audit
 

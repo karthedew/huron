@@ -51,8 +51,8 @@ const ORGANIZATIONS = {
 describe('/schemas load', () => {
 	it.each([
 		['helio', 'helio'],
-		['hidden', ''],
-		[undefined, '']
+		['hidden', 'helio'],
+		[undefined, 'helio']
 	])('makes the default scope explicit with remembered %s', async (remembered, selected) => {
 		const fake = fakeApi(ORGANIZATIONS);
 		vi.stubGlobal('fetch', fake.fetch);

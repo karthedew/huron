@@ -78,7 +78,10 @@ describe("a collection's schema", () => {
 	it('names the catalog requirement and links to the exact pin above the effective fields', () => {
 		const pin = '0192f2a4-0000-7000-8000-000000000207';
 		show(RESOLVED, OVERRIDE, 'active', pin);
-		expect(screen.getByText(/The catalog requires huron-base v1/)).toBeVisible();
+		expect(screen.getByRole('link', { name: 'huron-base v1' })).toHaveAttribute(
+			'href',
+			'/schemas/' + catalogPageData().catalog.schema.id
+		);
 		expect(screen.getByRole('link', { name: 'orbits v2' })).toHaveAttribute(
 			'href',
 			`/schemas/${pin}`

@@ -39,7 +39,6 @@ test.describe('the shell', () => {
 			    - /url: /docs/
 			  - link "Account":
 			    - /url: /account
-			  - paragraph: Use Huron from the terminal
 		`);
 		await expect(sidebar.getByRole('link', { name: 'Catalog', exact: true })).toHaveAttribute(
 			'aria-current',
@@ -272,7 +271,6 @@ test.describe('the shell', () => {
 			  - link "Account":
 			    - /url: /account
 			  - button "Sign out"
-			  - paragraph: Use Huron from the terminal
 		`);
 		await account.panel.getByRole('link', { name: 'Account' }).click();
 		await expect(page).toHaveURL('/account');

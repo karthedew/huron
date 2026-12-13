@@ -34,7 +34,8 @@ async def test_pin_and_override_validate_together_without_relaxing_the_catalog(
     draft = (await c.post(listing, headers=writer, json={"name": "run", "schema_id": pin})).json()
     assert draft["schema_id"] == pin and draft["schema"]["version"] == 1
     path = "/api/v1/collections/" + draft["id"]
-    assert (await c.post(registry, headers=admin, json=entry)).json()["version"] == 2
+    published = await c.post(registry, headers=admin, json={**entry, "expected_version": 1})
+    assert published.json()["version"] == 2
     override = {"type": "object", "properties": {"orbit": {"type": "integer"}}}
     response = await c.patch(
         path,

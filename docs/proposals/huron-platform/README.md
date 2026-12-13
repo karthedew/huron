@@ -32,7 +32,8 @@ flowchart TB
 | --- | --- |
 | Can a new user find data without knowing its path? | [First visit, search and the console](console.md) |
 | Which edits work today, and how do we add them to the console? | [CLI, API and web editing plan](editing.md) |
-| Where would Solr and Ossie help? | [Search behavior, engines and acceptance cases](search.md) |
+| How will Huron combine keyword and semantic search? | [PostgreSQL, pgvector and Valkey](search.md#engine-choice) |
+| How will we verify support for 100 and 500 active users? | [OpenShift validation](../performance-tests.md#openshift-validation) |
 | Who can create, administer and read each object? | [Hierarchy](#hierarchy) and [access](#access) |
 | How do contributors write drafts and readers get files without ACLs? | [Raw storage and file access](raw.md) |
 | How do we deploy either module or both? | [Configuration, API and the Polaris extension](deployment.md) |

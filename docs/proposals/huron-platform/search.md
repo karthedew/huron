@@ -6,9 +6,9 @@ The [implemented search](../../concepts/search.md) ranks authorized results for 
 Use `huron find` or **Search all object types**. The toolbar suggests up to five matches.
 The existing collection search remains available. Huron uses no external search engine.
 
-**Recommendation.** Give users one search experience. Start with PostgreSQL and measure it.
-Evaluate Solr against the same queries if results or response times fall short.
-Use Ossie when teams need to share the meaning of fields across tools.
+**Decision, 12 December 2026.** Keep one search experience across the CLI and web.
+The [planned stack](#engine-choice) uses PostgreSQL, pg_trgm, pgvector and Valkey.
+Defer Apache Solr and Neon. The current application does not require these extensions or cache services.
 
 ## Two ways to use one search
 
@@ -18,7 +18,7 @@ Use [shadcn-svelte Command](https://www.shadcn-svelte.com/docs/components/comman
 Include a type, human title and distinguishing path. Preserve the server's order. Avoid a second client-side filter.
 Separate navigation actions from data matches. A selection can open a form, never submit a change.
 
-After two characters, wait 200 ms and request up to eight suggestions. Cancel stale requests and discard late responses.
+After two characters, wait 240 ms and request up to five suggestions. Cancel stale requests and discard late responses.
 Arrow keys select a suggestion. Enter opens an explicitly selected result or submits the text. Escape closes the list and restores focus.
 Offer **See all results** and a normal GET form for a one-letter query or a browser without scripts.
 
@@ -50,12 +50,9 @@ For no matches, offer to clear the narrowest filter or search more visible catal
 
 ## The search contract
 
-[Today's search](../../concepts/search.md) uses a case-insensitive substring within one collection field and sorts by identifier.
-The [web](../../../web/src/lib/server/org-search.ts) checks up to 50 catalogs, with five matches each and an eight-second deadline.
-A better widget alone would still miss the 51st catalog.
-
-Propose one authenticated `GET /api/v1/search` behind `api(event).search`. The full page and suggestions differ in presentation and limit.
-Keep the existing catalog endpoint stable for CLI clients until they opt into the new semantics.
+Keep the authenticated `GET /api/v1/search` endpoint for ranked organization search.
+The [existing collection search](../../concepts/search.md#collection-search) also supports per-catalog queries sorted by identifier.
+Keep the catalog endpoint stable for CLI clients.
 
 ```http
 GET /api/v1/search?org=helio&q=solar+wind&type=collection&label=instrument%3DSWEAP&limit=25
@@ -77,10 +74,12 @@ GET /api/v1/search?org=helio&q=solar+wind&type=collection&label=instrument%3DSWE
 
 ## Engine choice
 
-| Option | What it contributes | When to use it |
+| Component | Purpose | Planned use |
 | --- | --- | --- |
-| [PostgreSQL full-text search](https://www.postgresql.org/docs/16/textsearch-controls.html) | Weighted terms, ranking and current grants in the same database | First release. Add an exact path index, [GIN text index](https://www.postgresql.org/docs/16/textsearch-indexes.html) and optional [pg_trgm](https://www.postgresql.org/docs/16/pgtrgm.html) for misspellings. |
-| [Apache Solr](https://solr.apache.org/) | [Field boosts](https://solr.apache.org/guide/solr/latest/query-guide/edismax-query-parser.html), [facets](https://solr.apache.org/guide/solr/latest/query-guide/faceting.html), [suggestions](https://solr.apache.org/guide/solr/latest/query-guide/suggester.html) and independent scaling | Benchmark when search competes with catalog writes or needs richer language analysis. Adds a second index, operations and lag. |
+| [PostgreSQL full-text search](https://www.postgresql.org/docs/16/textsearch-controls.html) | Match words and rank results | Index exact paths, name prefixes and searchable terms. Apply current visibility rules before selecting a page. |
+| [pg_trgm](https://www.postgresql.org/docs/16/pgtrgm.html) | Match similar spellings | Offer corrections from visible vocabulary. |
+| [pgvector](https://github.com/pgvector/pgvector#hybrid-search) | Find collections by meaning | Combine semantic and lexical results for full search. Keep exact identifiers first and structured filters mandatory. |
+| [Valkey](https://valkey.io/) | Share data across replicas | Keep disposable API and search caches separate from web sessions. |
 | [Apache Ossie](https://ossie.apache.org/) (incubating) | Exchanges semantic models describing datasets, fields, dimensions, metrics and relationships | Optional source of reviewed vocabulary. Huron still needs a search engine to retrieve results. |
 
 **Example.** A team describes `V_SW` as “solar wind speed” in a shared model.
@@ -96,11 +95,18 @@ Bound parallel checks to four per request under a single deadline. Refill reject
 If verification times out, mark the source partial. Restart paging if the set of available sources changes.
 Keep the index rebuildable. Store no bearer tokens or file bytes.
 
-If Solr wins a benchmark, keep the API unchanged. Deliver versioned upserts and deletion records from a transactional outbox.
-Limit Solr to a private service and send only allowlisted filters. Never accept raw query syntax from a client.
-Filter by authorized scopes, then recheck candidate IDs and versions against current authority before exposing any text.
-Suppress unverified facets and suggestions, including global spelling dictionaries derived from private records.
-Measure lag, retry safely, rebuild in parallel and retain PostgreSQL fallback. Test revocation while the index is stale.
+**Suggestions.** Use an indexed query for the five best visible matches.
+Skip embeddings, spelling corrections and pagination fingerprints while the user types.
+
+**Semantic search.** Write an indexing event in the same transaction as a metadata change.
+An internal worker embeds approved metadata fields. Track the resource version and model version.
+Discard late results for deleted or superseded records. Use lexical results while embeddings are pending or unavailable.
+Recheck current visibility and versions before returning any hit, count or suggestion.
+
+**Shared caching.** Cache immutable schema versions and frequently requested catalog information first.
+For search, key entries by organization, effective access, draft visibility, query, filters, page and ranking model.
+Invalidate on relevant data or access changes. Recheck permissions on every request, including cache hits.
+If the cache fails, read from PostgreSQL. Never treat a missing session as proof of identity.
 
 ## Search acceptance cases
 
@@ -115,6 +121,6 @@ Measure lag, retry safely, rebuild in parallel and retain PostgreSQL fallback. T
 | A slow response arrives after a newer query | Keep the newer results and focus. |
 
 Measure on realistic data, with concurrent writes and both common and rare terms.
-Proposed targets are p95 under 250 ms for suggestions after debounce and 750 ms for the first page.
+Use the [performance plan](../performance-tests.md#report) for baseline thresholds and [OpenShift goals](../performance-tests.md#openshift-validation) for release testing.
 For 30 representative queries, aim for the expected object in the first five results at least 90% of the time.
-Require exact permitted identifiers first and zero unauthorized results. These targets need a baseline before an engine decision.
+Require exact permitted identifiers first and zero unauthorized results. Compare lexical and hybrid results on the same queries.

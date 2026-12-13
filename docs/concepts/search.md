@@ -2,7 +2,7 @@
 
 ## Search all objects
 
-Open **Search** and choose **Search all object types**. You can also press Ctrl+K or Command+K in the desktop toolbar.
+Open **Search**. The page searches all object types by default. You can also press Ctrl+K or Command+K in the desktop toolbar.
 Start typing to see up to five matches in the current organization. Use the arrow keys to choose a match.
 Press Enter to open it or Escape to dismiss the list.
 
@@ -149,10 +149,17 @@ The options are in the CLI reference for [huron search](/docs/reference/cli/sear
 
 ## Search in the web
 
-The web has one Search page. The search box at the top of each page opens it with your text. On
-the Search page, you select an organization, and then a catalog or all the catalogs of that
-organization. The form has a text field, label filters and the states. The form offers drafts
-only when you may see drafts in the catalog, or in one catalog of the organization.
+Enter text in the toolbar or open **Search**. Select an organization and an optional catalog.
+Use **Object type** to narrow the results.
+
+1. Select **Collection** to search only collections.
+2. For a phrase or a specific state, select **Exact text and state filters**.
+3. Select the states to include. Huron shows **Draft** only if you have access to drafts.
+4. To filter metadata, enter a label such as `mission=ace`.
+5. Select **Search**. To add another label, enter it and search again.
+
+Clear **Exact text and state filters** to rank matches by relevance again.
+**Clear filters** keeps the submitted text and searches all types in the selected organization.
 
 When you do not select an organization, the page uses one of these, in this order:
 
@@ -160,7 +167,7 @@ When you do not select an organization, the page uses one of these, in this orde
 2. The last organization that you used in this browser, when you can still see it.
 3. The first organization that you can see.
 
-A search of one catalog shows 25 results on a page, with a link to the next page. It also shows the
+An exact text search of one catalog shows up to 25 results on a page, with a link to the next page. It also shows the
 `huron search` command for the same search. A label on a result can be a link that adds
 that label as a filter.
 
@@ -182,8 +189,8 @@ text of more than one word, it also offers to search for one word of the text.
 
 ## Organization search in the web
 
-The API has no search across catalogs. Thus the web sends the same search to each catalog of the
-organization and shows the results catalog by catalog. These limits apply:
+Ranked search includes every visible catalog. For exact text and state filters, the web searches each catalog separately.
+These limits apply only to that exact search.
 
 | Limit | Value |
 | --- | --- |

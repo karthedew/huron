@@ -222,7 +222,7 @@ async function publishAndAssign(api, schema, catalogs) {
 			{},
 			query
 		);
-		const parent = newest(platform.items, schema.extends);
+		const parent = newest(own.items, schema.extends) ?? newest(platform.items, schema.extends);
 		if (parent === undefined) throw new Error(`the API has no platform schema ${schema.extends}`);
 		entry = await api.call(
 			schema.publishedBy,

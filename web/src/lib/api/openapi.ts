@@ -350,6 +350,8 @@ export interface RoleOut {
 /** A new version of a named schema. */
 export interface SchemaIn {
 	document: Record<string, unknown>;
+	/** Latest reviewed version. Zero starts a new series. */
+	expected_version?: number;
 	/** Format: uuid. */
 	extends_id?: string | null;
 	name: string;
@@ -367,6 +369,16 @@ export interface SchemaOut {
 	organization_id: string | null;
 	scope: string;
 	version: number;
+}
+
+/** Proposed rules, changes and direct references that stay on the latest version. */
+export interface SchemaPreview {
+	catalogs: number;
+	children: number;
+	comparison: Comparison;
+	latest_id: string | null;
+	pins: number;
+	resolved: Record<string, unknown>;
 }
 
 /** A short reference to a registry entry. */

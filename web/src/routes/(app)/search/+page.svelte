@@ -4,32 +4,33 @@
 	import CatalogSearch from '$design/components/CatalogSearch.svelte';
 	import OrganizationSearch from '$design/components/OrganizationSearch.svelte';
 	import NoOrganizations from '$design/components/NoOrganizations.svelte';
-	import { displayName } from '$lib/names';
-	import { formLabel } from '$lib/search';
+	import { resultHref } from '$lib/discovery';
+	import SearchForm from '$design/components/SearchForm.svelte';
+	import Highlighted from '$design/components/Highlighted.svelte';
+	import ObjectIcon from '$design/components/ObjectIcon.svelte';
+	import Pager from '$design/components/Pager.svelte';
+	import PageExpiredNotice from '$design/components/PageExpiredNotice.svelte';
+	import { searchParams, type Search } from '$lib/search';
 	import { pageTitle } from '$lib/title';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	function href(search: Search) {
+		const params = searchParams(search);
+		if (data.ranked) {
+			params.set('organization', data.ranked.scope.organization);
+			params.set('type', data.ranked.type);
+			if (data.ranked.scope.catalog) params.set('catalog', data.ranked.scope.catalog);
+			if (data.ranked.drafts) params.set('drafts', '1');
+		}
+		return resolve('/(app)/search') + '?' + params;
+	}
 </script>
 
 <svelte:head><title>{pageTitle('Search')}</title></svelte:head>
 
-<div class="min-w-0">
-	<header class="mb-6">
-		<h1 class="m-0 text-2xl font-semibold tracking-tight">Search</h1>
-		<p class="mt-2 mb-0 text-sm text-app-muted">
-			Find collections by text, metadata labels and state.
-			{#if data.selectedOrganization}
-				<a
-					class="ml-1 inline-block font-medium"
-					href={resolve('/(app)/search/all') +
-						'?' +
-						new URLSearchParams({ organization: data.selectedOrganization.name, q: data.search.q })}
-					>Search all object types</a
-				>
-			{/if}
-		</p>
-	</header>
+<div class="mx-auto max-w-5xl">
+	<h1 class="mt-0 mb-6 text-2xl font-semibold tracking-tight">Search</h1>
 	{#if data.selectedOrganization === null}
 		<NoOrganizations
 			groups={data.user.groups}
@@ -38,58 +39,93 @@
 			managed={data.managed}
 		/>
 	{:else}
-		<form
-			method="GET"
-			action={resolve('/(app)/search')}
-			aria-label="Search organization"
-			class="mb-5 flex flex-col items-stretch gap-3 sm:flex-row sm:items-end"
-		>
-			{#if data.search.q}<input type="hidden" name="q" value={data.search.q} />{/if}
-			{#each data.search.states ?? [] as state (state)}
-				<input type="hidden" name="state" value={state} />
-			{/each}
-			{#each data.search.labels as filter (filter.key + '=' + filter.value)}
-				{@const kept = formLabel(filter)}
-				<input type="hidden" name={kept.name} value={kept.value} />
-			{/each}
-			<div class="min-w-0 flex-1 sm:max-w-lg">
-				<label for="search-organization" class="mb-1.5 block text-sm font-semibold"
-					>Organization</label
+		{#key data.search}
+			{#if data.ranked}
+				{@const ranked = data.ranked}
+				<SearchForm
+					label="Find objects"
+					action={resolve('/(app)/search')}
+					search={ranked.search}
+					errors={ranked.errors}
+					pendingLabel={ranked.pendingLabel}
+					drafts={ranked.results?.drafts_allowed ?? false}
+					{href}
+					scope={ranked.scope}
+					organizations={data.organizationList}
+					type={ranked.type}
+					includeDrafts={ranked.drafts}
+				/>
+				{#if ranked.truncated}<p class="text-sm text-app-muted">
+						The menu shows the first 50 catalogs. All catalogs searches the entire organization.
+					</p>{/if}
+				<PageExpiredNotice />
+				{#if ranked.results}<section aria-labelledby="results" class="mt-4">
+						<div class="flex items-center justify-between gap-3 py-4">
+							<h2 id="results" class="m-0 border-0 p-0 text-base">Results</h2>
+							<span class="mr-auto text-xs text-app-muted"
+								>{ranked.results.items.length}{ranked.results.next_cursor ? '+' : ''} on this page</span
+							>
+							<span class="text-xs text-app-muted"
+								>{ranked.search.q ? 'Sorted by relevance' : 'Sorted by path'}</span
+							>
+						</div>
+						{#if !ranked.results.items.length}
+							<p>No matching objects in this organization.</p>
+							{#if ranked.results.suggestion}<p>
+									Did you mean <a
+										href={href({ ...ranked.search, q: ranked.results.suggestion, cursor: null })}
+										>{ranked.results.suggestion}</a
+									>?
+								</p>{/if}
+						{:else}
+							<ul
+								class="m-0 list-none divide-y divide-app-line rounded-xl border border-app-line p-1"
+							>
+								{#each ranked.results.items as hit (hit.kind + hit.id)}
+									<li
+										class="flex min-w-0 items-start gap-3 rounded-lg px-3 py-4 hover:bg-app-sidebar-hover focus-within:bg-app-sidebar-hover"
+									>
+										<ObjectIcon kind={hit.kind} />
+										<div class="min-w-0 grow">
+											<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+												<a
+													class="font-semibold wrap-anywhere"
+													href={resultHref(hit, ranked.scope.organization)}
+													><Highlighted text={hit.title || hit.path} q={ranked.search.q} /></a
+												>
+												<span
+													class="rounded-md bg-app-sidebar px-2 py-0.5 text-xs text-app-muted capitalize"
+													>{hit.kind}{hit.state ? ' · ' + hit.state : ''}</span
+												>
+												<span class="ml-auto text-xs text-app-muted">{hit.reason}</span>
+											</div>
+											<div class="mt-1 font-mono text-xs wrap-anywhere text-app-muted">
+												{hit.path}
+											</div>
+											{#if hit.excerpt}<p class="mt-1.5 mb-0 text-sm wrap-anywhere">
+													{hit.excerpt}
+												</p>{/if}
+										</div>
+									</li>
+								{/each}
+							</ul>
+							<Pager label="Search results" next={ranked.results.next_cursor} />
+						{/if}
+					</section>
+				{/if}
+			{:else if data.catalogSearch !== null}
+				<CatalogSearch
+					organizations={data.organizationList}
+					data={{ ...data.catalogSearch, roles: data.roles, organizations: data.organizations }}
+				/>
+			{:else if data.organizationSearch !== null}
+				<OrganizationSearch organizations={data.organizationList} data={data.organizationSearch} />
+			{/if}
+		{/key}
+		{#if data.moreOrganizations}<p class="mt-4 text-sm text-app-muted">
+				The menu shows the first 500 organizations and your selection. <a href={resolve('/orgs')}
+					>Browse all organizations</a
 				>
-				<select
-					id="search-organization"
-					name="organization"
-					value={data.organization ?? ''}
-					class="w-full min-w-0 rounded-md border border-app-line-strong bg-app-bg px-3 py-2 text-sm"
-				>
-					{#each data.organizationList as organization (organization.id)}
-						<option value={organization.name}>{displayName(organization)}</option>
-					{/each}
-				</select>
-			</div>
-			<button
-				type="submit"
-				class="self-start rounded-md border border-app-line-strong bg-app-card px-3 py-2 text-sm font-semibold hover:bg-app-hover sm:self-auto"
-				>Choose organization</button
-			>
-		</form>
-		{#if data.moreOrganizations}
-			<p class="mb-4 text-sm text-app-muted">
-				The selector shows the first 500 organizations you can see, plus the selected organization. <a
-					href={resolve('/orgs')}>Browse all organizations</a
-				> to choose another.
-			</p>
-		{/if}
-		{#if data.catalogSearch !== null}
-			<CatalogSearch
-				data={{ ...data.catalogSearch, roles: data.roles, organizations: data.organizations }}
-			/>
-		{:else if data.organizationSearch !== null}
-			<OrganizationSearch data={data.organizationSearch} />
-		{/if}
-		<p class="mt-5 text-xs text-app-muted">
-			Text searches identifiers, titles and descriptions. Labels match exact metadata values. Schema
-			fields and other metadata properties are not searchable yet.
-		</p>
+			</p>{/if}
 	{/if}
 </div>

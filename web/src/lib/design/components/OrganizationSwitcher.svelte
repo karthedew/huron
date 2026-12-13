@@ -41,25 +41,30 @@
 	 * catalogs list reads only a cursor and a notice, which belong to the page that shows them.
 	 */
 	const keptSearch = $derived.by(() => {
-		if (
-			page.route.id !== '/(app)/search' &&
-			page.route.id !== '/(app)/search/all' &&
-			subRoute !== '/search'
-		)
-			return null;
+		if (page.route.id !== '/(app)/search' && subRoute !== '/search') return null;
 		const { search } = readSearch(page.url.searchParams, { drafts: true });
 		return sharedSearch(search, organizations.length);
 	});
 
 	function href(organization: ShellOrganization): string {
-		if (keptSearch && page.route.id === '/(app)/search/all') {
+		if (page.route.id?.startsWith('/(app)/schemas'))
+			return (
+				resolve('/(app)/schemas') + '?' + new URLSearchParams({ organization: organization.name })
+			);
+		if (
+			keptSearch &&
+			page.route.id === '/(app)/search' &&
+			(page.url.searchParams.has('type') || !page.url.search)
+		) {
 			const params = searchParams(keptSearch);
 			params.set('organization', organization.name);
-			const type = page.url.searchParams.get('type');
-			if (type && ['namespace', 'catalog', 'collection', 'schema'].includes(type))
+			const type = page.url.searchParams.get('type') || 'all';
+			if (type && ['all', 'namespace', 'catalog', 'collection', 'schema'].includes(type))
 				params.set('type', type);
 			if (page.url.searchParams.get('drafts') === '1') params.set('drafts', '1');
-			return resolve('/(app)/search/all') + '?' + params;
+			if (type === 'collection' && page.url.searchParams.get('match') === 'exact')
+				params.set('match', 'exact');
+			return resolve('/(app)/search') + '?' + params;
 		}
 		if (keptSearch !== null) return organizationSearchHref(organization.name, keptSearch);
 		const overview = resolve(ORGANIZATION_ROUTE, { org: organization.name });

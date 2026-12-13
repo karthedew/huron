@@ -32,6 +32,9 @@ export type Deployment = import('./openapi').CapabilitiesOut;
 export type StorageOperation = import('./openapi').OperationOut;
 export type StorageFiles = import('./openapi').FilesOut;
 export type SchemaComparison = import('./openapi').Comparison;
+export type SchemaPreview = Omit<import('./openapi').SchemaPreview, 'resolved'> & {
+	resolved: JsonSchemaDocument;
+};
 export type Discovery = import('./openapi').DiscoveryOut;
 export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;

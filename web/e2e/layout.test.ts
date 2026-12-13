@@ -290,12 +290,8 @@ for (const viewport of [VIEWPORTS.phone, { width: 1440, height: 500 }]) {
 		await page.goto('/account');
 		const main = page.getByRole('main');
 		const signOut = main.getByRole('button', { name: 'Sign out', exact: true });
-		// Focus starts on the element after the button: the first role's link, to an organization
-		// that grants dave's groups in all its catalogs.
-		await main
-			.getByRole('region', { name: 'Roles' })
-			.getByRole('link', { name: 'Earth Science' })
-			.focus();
+		// The first theme choice follows Sign out in keyboard order.
+		await main.getByRole('button', { name: 'Light', exact: true }).focus();
 		// Scrolled until the button is inside the viewport but partly under the 64px header:
 		// browsers scroll a focused element only when it leaves the viewport less its scroll
 		// padding.

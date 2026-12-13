@@ -12,6 +12,7 @@ from huron.applications.api.routes.v1.schema.catalogs import CatalogPatch
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.organizations import OrganizationIn, OrganizationOut
 from huron.applications.api.routes.v1.schema.schemas import SchemaIn, SchemaOut
+from huron.core.lake.schemas.changes import SchemaPreview
 
 __all__ = ["router"]
 
@@ -95,9 +96,29 @@ async def publish_organization_schema(
 ) -> SchemaOut:
     """Publish the next version of a named schema in the organization."""
     entry = await lake.schemas.publish(
-        actor, organization, body.name, body.extends_id, body.document
+        actor,
+        organization,
+        body.name,
+        body.extends_id,
+        body.document,
+        expected_version=body.expected_version,
     )
     return SchemaOut.model_validate(entry.as_dict())
+
+
+@router.post("/{organization}/schemas/preview")
+async def preview_organization_schema(
+    organization: str, body: SchemaIn, actor: ActorDep, lake: LakeDep
+) -> SchemaPreview:
+    """Preview an organization version and the direct uses of its predecessor."""
+    return await lake.schemas.preview(
+        actor,
+        organization,
+        body.name,
+        body.extends_id,
+        body.document,
+        expected_version=body.expected_version,
+    )
 
 
 @router.post("/{organization}/schemas/validate")

@@ -91,7 +91,7 @@ Allow exact name filtering and the latest version per name. Compare resolved ver
 List only visible catalog assignments and direct pins. The validation action checks publication rules without writing a version.
 
 **Accepted amendment (2026-12-12, organization search).** Keep existing collection search links.
-Use `/search/all` and the authenticated suggestions route for ranked organization results.
+Use `/search` and the authenticated suggestions route for ranked organization results.
 Both use the same API search. Include at most five quick matches. Discard superseded requests.
 Keep the search field usable without scripts. Construct local links from the result type and identifier.
 Limit result titles to 200 characters and excerpts to 300. Keep draft access specific to each catalog.
@@ -1559,3 +1559,49 @@ component left unused; all legacy routes (`admin`, `browse`, `polaris`, `setting
   results, CLI hint), switcher keeps search sub-route; unit + e2e; visual QA.
 - **S5 Docs & dev stack** — section 9.
 - **S6 Final review** — multi-lens review of the whole change, fixes, full gate, visual QA.
+
+## Shell, search and account settings
+
+**Accepted amendment (2026-12-12).** This update changes sections 3.9, 4.1 and 5.
+
+- The sidebar and toolbar open `/search`. Suggestions and results use the same discovery API.
+  Users can filter by organization, type, catalog and label. The catalog menu lists up to 50 choices.
+  The search covers all visible catalogs unless the user selects one.
+  The same form offers exact text and state filters when users select Collection.
+  Existing collection URLs keep their exact search behavior. The former `/search/all` route redirects to ranked search.
+  Both modes keep the text, labels and scope when users change the match option.
+- The sidebar uses 36 px rows. A pair of braces identifies schemas throughout the interface.
+  The public documentation matches the toolbar background, height, logo size and desktop search position.
+  It keeps Pagefind and the link to the catalog. It requires no session.
+- Account settings link to profile, appearance, access, service details and the CLI.
+  The toolbar and Appearance share the theme preference for this browser.
+- After a token rejection, both sign-in links request a new login from the identity provider.
+  Other sign-ins retain single sign-on. Huron checks token expiration on every sign-in.
+
+## Schema explorer
+
+**Accepted amendment (2026-12-12).** This update changes sections 4.1 and 5.1.
+The registry opens the remembered organization or the first visible organization.
+The toolbar changes the organization without leaving Schemas.
+The in-page explorer groups the current page by name. It opens the selected version on detail pages.
+The filter matches names on the current page. Submit a complete name to search across pages.
+Organization administrators and platform administrators can open New schema for that organization.
+Shared bases remain available for inspection. With no visible organizations, the registry opens the shared bases.
+The migration proposal does not change the registry or the rules for validation.
+
+**Accepted amendment (2026-12-12).** The explorer lists both sources above the filter.
+The organization name comes first. Shared bases come second. A check mark identifies the active source.
+The tree and filter apply to that source. Select a source to clear the filter and open its first page.
+An organization with its own root uses that root for new catalogs and schema publication.
+Shared bases remain available for historical reads.
+
+**Accepted amendment (2026-12-12, publication).** This update changes sections 4 and 5.1.
+The Schema tabs link to the assigned versions. Version history and inheritance have separate links.
+New schema starts an independent base or extends an exact version.
+New version opens `/manage/schema?org=<name>&series=<schema>` with the latest authored document and parent.
+Keep the name fixed and show the proposed number. Direct authors to the CLI above the editor limit of 65,536 characters.
+Use the request's HuronApi for exact JSON reads, preview and publication.
+Review version shows the resolved rules, changes and counts of direct uses of the previous version.
+Bind the review to the draft and the expected latest version. Require a new review after a conflict.
+Only Publish version writes a registry entry. No assignment, pin or child follows a publication automatically.
+New catalogs use the latest local huron-base or the platform default until adoption.

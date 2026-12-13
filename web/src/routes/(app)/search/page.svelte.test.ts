@@ -19,6 +19,7 @@ function show(catalog = false, noOrganizations = false) {
 	const search = { ...emptySearch(), q: 'wind' };
 	const common = {
 		...catalogPageData(),
+		ranked: null,
 		organizationList: [HELIO, GEO],
 		moreOrganizations: false,
 		selectedOrganization: HELIO,
@@ -98,11 +99,13 @@ describe('the central Search workspace', () => {
 			'/search?catalog=heliophysics&q=wind&cursor=c2'
 		);
 	});
-	it('states the API search limits without offering unavailable schema filters', () => {
+	it('switches between ranked results and state filters in the same form', async () => {
 		show();
-		expect(
-			screen.getByText(/Schema fields and other metadata properties are not searchable yet/)
-		).toBeInTheDocument();
+		const type = screen.getByRole('combobox', { name: 'Object type' });
+		expect(type).toHaveValue('collection');
+		await fireEvent.change(type, { target: { value: 'all' } });
+		expect(screen.queryByRole('checkbox', { name: 'Active' })).toBeNull();
+		expect(screen.getByRole('searchbox')).toHaveValue('wind');
 	});
 	it('explains why an account has no collections to search', () => {
 		show(false, true);

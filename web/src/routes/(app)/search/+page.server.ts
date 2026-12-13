@@ -1,7 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { match as segment } from '../../../params/segment';
 import { ORGANIZATION_LIMIT, shellOrganization } from '$lib/organizations';
-import { readSearch } from '$lib/search';
+import { SEARCH_PAGE_SIZE } from '$lib/paging';
+import { readSearch, labelText, hasErrors } from '$lib/search';
 import { requestCookies } from '$lib/server/cookies';
 import { api, guarded } from '$lib/server/guard';
 import { searchCatalog } from '$lib/server/catalog-search';
@@ -13,6 +14,11 @@ import type { PageServerLoad } from './$types';
 export const load = (async (event) => {
 	const client = api(event);
 	const params = event.url.searchParams;
+	const type = params.get('type') || 'all';
+	if (!['all', 'collection', 'catalog', 'namespace', 'schema'].includes(type)) error(400);
+	const ranked = params.has('type')
+		? !(type === 'collection' && params.get('match') === 'exact')
+		: params.size === 0;
 	const requestedOrganization = scopeName(params, 'organization');
 	const requestedCatalog = scopeName(params, 'catalog');
 	const visible = await guarded(event, client.organizations({ limit: ORGANIZATION_LIMIT }));
@@ -38,6 +44,7 @@ export const load = (async (event) => {
 		return {
 			organization,
 			organizationList,
+			ranked: null,
 			moreOrganizations,
 			selectedOrganization: null,
 			scope: null,
@@ -64,12 +71,40 @@ export const load = (async (event) => {
 		catalogs: choices.map(({ name, display_name }) => ({ name, display_name }))
 	};
 	const common = {
+		ranked: null,
 		organization,
 		organizationList,
 		moreOrganizations,
 		selectedOrganization: shellOrganization(selectedOrganization),
 		scope
 	};
+	if (ranked) {
+		const { search, errors, pendingLabel } = read;
+		const drafts = params.get('drafts') === '1';
+		const labels = search.labels.map(labelText);
+		if (new Set(search.labels.map((filter) => filter.key)).size < labels.length)
+			errors.label = 'Use each label key only once.';
+		const results = hasErrors(errors)
+			? null
+			: await guarded(
+					event,
+					client.discover(organization, search.q, {
+						kind: type === 'all' ? '' : type,
+						catalog: catalog?.name,
+						drafts,
+						labels,
+						cursor: search.cursor,
+						limit: SEARCH_PAGE_SIZE
+					})
+				);
+		return {
+			...common,
+			search,
+			catalogSearch: null,
+			organizationSearch: null,
+			ranked: { search, type, errors, pendingLabel, drafts, results, truncated, scope }
+		};
+	}
 	if (catalog !== null) {
 		const result = await searchCatalog({ ...event, params: { catalog: catalog.name } });
 		return {

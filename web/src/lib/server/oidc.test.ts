@@ -576,6 +576,18 @@ describe('startSignIn', () => {
 		expect(h.cookies.writes).toEqual([]);
 	});
 
+	it.each([
+		['', null],
+		['?reauth=1', 'login'],
+		['?reauth=other', null]
+	])('requests fresh credentials only on retry %s', async (suffix, expected) => {
+		const h = harness();
+		h.idp.discovery = () =>
+			jsonResponse({ ...DISCOVERY_DOCUMENT, authorization_endpoint: ISSUER + '/authorize' });
+		const destination = await startSignIn(request(h, '/auth/login' + suffix), h.deps);
+		expect(new URL(destination).searchParams.get('prompt')).toBe(expected);
+	});
+
 	it('leaves returnTo out of the error redirect when it is the default', async () => {
 		const h = harness();
 		h.idp.discovery = () => new Response(null, { status: 500 });

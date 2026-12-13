@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
-from huron.core.lake.lookups import find_organization, page_of
-from huron.core.lake.schemas.changes import Comparison, compare
+from huron.core.lake.errors import NameTaken, VersionConflict
+from huron.core.lake.lookups import check_version, find_organization, page_of
+from huron.core.lake.schemas.changes import Comparison, SchemaPreview, compare
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
@@ -36,6 +38,25 @@ class SchemaResolver:
 
     def __init__(self) -> None:
         self._cache: OrderedDict[uuid.UUID, dict[str, Any]] = OrderedDict()
+
+    async def for_assignment(
+        self, store: SchemaStore, organization_id: uuid.UUID, schema_id: uuid.UUID | None
+    ) -> SchemaEntry:
+        """Check a new catalog assignment or pin. An omitted catalog version uses the default."""
+        if schema_id is None:
+            base = await _local_root(store, organization_id) or await store.latest(
+                None, BASE_SCHEMA_NAME
+            )
+            if base is None:
+                raise NotFound("the base schema is not installed", {"schema": BASE_SCHEMA_NAME})
+            return base
+        entry = await store.get(schema_id)
+        if entry is None:
+            raise NotFound("schema not found", {"schema": str(schema_id)})
+        if entry.organization_id not in (None, organization_id):
+            raise SchemaScope("select a schema of this organization", {"schema": str(schema_id)})
+        await _check_lineage(store, organization_id, entry)
+        return entry
 
     async def resolve(self, store: SchemaStore, schema_id: uuid.UUID) -> dict[str, Any]:
         """The composed document of ``schema_id`` and every entry it extends."""
@@ -111,13 +132,18 @@ class SchemaRegistry:
         name: str,
         extends_id: uuid.UUID | None,
         document: dict[str, Any],
+        *,
+        expected_version: int = 0,
     ) -> SchemaEntry:
-        """Publish the next version of ``name`` in the organization (or platform when ``None``)."""
+        """Publish only after the reviewed version. Zero starts a new series."""
         async with self._uow.transaction() as tx:
+            if organization is not None and expected_version == 0:
+                # Existing versions already prevent deletion of their organization.
+                await tx.lock_bootstrap()
             organization_id, _ = await self._prepare(
                 tx, actor, organization, name, extends_id, document
             )
-            latest = await tx.schemas.latest(organization_id, name)
+            latest = await _reviewed_latest(tx.schemas, organization_id, name, expected_version)
             entry = SchemaEntry(
                 id=new_id(),
                 organization_id=organization_id,
@@ -128,7 +154,11 @@ class SchemaRegistry:
                 created_at=self._clock.now(),
                 created_by=actor.subject,
             )
-            await tx.schemas.insert(entry)
+            try:
+                await tx.schemas.insert(entry)
+            except NameTaken as error:
+                # Another publisher won the unique (scope, name, version) slot after our read.
+                raise VersionConflict(entry.version) from error
             await AuditWriter(tx.audit, self._clock).record(
                 actor,
                 Action.SCHEMA_PUBLISH,
@@ -138,6 +168,35 @@ class SchemaRegistry:
                 detail={"name": name, "version": entry.version},
             )
             return entry
+
+    async def preview(
+        self,
+        actor: Actor,
+        organization: str | None,
+        name: str,
+        extends_id: uuid.UUID | None,
+        document: dict[str, Any],
+        *,
+        expected_version: int = 0,
+    ) -> SchemaPreview:
+        """Compare the proposal with the latest publication, independent of its parent."""
+        async with self._uow.transaction() as tx:
+            organization_id, resolved = await self._prepare(
+                tx, actor, organization, name, extends_id, document
+            )
+            latest = await _reviewed_latest(tx.schemas, organization_id, name, expected_version)
+            if latest is None:
+                return SchemaPreview(resolved, Comparison(None, 1, ()), None, 0, 0, 0)
+            before = await self._resolver.resolve(tx.schemas, latest.id)
+            usage = await tx.schemas.usage(latest.id)
+            return SchemaPreview(
+                resolved,
+                compare(latest.version, latest.version + 1, before, resolved),
+                str(latest.id),
+                usage.catalogs,
+                usage.pins,
+                usage.children,
+            )
 
     async def validate(
         self,
@@ -191,7 +250,7 @@ class SchemaRegistry:
         """The composed document of an entry the actor may see."""
         await self.get(actor, schema_id)
         async with self._uow.transaction() as tx:
-            return await self._resolver.resolve(tx.schemas, schema_id)
+            return deepcopy(await self._resolver.resolve(tx.schemas, schema_id))
 
     async def list(
         self,
@@ -251,13 +310,11 @@ class SchemaRegistry:
         document: dict[str, Any],
     ) -> dict[str, Any]:
         if extends_id is None:
-            if organization_id is None and name == BASE_SCHEMA_NAME:
-                return document
-            raise SchemaIncompatible(
-                f"every schema must extend {BASE_SCHEMA_NAME}"
-                f" or a schema that extends {BASE_SCHEMA_NAME}",
-                {"name": name},
-            )
+            if organization_id is None and name != BASE_SCHEMA_NAME:
+                raise SchemaIncompatible("select a platform parent version", {"name": name})
+            return compose({}, document)
+        if name == BASE_SCHEMA_NAME:
+            raise SchemaScope("huron-base cannot have a parent", {})
         parent = await store.get(extends_id)
         if parent is None:
             raise NotFound("parent schema not found", {"schema": str(extends_id)})
@@ -266,7 +323,38 @@ class SchemaRegistry:
                 "a schema can extend only platform schemas or the schemas of its own organization",
                 {"extends_id": str(extends_id)},
             )
+        if organization_id is not None:
+            await _check_lineage(store, organization_id, parent)
         return compose(await self._resolver.resolve(store, extends_id), document)
+
+
+async def _local_root(store: SchemaStore, organization_id: uuid.UUID) -> SchemaEntry | None:
+    """Return the organization's installed root, ignoring legacy children with the same name."""
+    entry = await store.latest(organization_id, BASE_SCHEMA_NAME)
+    return entry if entry and entry.extends_id is None else None
+
+
+async def _check_lineage(
+    store: SchemaStore, organization_id: uuid.UUID, entry: SchemaEntry
+) -> None:
+    """Keep new references within the organization after it adopts a local root."""
+    if not await _local_root(store, organization_id):
+        return
+    while entry.organization_id == organization_id and entry.extends_id:
+        parent = await store.get(entry.extends_id)
+        if parent is None:
+            raise NotFound("parent schema not found", {"schema": str(entry.extends_id)})
+        entry = parent
+    if entry.organization_id != organization_id:
+        raise SchemaScope("select a schema with all parents in this organization", {})
+
+
+async def _reviewed_latest(
+    store: SchemaStore, organization_id: uuid.UUID | None, name: str, expected_version: int
+) -> SchemaEntry | None:
+    latest = await store.latest(organization_id, name)
+    check_version(latest.version if latest else 0, expected_version)
+    return latest
 
 
 def _schema_cursor(cursor: str | None) -> tuple[str, int] | None:

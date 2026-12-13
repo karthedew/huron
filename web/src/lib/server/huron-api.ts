@@ -13,6 +13,7 @@ import type {
 	OrganizationIn,
 	SchemaIn,
 	SchemaComparison,
+	SchemaPreview,
 	StorageOperation,
 	StorageFiles,
 	RecomputeOut,
@@ -352,6 +353,17 @@ export class HuronApi {
 		return this.#get(['platform', 'schemas'], schemaQuery(page), pageOf(schemaEntry));
 	}
 
+	/** Read the latest authored version for editing, with the original integer digits. */
+	async latestSchema(org: string, name: string): Promise<SchemaEntry | null> {
+		const page = await this.#get(
+			schemaRegistry(org),
+			schemaQuery({ name, latest: true, limit: 1 }),
+			pageOf(schemaEntry),
+			{ exact: true }
+		);
+		return page.items[0] ?? null;
+	}
+
 	/** A visible registry entry; exact reads keep the authored document's integer digits. */
 	schema(id: string, options: RequestOptions = {}): Promise<SchemaEntry> {
 		return this.#get(['schemas', id], [], schemaEntry, options);
@@ -434,10 +446,11 @@ export class HuronApi {
 		);
 	}
 
+	/** Resolve a document without comparing or publishing it. */
 	validateSchema(org: string, body: SchemaIn) {
 		return this.#write(
 			'POST',
-			org ? ['organizations', org, 'schemas', 'validate'] : ['platform', 'schemas', 'validate'],
+			[...schemaRegistry(org), 'validate'],
 			body,
 			schemaDocument,
 			undefined,
@@ -446,13 +459,22 @@ export class HuronApi {
 		);
 	}
 
-	publishSchema(org: string, body: SchemaIn) {
+	/** Check a proposed version and compare it to the reviewed series without publishing. */
+	previewSchema(org: string, body: SchemaIn) {
 		return this.#write(
 			'POST',
-			org ? ['organizations', org, 'schemas'] : ['platform', 'schemas'],
+			[...schemaRegistry(org), 'preview'],
 			body,
-			schemaEntry
+			schemaPreview,
+			undefined,
+			[],
+			true
 		);
+	}
+
+	/** Publish only against the reviewed version of the named series. */
+	publishSchema(org: string, body: SchemaIn) {
+		return this.#write('POST', schemaRegistry(org), body, schemaEntry);
 	}
 
 	assignSchema(name: string, schema_id: string, tag: string, preview: boolean) {
@@ -696,6 +718,10 @@ function checkSegment(segment: string): string {
 		});
 	}
 	return segment;
+}
+
+function schemaRegistry(org: string) {
+	return org ? ['organizations', org, 'schemas'] : ['platform', 'schemas'];
 }
 
 function schemaQuery({ name, latest, ...page }: SchemaQuery): Query {
@@ -1015,6 +1041,18 @@ const comparison: Decoder<SchemaComparison> = (value, path) => {
 				};
 			})
 		)
+	};
+};
+
+const schemaPreview: Decoder<SchemaPreview> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		comparison: f.get('comparison', comparison),
+		resolved: f.object('resolved'),
+		latest_id: f.nullableString('latest_id'),
+		catalogs: f.integer('catalogs'),
+		pins: f.integer('pins'),
+		children: f.integer('children')
 	};
 };
 

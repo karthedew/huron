@@ -108,7 +108,7 @@ async def test_schemas_and_assignment(seeded_api: Service) -> None:
     assert invalid.json()["code"] == "SCHEMA_INVALID"
     platform_publish = await c.post(
         "/api/v1/platform/schemas",
-        json={"name": "huron-base", "document": document},
+        json={"name": "huron-base", "document": document, "expected_version": 1},
         headers=await seeded_api.headers("alice"),
     )
     assert platform_publish.json()["version"] == 2

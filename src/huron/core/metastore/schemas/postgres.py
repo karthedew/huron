@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from huron.core.lake.schemas.models import SchemaEntry
+from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
 from huron.core.metastore.rows import Db, unique
 
 if TYPE_CHECKING:
@@ -57,6 +57,17 @@ class PostgresSchemas:
             name,
         )
         return None if row is None else SchemaEntry(**row)
+
+    async def usage(self, schema_id: uuid.UUID) -> SchemaUsage:
+        """Count direct references to a version in one statement."""
+        row = await self._db.fetchrow(
+            "select (select count(*) from huron.catalogs where schema_id = $1) as catalogs,"
+            " (select count(*) from huron.collections where schema_id = $1) as pins,"
+            " (select count(*) from huron.schemas where extends_id = $1) as children",
+            schema_id,
+        )
+        assert row is not None
+        return SchemaUsage(**row)
 
     async def list(
         self,

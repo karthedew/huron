@@ -10,7 +10,7 @@ The service keeps the metadata in its PostgreSQL database. The database is the s
 The schema that validates the metadata of one collection comes from these parts:
 
 ```text
-  huron-base v1            platform schema, seeded by the service
+  huron-base v1            organization base in this example
         ▲
         │ extends
   helio-obs v2             organization schema (optional)
@@ -25,7 +25,9 @@ The schema that validates the metadata of one collection comes from these parts:
 
 In this figure, `helio-obs` is an example name. `extends` and the override use the same
 composition rules ([How extends composes schemas](#how-extends-composes-schemas)). The service composes the chain
-from `huron-base` down to the collection.
+from the chosen base down to the collection. An organization can have several independent bases.
+Every collection needs a JSON object of at most 1 MiB. Only the selected rules require specific fields.
+For example, `{"type":"object"}` accepts empty metadata. Huron can show the collection identifier without a title.
 
 ## The schema registry
 
@@ -35,7 +37,7 @@ A registry entry is one version of a named schema. Each entry has these parts:
 - a version, which the service sets. It is one more than the highest version of that name in that
   scope. The first version is 1.
 - a scope: the platform, or one organization.
-- the ID of the entry that it extends. Only the platform schema `huron-base` extends nothing.
+- an optional parent ID. It selects the exact version that supplies inherited rules.
 - the schema document.
 
 The service never changes an entry after it publishes it. To change a schema, publish a new
@@ -44,9 +46,10 @@ version. A new version changes no catalog ([Assigning a schema to a catalog](#as
 | Action | Command | Role |
 | --- | --- | --- |
 | Publish a platform schema | `huron adm publish schema platform <name> <file> --extends <id>` | Platform Admin |
-| Publish an organization schema | `huron adm publish schema <org> <name> <file> --extends <id>` | Org Admin |
+| Start an organization schema | `huron adm publish schema <org> <name> <file> [--extends <id>]` | Org Admin |
 | List the schemas | `huron get schemas [org]` | See below |
 | Show one entry | `huron describe schema <id>` | See below |
+| Export the authored document | `huron -o json describe schema <id> --authored` | See below |
 | Show the composed document | `huron describe schema <id> --resolved` | See below |
 
 `huron get schemas` without an organization lists the platform schemas. Each user with a login can
@@ -54,8 +57,22 @@ see the platform schemas. The schemas of an organization are visible to the user
 that organization. The listing sorts the entries by name, with the newest version of each name
 first. Its columns are `ID`, `NAME`, `VERSION`, `SCOPE` and `EXTENDS`.
 
-`--extends` takes the ID of an entry. To find the ID of `huron-base`, run `huron get schemas`. A
-successful publish prints `published <name> v<version> (<id>)`.
+## Publishing another version
+
+The version number records history. The parent supplies rules. For example, v3 can keep the same parent as v2.
+To adopt a newer parent, select its exact ID with `--extends`. Omit this option to publish an independent base.
+The authored document contains only the rules you wrote. The resolved document also includes inherited rules.
+
+1. Find the latest entry with `huron get schemas <org> --name <name> --latest`.
+2. Export the authored document. Edit that file and decide which parent, if any, to use.
+3. Add `--expected-version 2 --preview` to the publish command if v2 is latest.
+   Check the resolved rules, the changes and the direct uses of v2.
+4. Repeat the same command without `--preview` to create v3.
+
+The default expected version is zero. It only permits a new name in that scope.
+If another publisher wins the race, Huron refuses the stale version with HTTP 412.
+Review the latest document before you retry. The [user guide](../user-guide.md) includes a command example.
+Publishing leaves existing catalogs, collection pins and child versions on their original IDs.
 
 ## The allowed subset of JSON Schema
 
@@ -82,10 +99,11 @@ document outside the subset with `SCHEMA_INVALID`, and `context.problems` lists 
 
 ## How extends composes schemas
 
-Each schema except `huron-base` extends one other entry. Thus each organization schema extends
-`huron-base`, directly or through other entries. An organization schema can extend a platform
-schema or a schema of the same organization. Composition puts the child on top of the parent with
-these rules:
+An organization schema can start without a parent or extend one version in the same organization.
+After an organization adopts its own `huron-base`, all ancestors of new references must belong to that organization.
+Until then, it can also use platform versions. Existing versions stay readable.
+At platform scope, only `huron-base` can have no parent. In both scopes, `huron-base` must have no parent.
+Composition puts the child on top of the parent with these rules:
 
 1. The properties merge. When the child defines a property that the parent also defines, the
    definition of the child replaces the full definition of the parent.
@@ -104,8 +122,8 @@ A child that sets only `type: string` and `maxLength: 80` removes the minimum le
 To keep a nonempty title, the child must also set `minLength: 1`. Composition replaces a property
 definition as a whole, rather than combining its individual constraints.
 
-The service refuses a schema that breaks rule 4 with `SCHEMA_INCOMPATIBLE`. It also refuses a
-schema without a parent with that code. It refuses a parent of another organization with
+The service refuses a schema that breaks rule 4 with `SCHEMA_INCOMPATIBLE`.
+It refuses a parent of another organization with
 `SCHEMA_SCOPE`.
 
 `huron-base` v1 requires two fields and offers seven more:
@@ -125,19 +143,21 @@ schema without a parent with that code. It refuses a parent of another organizat
 ## Assigning a schema to a catalog
 
 Each catalog uses exactly one registry entry, at one version. `huron create catalog --schema <id>`
-sets that entry. Without `--schema`, the catalog uses the newest version of `huron-base`.
+sets that entry. Without `--schema`, the catalog uses the newest local base named `huron-base`.
+Organizations without that base use the platform default. Creating another base does not change the default.
 `huron describe catalog` shows the name, version and ID of the schema of the catalog.
 
 A new version of a schema changes no catalog. To use a new version, a Catalog Admin, or a role
 above it, assigns it:
 
 ```bash
+huron adm assign schema <schema_id> --preview           # check the current catalog
 huron adm assign schema <schema_id>                     # the current catalog
 huron adm assign schema <schema_id> --catalog geoscience
 ```
 
-The entry must be a platform schema or a schema of the organization of the catalog. Otherwise the
-service refuses it with `SCHEMA_SCOPE`.
+The same organization and ancestry rules apply to assignments, pins and parents.
+The service refuses an entry outside the permitted scope with `SCHEMA_SCOPE`.
 
 The assignment re-validates the collections of the catalog in the same transaction:
 
@@ -154,7 +174,7 @@ The CLI prints the counts, for example
 ## Pinning a registry version on a collection
 
 Use `huron create collection <identifier> --schema <id>` or `huron set schema <id> <identifier>`.
-The ID selects one platform version or one version in the catalog's organization.
+The ID selects one permitted version.
 Publishing another version changes neither the pin nor the catalog requirement.
 
 The effective document combines catalog fields, pinned fields and the inline override in that order.

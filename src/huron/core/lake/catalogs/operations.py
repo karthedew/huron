@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -11,11 +12,9 @@ from huron.core.lake.catalogs.models import Catalog, CatalogView
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_organization
-from huron.core.lake.schemas.errors import SchemaScope
-from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
-from huron.pkg.errors import Invalid, NotFound
+from huron.pkg.errors import Invalid
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
 from huron.schema.naming import check_segment
@@ -24,7 +23,6 @@ if TYPE_CHECKING:
     import uuid
 
     from huron.core.lake.schemas.completeness import Completeness, RecomputeResult
-    from huron.core.lake.schemas.models import SchemaEntry
     from huron.core.lake.schemas.registry import SchemaResolver
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
@@ -64,7 +62,7 @@ class Catalogs:
             await tx.lock_bootstrap()
             owner = await find_organization(tx, authz, actor, organization)
             await authz.require(actor, Privilege.CATALOG_CREATE, Scope.organization(owner.id))
-            schema = await _schema_for(tx, owner.id, schema_id)
+            schema = await self._resolver.for_assignment(tx.schemas, owner.id, schema_id)
             catalog = Catalog(
                 id=new_id(),
                 organization_id=owner.id,
@@ -198,7 +196,9 @@ class Catalogs:
             await authz.require(actor, Privilege.SCHEMA_ASSIGN, Scope.catalog(catalog.id))
             if expected is not None and (await _view(tx, catalog)).fingerprint() != expected:
                 raise VersionConflict(catalog.version)
-            schema = await _schema_for(tx, catalog.organization_id, schema_id)
+            schema = await self._resolver.for_assignment(
+                tx.schemas, catalog.organization_id, schema_id
+            )
             updated = replace(catalog, schema_id=schema.id, version=catalog.version + 1)
             if preview:
                 result = await self._completeness.recompute(tx, actor, updated, preview=True)
@@ -220,7 +220,7 @@ class Catalogs:
         """The catalog's composed schema document."""
         async with self._uow.transaction() as tx:
             catalog = await self._readable(tx, actor, name)
-            return await self._resolver.resolve(tx.schemas, catalog.schema_id)
+            return deepcopy(await self._resolver.resolve(tx.schemas, catalog.schema_id))
 
     async def _save_details(
         self, tx: Transaction, actor: Actor, current: Catalog, candidate: Catalog
@@ -262,22 +262,3 @@ async def _view(tx: Transaction, catalog: Catalog) -> CatalogView:
         count,
         await tx.directories.get(catalog.id) is not None,
     )
-
-
-async def _schema_for(
-    tx: Transaction, organization_id: uuid.UUID, schema_id: uuid.UUID | None
-) -> SchemaEntry:
-    if schema_id is None:
-        base = await tx.schemas.latest(None, BASE_SCHEMA_NAME)
-        if base is None:
-            raise NotFound("the base schema is not installed", {"schema": BASE_SCHEMA_NAME})
-        return base
-    schema = await tx.schemas.get(schema_id)
-    if schema is None:
-        raise NotFound("schema not found", {"schema": str(schema_id)})
-    if schema.organization_id not in (None, organization_id):
-        raise SchemaScope(
-            "a catalog can use only platform schemas or the schemas of its organization",
-            {"schema": str(schema_id)},
-        )
-    return schema

@@ -4,6 +4,7 @@
 
 	import { resolve } from '$app/paths';
 	import SchemaTable from '$design/components/SchemaTable.svelte';
+	import SchemaVersionLink from '$design/components/SchemaVersionLink.svelte';
 	import { identifierInCatalog } from '$lib/explorer';
 	import { pageTitle } from '$lib/title';
 	import type { PageProps } from './$types';
@@ -43,12 +44,10 @@
 		>{#if data.override}{' '}with this collection's override{/if}
 	</h2>
 	<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
-		The catalog requires {data.catalog.schema.name} v{data.catalog.schema.version}.
-		{#if collection.schemaId}This collection also pins <a
-				class="underline"
-				href={resolve('/(app)/schemas/[id=uuid]', { id: collection.schemaId })}
-				>{collection.schema.name} v{collection.schema.version}</a
-			>.{/if}
+		The catalog requires <SchemaVersionLink schema={data.catalog.schema} />.
+		{#if collection.schemaId}This collection also pins <SchemaVersionLink
+				schema={{ id: collection.schemaId, ...collection.schema }}
+			/>.{/if}
 		{#if data.override}This collection has an inline override.{/if}
 	</p>
 	{#if data.schema}

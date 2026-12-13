@@ -48,11 +48,12 @@
 		}
 	];
 
-	const signInHref = $derived(
-		data.returnTo === '/'
-			? resolve('/auth/login')
-			: resolve(`/auth/login?returnTo=${encodeURIComponent(data.returnTo)}`)
-	);
+	const signInHref = $derived.by(() => {
+		const params = new URLSearchParams();
+		if (data.returnTo !== '/') params.set('returnTo', data.returnTo);
+		if (data.error === 'token_rejected') params.set('reauth', '1');
+		return params.size ? resolve(`/auth/login?${params}`) : resolve('/auth/login');
+	});
 </script>
 
 <svelte:head><title>Sign in · Huron</title></svelte:head>

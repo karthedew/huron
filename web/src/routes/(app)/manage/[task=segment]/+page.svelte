@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { ArrowLeft, Check } from '@lucide/svelte';
-	import SchemaTable from '$design/components/SchemaTable.svelte';
+	import SchemaEditor from '$design/components/SchemaEditor.svelte';
+	import SchemaPicker from '$design/components/SchemaPicker.svelte';
+	import SchemaReview from '$design/components/SchemaReview.svelte';
 	import Field from '$design/components/ui/Field.svelte';
 	import { tasks, roleLabels } from '$lib/management';
 	import { pageTitle } from '$lib/title';
@@ -10,6 +12,10 @@
 	const task = $derived(data.task);
 	const info = $derived(tasks[task]);
 	const values = $derived(form?.values ?? {});
+	const title = $derived(data.latest ? 'New version' : info[0]);
+	const outdated = $derived(!!form?.review && form.review.latest_id !== (data.latest?.id ?? null));
+	const review = $derived(!outdated && form?.review ? form.review : null);
+	const tooLarge = $derived(data.latest?.document === null);
 	const target = $derived(
 		[data.org, data.catalog, data.identifier || data.path].filter(Boolean).join(' / ') || 'Platform'
 	);
@@ -36,8 +42,12 @@
 				catalog,
 				path
 			});
-		if (task === 'schema')
-			return resolve('/(app)/schemas') + (org ? '?organization=' + encodeURIComponent(org) : '');
+		if (task === 'schema') {
+			const scope = '?organization=' + encodeURIComponent(org);
+			return data.latest
+				? resolve('/(app)/schemas/[id=uuid]', { id: data.latest.id }) + (org ? scope : '')
+				: resolve('/(app)/schemas') + scope;
+		}
 		if (task === 'assign')
 			return resolve('/(app)/catalogs/[catalog=segment]/(overview)/schema', { catalog });
 		if (task === 'access') {
@@ -54,14 +64,27 @@
 	let pending = $state(false);
 </script>
 
-<svelte:head><title>{pageTitle(info[0], target)}</title></svelte:head>
-<div class="mx-auto w-full max-w-2xl py-1 md:py-5">
+<svelte:head><title>{pageTitle(title, target)}</title></svelte:head>
+<div class="mx-auto w-full min-w-0 max-w-2xl py-1 md:py-5">
 	<a class="inline-flex max-w-full items-center gap-2 text-sm wrap-anywhere" href={back}>
-		<ArrowLeft size={16} class="shrink-0" />{target}
+		<ArrowLeft size={16} class="shrink-0" />{target}{data.latest
+			? ' / ' + data.latest.name + ' v' + data.latest.version
+			: ''}
 	</a>
 	<header class="mt-4 mb-6 border-b border-app-line pb-5">
-		<h1>{info[0]}</h1>
-		<p class="mt-2 mb-0 text-sm leading-6 text-app-muted">{info[2]}</p>
+		<h1>{title}</h1>
+		{#if review}
+			<p class="mt-2 mb-0 text-sm leading-6 text-app-muted">
+				Check the resolved rules before you publish.
+			</p>
+		{:else if data.latest}
+			<p class="mt-2 mb-0 text-sm leading-6 wrap-anywhere text-app-muted">
+				Prepare <strong class="text-app-fg">{data.latest.name} v{data.latest.version + 1}</strong>
+				from the authored document of v{data.latest.version}. Choose inheritance separately.
+			</p>
+		{:else}
+			<p class="mt-2 mb-0 text-sm leading-6 text-app-muted">{info[2]}</p>
+		{/if}
 	</header>
 	<form
 		method="post"
@@ -75,15 +98,39 @@
 		<input type="hidden" name="csrf" value={data.csrf} />
 		<input type="hidden" name="id" value={data.id} />
 		<input type="hidden" name="tag" value={data.tag} />
-		{#if form?.message}
+		{#if form?.message || outdated}
 			<p role="alert" class="rounded-md border border-app-warn-line bg-app-warn p-3 text-sm">
-				{form.message}
+				{form?.message || 'The latest version changed. Review your edits against the new version.'}
 			</p>
 		{/if}
-		{#if ['organization', 'catalog', 'namespace', 'collection', 'schema'].includes(task)}
+		{#if task === 'schema'}
+			{#if tooLarge}
+				<p role="alert" class="rounded-md border border-app-warn-line bg-app-warn p-3 text-sm">
+					The authored document exceeds the editor limit of 65,536 characters. Use the CLI to
+					publish a new version.
+				</p>
+			{:else if review && form}
+				<SchemaReview
+					{review}
+					org={data.org}
+					options={data.options}
+					{values}
+					confirmation={form.confirmation}
+				/>
+			{:else}
+				<SchemaEditor
+					latest={data.latest}
+					options={data.options}
+					more={data.more}
+					platform={!data.org}
+					{values}
+					conflict={outdated || !!form?.message}
+				/>
+			{/if}
+		{:else if ['organization', 'catalog', 'namespace', 'collection'].includes(task)}
 			<Field
 				name="name"
-				label={task === 'schema' ? 'Schema name' : 'Identifier'}
+				label="Identifier"
 				value={values.name}
 				required
 				max={63}
@@ -191,16 +238,7 @@
 						: 'Datalake admins control all organizations.'} File permissions are managed separately.
 			</p>
 		{/if}
-		{#if ['schema', 'assign', 'pin'].includes(task)}
-			{@const parent = task === 'schema'}
-			{@const key = parent ? 'parent' : 'schema'}
-			{@const selected =
-				values[key] ??
-				(task === 'pin'
-					? data.currentSchema
-					: parent
-						? (data.options.find((o) => o.base)?.id ?? '')
-						: '')}
+		{#if task === 'assign' || task === 'pin'}
 			{#if form?.preview}
 				<input type="hidden" name="schema" value={values.schema} />
 				<input type="hidden" name="confirmation" value={form.confirmation} />
@@ -221,35 +259,16 @@
 					</p>
 				</section>
 			{:else}
-				<label class="block text-sm font-medium"
-					>{parent ? 'Parent schema' : 'Schema version'}
-					<select
-						class="form-control mt-1.5"
-						name={key}
-						required={task === 'assign' || (parent && !!data.org)}
-					>
-						<option value="" selected={!selected}
-							>{parent
-								? data.org
-									? 'Choose a parent'
-									: 'No parent (huron-base only)'
-								: task === 'pin'
-									? 'Follow catalog schema'
-									: 'Choose a version'}</option
-						>
-						{#each data.options as option (option.id)}
-							<option value={option.id} selected={selected === option.id}
-								>{option.label}{option.id === data.currentSchema ? ' (current)' : ''}</option
-							>
-						{/each}
-					</select>
-				</label>
-				{#if data.more}<p class="text-xs text-app-muted">
-						Showing the first 50 versions per source. Use the CLI for other versions.
-					</p>{/if}
+				<SchemaPicker
+					{task}
+					options={data.options}
+					more={data.more}
+					current={data.currentSchema}
+					selected={values.schema ?? (task === 'pin' ? data.currentSchema : '')}
+				/>
 			{/if}
 		{/if}
-		{#if task === 'schema' || task === 'metadata' || task === 'override'}
+		{#if task === 'metadata' || task === 'override'}
 			<div class="[&_textarea]:font-mono">
 				<Field
 					name="document"
@@ -264,22 +283,17 @@
 				/>
 			</div>
 		{/if}
-		{#if form?.validation}
-			<section class="rounded-card border border-app-line p-4">
-				<h2 class="mt-0 text-base">Resolved preview</h2>
-				<p class="mb-4 text-sm text-app-muted" role="status">
-					Validation passed. This version has not been published.
-				</p>
-				<SchemaTable label="Preview fields" schema={form.validation} />
-			</section>
-		{/if}
 		<div class="flex flex-wrap items-center justify-end gap-3 border-t border-app-line pt-4">
 			<a class="action" href={back}>Cancel</a>
-			{#if task === 'schema'}<button type="submit" class="action" name="validate" value="yes"
-					>Validate</button
-				>{/if}
-			{#if !blocked}<button type="submit" class="action action-primary"
-					><Check size={15} />{form?.preview ? 'Assign schema' : info[1]}</button
+			{#if review}
+				<button type="submit" class="action" name="edit" value="yes">Edit schema</button>
+			{/if}
+			{#if !blocked && !tooLarge}<button type="submit" class="action action-primary"
+					><Check size={15} />{review
+						? 'Publish version'
+						: form?.preview
+							? 'Assign schema'
+							: info[1]}</button
 				>{/if}
 		</div>
 	</form>

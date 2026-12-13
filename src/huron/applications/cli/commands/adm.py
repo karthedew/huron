@@ -147,16 +147,33 @@ def publish_schema(
     name: str,
     file: Path,
     extends: Annotated[
-        str | None, typer.Option("--extends", help="The ID of the schema that it extends.")
+        str | None, typer.Option("--extends", help="Inherit rules from this exact version ID.")
     ] = None,
+    expected_version: Annotated[
+        int,
+        typer.Option(min=0, help="The latest version number you reviewed. Zero starts a series."),
+    ] = 0,
+    preview: Annotated[
+        bool,
+        typer.Option(
+            "--preview", help="Show resolved changes and current uses without publishing."
+        ),
+    ] = False,
     validate: Annotated[
         bool,
-        typer.Option(help="Check the schema and show its resolved document without publishing."),
+        typer.Option(help="Show the resolved document without checking history or publishing."),
     ] = False,
 ) -> None:
-    """Publish the next version of a named schema from a JSON file."""
+    """Publish a new schema version from a JSON file. Existing assignments stay in place.
+
+    Omit `--extends` for an independent organization schema. For a new version,
+    use the same name and set `--expected-version` to the latest version number.
+    Repeat `--extends` to keep a parent.
+    """
+    if validate and preview:
+        raise UsageError("Choose either `--validate` or `--preview`.")
     document = read_document(file)
-    body = {"name": name, "extends_id": extends, "document": document}
+    body: dict[str, object] = {"name": name, "extends_id": extends, "document": document}
     path = (
         "/api/v1/platform/schemas"
         if organization == "platform"
@@ -165,7 +182,18 @@ def publish_schema(
     if validate:
         show(ctx, api(ctx).post(path + "/validate", json=body))
         return
-    entry = api(ctx).post(path, json=body)
+    body["expected_version"] = expected_version
+    try:
+        entry = api(ctx).post(path + ("/preview" if preview else ""), json=body)
+    except ApiError as error:
+        if error.code == "VERSION_CONFLICT":
+            error.hint = (
+                "Review the latest version. Run `--preview` again with its `--expected-version`."
+            )
+        raise
+    if preview:
+        show(ctx, entry)
+        return
     say(ctx, f"published {entry['name']} v{entry['version']} ({entry['id']})")
 
 

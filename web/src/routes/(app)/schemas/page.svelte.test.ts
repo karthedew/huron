@@ -34,14 +34,14 @@ function show({ empty = false, platform = false, cursor = false } = {}) {
 }
 
 describe('the schema registry', () => {
-	it('shows published versions, parent links, publication data and a GET scope selector', () => {
+	it('shows published versions, parent links, publication data and a filterable explorer', () => {
 		show();
 		expect(screen.getByRole('heading', { name: 'Schemas', level: 1 })).toBeInTheDocument();
-		expect(screen.getByRole('combobox', { name: 'Schema source' })).toHaveValue('helio');
-		expect(screen.getByRole('button', { name: 'Browse schemas' }).closest('form')).toHaveAttribute(
-			'method',
-			'GET'
-		);
+		const explorer = screen.getByRole('complementary', { name: 'Schema explorer' });
+		expect(within(explorer).getByRole('searchbox')).toHaveValue('');
+		expect(
+			within(explorer).getByRole('link', { name: 'Open huron-base version 1' })
+		).toHaveAttribute('href', '/schemas/' + schemaFixture().id + '?organization=helio');
 		const table = screen.getByRole('table', { name: 'Published schema versions' });
 		expect(within(table).getByRole('link', { name: 'huron-base' })).toHaveAttribute(
 			'href',
@@ -62,14 +62,27 @@ describe('the schema registry', () => {
 
 	it('explains platform scope and keeps its explicit empty organization in paging', () => {
 		show({ platform: true });
-		expect(screen.getByRole('heading', { name: 'Platform schemas' })).toBeInTheDocument();
-		expect(
-			screen.getByText('Platform schemas are available to every organization.')
-		).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Shared bases' })).toBeInTheDocument();
+		expect(screen.getByText(/Every organization can view these versions/)).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Next page' })).toHaveAttribute(
 			'href',
 			'/schemas?organization=&cursor=next'
 		);
+	});
+
+	it('labels a known latest version separately from its direct uses', () => {
+		show();
+		const table = within(screen.getByRole('table'));
+		expect(table.getByText('Latest')).toBeInTheDocument();
+		expect(table.getByRole('link', { name: 'Used by · huron-base v1' })).toHaveAttribute(
+			'href',
+			'/schemas/' + schemaFixture().id + '?organization=helio&view=uses'
+		);
+	});
+
+	it('does not label the first entry on a continuation page as the latest', () => {
+		show({ cursor: true });
+		expect(screen.queryByText('Latest')).toBeNull();
 	});
 
 	it('explains an empty first page', () => {

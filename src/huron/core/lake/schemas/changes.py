@@ -28,6 +28,18 @@ class Comparison:
     truncated: bool = False
 
 
+@dataclass(frozen=True, slots=True)
+class SchemaPreview:
+    """Proposed rules, changes and direct references that stay on the latest version."""
+
+    resolved: dict[str, Any]
+    comparison: Comparison
+    latest_id: str | None
+    catalogs: int
+    pins: int
+    children: int
+
+
 def compare(previous: int, current: int, old: dict[str, Any], new: dict[str, Any]) -> Comparison:
     """Compare top-level fields, their constraints and the remaining document rules."""
     before, after = _rules(old), _rules(new)

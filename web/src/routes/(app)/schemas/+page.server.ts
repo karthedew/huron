@@ -18,7 +18,10 @@ export const load = (async (event) => {
 	const remembered = requestCookies(event).rememberedOrganization();
 	if (selected === null) {
 		const current = visibleOrganization(remembered, organizations.items);
-		redirect(303, `/schemas?organization=${encodeURIComponent(current?.name ?? '')}`);
+		redirect(
+			303,
+			`/schemas?organization=${encodeURIComponent(current?.name ?? organizations.items[0]?.name ?? '')}`
+		);
 	}
 	const owner = selected === '' ? null : await guarded(event, client.organization(selected));
 	const name = event.url.searchParams.get('name')?.trim() || '';

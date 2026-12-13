@@ -12,7 +12,7 @@ from huron.applications.api.dependencies import LakeDep
 from huron.applications.api.routes.pagination import Cursor, Limit
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.schemas import SchemaIn, SchemaOut
-from huron.core.lake.schemas.changes import Comparison
+from huron.core.lake.schemas.changes import Comparison, SchemaPreview
 
 __all__ = ["router"]
 
@@ -36,8 +36,28 @@ async def list_platform_schemas(
 @router.post("/platform/schemas", status_code=status.HTTP_201_CREATED)
 async def publish_platform_schema(body: SchemaIn, actor: ActorDep, lake: LakeDep) -> SchemaOut:
     """Publish the next version of a platform schema."""
-    entry = await lake.schemas.publish(actor, None, body.name, body.extends_id, body.document)
+    entry = await lake.schemas.publish(
+        actor,
+        None,
+        body.name,
+        body.extends_id,
+        body.document,
+        expected_version=body.expected_version,
+    )
     return SchemaOut.model_validate(entry.as_dict())
+
+
+@router.post("/platform/schemas/preview")
+async def preview_platform_schema(body: SchemaIn, actor: ActorDep, lake: LakeDep) -> SchemaPreview:
+    """Preview a platform version and the direct uses of its predecessor."""
+    return await lake.schemas.preview(
+        actor,
+        None,
+        body.name,
+        body.extends_id,
+        body.document,
+        expected_version=body.expected_version,
+    )
 
 
 @router.get("/schemas/{schema_id}")

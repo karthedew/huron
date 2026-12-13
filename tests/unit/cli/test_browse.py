@@ -1,6 +1,7 @@
 """Browsing and administration verbs that need no share."""
 
 import json
+from pathlib import Path
 
 from tests.support.cli import Cli
 
@@ -51,7 +52,7 @@ def test_catalogs_use_describe_and_roles(seeded_cli: Cli) -> None:
     assert cli.run("adm", "grant", "owner", "x", "--catalog", "heliophysics").exit_code == 2
 
 
-def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_schemas(seeded_cli: Cli, tmp_path: Path) -> None:
     cli = seeded_cli
     cli.login_as("bob")
     platform = json.loads(cli.ok("-o", "json", "get", "schemas").stdout)
@@ -90,6 +91,8 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
         cli.ok("-o", "json", "describe", "schema", schema_id, "--resolved").stdout
     )
     assert "mission" in resolved["required"]
+    authored = cli.ok("-o", "json", "describe", "schema", schema_id, "--authored")
+    assert json.loads(authored.stdout) == json.loads(document.read_text())
     assert cli.ok("describe", "schema", schema_id).exit_code == 0
     assigned = cli.ok("adm", "assign", "schema", schema_id, "--catalog", "heliophysics")
     assert "heliophysics now uses helio v1: 0 active" in assigned.stdout
@@ -109,10 +112,69 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
     cli.login_as("alice")
     platform_doc = tmp_path / "base.json"
     platform_doc.write_text(json.dumps({"type": "object"}))
-    assert (
-        "huron-base v2"
-        in cli.ok("adm", "publish", "schema", "platform", "huron-base", str(platform_doc)).stdout
-    )
+    publish = ("adm", "publish", "schema", "platform", "huron-base", str(platform_doc))
+    assert cli.run(*publish).exit_code == 6
+    review = cli.ok("-o", "json", *publish, "--expected-version", "1", "--preview")
+    assert json.loads(review.stdout)["latest_id"] == base
+    assert "huron-base v2" in cli.ok(*publish, "--expected-version", "1").stdout
+
+
+def test_preview_and_publish_an_independent_schema(seeded_cli: Cli, tmp_path: Path) -> None:
+    cli = seeded_cli
+    cli.login_as("bob")
+    document = tmp_path / "instrument.json"
+    document.write_text('{"type": "object"}')
+    publish = ("adm", "publish", "schema", "helio", "instrument", str(document))
+    preview = json.loads(cli.ok("-o", "json", *publish, "--preview").stdout)
+    assert preview["latest_id"] is None
+    assert preview["comparison"]["current"] == 1
+    assert "published instrument v1" in cli.ok(*publish).stdout
+    listing = ("-o", "json", "get", "schemas", "helio", "--name", "instrument")
+    first = json.loads(cli.ok(*listing).stdout)[0]
+    assert first["extends_id"] is None
+    cli.ok("adm", "assign", "schema", first["id"], "--catalog", "heliophysics")
+    proposed = {"type": "object", "properties": {"serial": {"type": "integer", "maximum": 2**60}}}
+    document.write_text(json.dumps(proposed))
+    assert cli.run(*publish, "--preview").exit_code == 6
+    assert cli.run(*publish).exit_code == 6
+    assert json.loads(cli.ok("-o", "json", *publish, "--validate").stdout)["properties"]
+    next_version = (*publish, "--expected-version", "1")
+    review = json.loads(cli.ok("-o", "json", *next_version, "--preview").stdout)
+    assert review["latest_id"] == first["id"]
+    assert review["catalogs"] == 1 and review["pins"] == review["children"] == 0
+    assert review["comparison"]["previous"] == 1 and review["comparison"]["current"] == 2
+    assert review["comparison"]["items"][0]["path"] == "/properties/serial"
+    assert json.loads(cli.ok(*listing).stdout) == [first]
+    assert "published instrument v2" in cli.ok(*next_version).stdout
+    lost = cli.run(*next_version)
+    assert lost.exit_code == 6 and "VERSION_CONFLICT" in lost.stderr and "--preview" in lost.stderr
+    second, historical = json.loads(cli.ok(*listing).stdout)
+    assert second["extends_id"] is None and historical == first
+    exported = cli.ok("-o", "json", "describe", "schema", second["id"], "--authored")
+    assert json.loads(exported.stdout) == proposed
+    catalog = cli.ok("-o", "json", "describe", "catalog", "heliophysics")
+    assert json.loads(catalog.stdout)["schema"]["id"] == first["id"]
+
+
+def test_schema_options_reject_conflicts_and_invalid_versions(
+    seeded_cli: Cli, tmp_path: Path
+) -> None:
+    cli = seeded_cli
+    cli.login_as("bob")
+    document = tmp_path / "schema.json"
+    document.write_text('{"type": "object"}')
+    publish = ("adm", "publish", "schema", "helio", "series", str(document))
+    assert cli.run(*publish, "--validate", "--preview").exit_code == 2
+    assert cli.run(*publish, "--expected-version", "-1").exit_code == 2
+    base = json.loads(cli.ok("-o", "json", "get", "schemas").stdout)[0]["id"]
+    describe = ("describe", "schema", base)
+    for view in [("--resolved",), ("--changes",), ("--previous", base)]:
+        assert cli.run(*describe, "--authored", *view).exit_code == 2
+    assert cli.run(*describe, "--resolved", "--changes").exit_code == 2
+    cli.login_as("erin")
+    for flags in [("--validate",), ("--preview",), ()]:
+        denied = cli.run(*publish, *flags)
+        assert denied.exit_code == 4 and "FORBIDDEN" in denied.stderr
 
 
 def test_namespaces_collections_search_and_log(seeded_cli: Cli) -> None:

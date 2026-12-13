@@ -6,6 +6,26 @@ import { ApiSession, signIn, stack, test } from './support/harness.ts';
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC$/;
 
 test.describe('the account page', () => {
+	test('changes appearance from settings and keeps the toolbar in sync', async ({ page }) => {
+		await signIn(page, 'dave', { returnTo: '/account' });
+		await page
+			.getByRole('navigation', { name: 'Account settings' })
+			.getByText('Appearance')
+			.click();
+		await page.getByRole('button', { name: 'Dark', exact: true }).click();
+		await expect(page.getByRole('button', { name: 'Use light mode' })).toBeVisible();
+		await page.reload();
+		await expect(page.getByRole('button', { name: 'Dark', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		await page.getByRole('button', { name: 'Use light mode' }).click();
+		await expect(page.getByRole('button', { name: 'Light', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+	});
+
 	test("shows a contributor's identity, groups and roles", async ({ page }) => {
 		await signIn(page, 'dave');
 		await page.goto('/account');

@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { base } from '$app/paths';
-import { isRole, type Role, type SchemaEntry, type RecomputeOut } from '$api/types';
+import { isRole, type Role, type RecomputeOut } from '$api/types';
 import { schemaView } from '$lib/schema-view';
 import { capabilities } from '$lib/capabilities';
 import { exactJson, isJsonDocument } from '$lib/json';
-import { grantRoles, tasks, type Task } from '$lib/management';
+import { grantRoles, tasks, type Task, type PublicationReview } from '$lib/management';
 import { match as segment } from '../../params/segment';
 import { match as dotted } from '../../params/dotted';
 import { match as uuid } from '../../params/uuid';
@@ -14,6 +14,7 @@ import { formToken, submission } from './forms';
 import { requestCookies } from './cookies';
 import { HuronApiError, type GrantTarget, type HuronApi } from './huron-api';
 import { parseJsonExactly } from './json';
+import { authoredVersion, versionOptions } from './schema-editor';
 
 const details = ['name', 'display', 'description'];
 const fields: Record<Task, string[]> = {
@@ -25,9 +26,9 @@ const fields: Record<Task, string[]> = {
 	activate: [],
 	metadata: ['document'],
 	override: ['document'],
-	schema: ['name', 'document', 'parent', 'validate'],
-	assign: ['schema', 'confirmation'],
-	pin: ['schema'],
+	schema: ['name', 'document', 'inheritance', 'parent', 'versionId', 'confirmation', 'edit'],
+	assign: ['schema', 'versionId', 'confirmation'],
+	pin: ['schema', 'versionId'],
 	access: ['role', 'source', 'subject', 'change']
 };
 
@@ -36,11 +37,13 @@ function selection(event: RequestEvent) {
 	if (!task || !Object.hasOwn(tasks, task)) error(404);
 	const query = event.url.searchParams;
 	const org = query.get('org') ?? '',
+		series = query.get('series') ?? '',
 		catalog = query.get('catalog') ?? '',
 		path = query.get('path') ?? '',
 		identifier = query.get('identifier') ?? '';
 	if (
 		(org && !segment(org)) ||
+		(query.has('series') && (task !== 'schema' || !segment(series))) ||
 		(catalog && !segment(catalog)) ||
 		(path && !dotted(path)) ||
 		(identifier && !dotted(identifier))
@@ -58,8 +61,8 @@ function selection(event: RequestEvent) {
 	if ((task === 'policy' || task === 'collection') && !path) error(400);
 	if ((task === 'catalog' && !org) || (org && !['catalog', 'access', 'schema'].includes(task)))
 		error(400);
-	const key = JSON.stringify([task, org, catalog, path, identifier]);
-	return { task: task as Task, org, catalog, path, identifier, key };
+	const key = JSON.stringify([task, org, catalog, path, identifier, series]);
+	return { task: task as Task, org, catalog, path, identifier, series, key };
 }
 type Selection = ReturnType<typeof selection>;
 type DirectGroups = Partial<Record<Role, string[]>>;
@@ -74,17 +77,9 @@ async function groups(client: HuronApi, scope: GrantTarget): Promise<DirectGroup
 	return direct;
 }
 
-function schemaOption(entry: SchemaEntry) {
-	return {
-		base: entry.name === 'huron-base' && entry.scope === 'platform',
-		id: entry.id,
-		label: entry.name + ' v' + entry.version + ' · ' + entry.scope
-	};
-}
-
 /** Resolve the route again on submission. The API makes the final permission decision. */
 async function context(event: RequestEvent, selection: Selection) {
-	const { task, org, catalog, path, identifier, key } = selection;
+	const { task, org, catalog, path, identifier, series, key } = selection;
 	const client = api(event);
 	const account = await client.whoami();
 	const mode = account.authorization_mode ?? 'directory';
@@ -119,6 +114,7 @@ async function context(event: RequestEvent, selection: Selection) {
 		access: !!roles.length && !!sources.length
 	};
 	if (!permitted[task]) error(403);
+	const latest = series ? await authoredVersion(client, org, series) : null;
 	const ns = path ? await client.namespaceForEdit(catalog, path) : null;
 	if (task === 'collection' && !ns?.value.collections_allowed) error(409);
 	const record = identifier ? await client.collectionForEdit(catalog, identifier) : null;
@@ -127,11 +123,13 @@ async function context(event: RequestEvent, selection: Selection) {
 	const id = target?.value.id ?? 'platform';
 	const direct = task === 'access' && sources.includes('group') ? await groups(client, scope) : {};
 	const tag =
-		task === 'access'
-			? createHash('sha256')
-					.update(JSON.stringify([mode, direct]))
-					.digest('hex')
-			: (target?.tag ?? 'new');
+		task === 'schema'
+			? JSON.stringify([latest?.id, latest?.version ?? 0])
+			: task === 'access'
+				? createHash('sha256')
+						.update(JSON.stringify([mode, direct]))
+						.digest('hex')
+				: (target?.tag ?? 'new');
 	const override =
 		task === 'override' && isJsonDocument(record?.value.schema_override)
 			? exactJson(record.value.schema_override, 2)
@@ -153,6 +151,7 @@ async function context(event: RequestEvent, selection: Selection) {
 		children: ns?.value.namespace_count ?? 0,
 		allowed: ns?.value.collections_allowed ?? false,
 		override,
+		latest,
 		currentSchema: record ? (record.value.schema_id ?? '') : (cat?.value.schema.id ?? ''),
 		problems: record?.value.problems.length ?? 0
 	};
@@ -163,25 +162,18 @@ export async function managementView(event: RequestEvent) {
 	const selected = selection(event);
 	const { data } = await guarded(event, context(event, selected));
 	const client = api(event);
-	const versions = ['assign', 'pin', 'schema'].includes(data.task)
+	const choices = ['assign', 'pin', 'schema'].includes(data.task)
 		? await guarded(
 				event,
-				Promise.all([
-					client.platformSchemas({ limit: 50 }),
-					...(data.org ? [client.organizationSchemas(data.org, { limit: 50 })] : [])
-				])
+				versionOptions(client, data.org, data.latest?.parent ?? data.currentSchema)
 			)
-		: [];
-	const options = versions.flatMap((page) => page.items.map(schemaOption));
-	if (data.currentSchema && versions.length && !options.some((x) => x.id === data.currentSchema))
-		options.unshift(schemaOption(await guarded(event, client.schema(data.currentSchema))));
+		: { options: [], more: false };
 	const query = new URLSearchParams();
-	for (const key of ['org', 'catalog', 'path', 'identifier'] as const)
+	for (const key of ['org', 'catalog', 'path', 'identifier', 'series'] as const)
 		if (selected[key]) query.set(key, selected[key]);
 	return {
 		...data,
-		options,
-		more: versions.some((page) => !!page.next_cursor),
+		...choices,
 		query: query.toString()
 	};
 }
@@ -235,6 +227,54 @@ async function changeAccess(client: HuronApi, ctx: Context, form: Values) {
 			previous
 		);
 	}
+}
+
+async function publish(event: RequestEvent, ctx: Context, form: Values) {
+	const { id, tag, org, latest } = ctx.data;
+	const { name, inheritance, parent } = form;
+	if (latest && name !== latest.name) error(400);
+	if (latest?.document === null) error(413);
+	if (inheritance !== 'base' && inheritance !== 'extend') error(400);
+	if (inheritance === 'extend' && !parent)
+		throw new Invalid('Choose an exact parent version to extend.');
+	if (name === 'huron-base' && parent) throw new Invalid('Use huron-base without a parent.');
+	if (!org && name !== 'huron-base' && !parent)
+		throw new Invalid('Choose a parent for this platform schema.');
+	const body = {
+		name,
+		document: document(form.document),
+		extends_id: parent || null,
+		expected_version: latest?.version ?? 0
+	};
+	const confirmation = formToken(
+		event,
+		'publish',
+		org,
+		id,
+		tag,
+		name,
+		inheritance,
+		parent,
+		form.document,
+		String(body.expected_version)
+	);
+	if (form.edit === 'yes') return { review: null, preview: null, confirmation: '' };
+	const client = api(event);
+	if (!form.confirmation) {
+		const { resolved, ...outcome } = await client.previewSchema(org, body);
+		if (
+			outcome.latest_id !== (latest?.id ?? null) ||
+			outcome.comparison.previous !== (latest?.version ?? null) ||
+			outcome.comparison.current !== body.expected_version + 1
+		)
+			throw new Invalid('The preview no longer matches this version. Review the latest rules.');
+		const review: PublicationReview = { ...outcome, resolved: schemaView(resolved) };
+		return { review, preview: null, confirmation };
+	}
+	if (form.confirmation !== confirmation)
+		throw new Invalid('Review these rules again before you publish.');
+	const version = await client.publishSchema(org, body);
+	redirect(303, base + '/schemas/' + version.id + (org ? '?organization=' + org : ''));
 }
 
 async function execute(event: RequestEvent, ctx: Context, form: Values) {
@@ -295,29 +335,14 @@ async function execute(event: RequestEvent, ctx: Context, form: Values) {
 					schema_override: form.document?.trim() ? document(form.document) : null
 				});
 			redirect(303, collectionUrl + '/schema');
-		case 'schema': {
-			if (!form.parent && (org || name !== 'huron-base'))
-				throw new Invalid('Choose a parent schema. Most schemas extend huron-base.');
-			const body = {
-				name,
-				document: document(form.document),
-				extends_id: form.parent || null
-			};
-			if (form.validate === 'yes')
-				return {
-					validation: schemaView(await client.validateSchema(org, body)),
-					preview: null,
-					confirmation: ''
-				};
-			const version = await client.publishSchema(org, body);
-			redirect(303, base + '/schemas/' + version.id + (org ? '?organization=' + org : ''));
-		}
+		case 'schema':
+			return publish(event, ctx, form);
 		case 'assign': {
 			if (!schema) throw new Invalid('Choose a registered version.');
 			const confirmation = formToken(event, 'assign', id, tag, schema);
 			if (!form.confirmation)
 				return {
-					validation: null,
+					review: null,
 					preview: await client.assignSchema(catalog, schema, tag, true),
 					confirmation
 				};
@@ -349,6 +374,10 @@ export async function applyManagement(event: RequestEvent) {
 	const keys = fields[selected.task];
 	const form = await submission(event, selected.key, keys, ['id', 'tag']);
 	if (keys.some((k) => form[k]?.length > 65536)) error(413);
+	if (form.inheritance === 'base') form.parent = '';
+	const versionField = selected.task === 'schema' ? 'parent' : 'schema';
+	if (form[versionField] === 'other' && form.versionId?.trim())
+		form[versionField] = form.versionId.trim();
 	const ctx = await guarded(event, context(event, selected));
 	if (ctx.data.id !== form.id) error(409);
 	const values: Values = Object.fromEntries(
@@ -358,11 +387,16 @@ export async function applyManagement(event: RequestEvent) {
 		fail(status, {
 			message,
 			values,
-			validation: null,
+			review: null,
 			preview: null as RecomputeOut | null,
 			confirmation: ''
 		});
-	const conflict = 'This record changed. Review its current settings before submitting again.';
+	const conflict =
+		selected.task !== 'schema'
+			? 'This record changed. Review its current settings before submitting again.'
+			: selected.series
+				? 'The latest version changed. Compare your edits with the current rules and review again.'
+				: 'This schema name is already in use. Open the schema and select New version.';
 	if (form.tag !== ctx.data.tag) return issue(412, conflict);
 	try {
 		const result = await execute(event, ctx, form);
@@ -371,6 +405,19 @@ export async function applyManagement(event: RequestEvent) {
 		if (failure instanceof Invalid) return issue(422, failure.message);
 		if (!(failure instanceof HuronApiError)) throw failure;
 		if (failure.status === 412 || failure.status === 428) return issue(412, conflict);
+		if (selected.task === 'schema') {
+			if (failure.status === 409) return issue(409, conflict);
+			if (failure.code === 'SCHEMA_SCOPE')
+				return issue(422, 'Choose a version with all its parents in this organization.');
+			if (failure.code === 'SCHEMA_INCOMPATIBLE')
+				return issue(422, 'Check the parent rules. Keep the type of each required parent field.');
+			if (failure.code === 'SCHEMA_INVALID')
+				return issue(
+					422,
+					'Check the schema document. Use an object schema with supported field types and constraints.'
+				);
+			if (failure.status === 404) return issue(422, 'Choose an available parent version.');
+		}
 		if (failure.status === 409)
 			return issue(
 				409,

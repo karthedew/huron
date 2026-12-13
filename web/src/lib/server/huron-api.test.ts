@@ -614,6 +614,36 @@ describe('exchange', () => {
 });
 
 describe('edits', () => {
+	it('keeps validation, preview and publication separate for the platform registry', async () => {
+		const body = { name: 'huron-base', expected_version: 1, document: { type: 'object' } };
+		const entry = schemaFixture();
+		const preview = {
+			comparison: { previous: 1, current: 2, items: [], truncated: false },
+			latest_id: entry.id,
+			resolved: body.document,
+			catalogs: 0,
+			children: 1,
+			pins: 0
+		};
+		const { api, calls } = client([
+			jsonResponse(pageFixture([entry])),
+			jsonResponse(body.document),
+			jsonResponse(preview),
+			jsonResponse({ ...entry, version: 2 })
+		]);
+		expect(await api.latestSchema('', body.name)).toEqual(entry);
+		expect(await api.validateSchema('', body)).toEqual(body.document);
+		expect(await api.previewSchema('', body)).toEqual(preview);
+		expect((await api.publishSchema('', body)).version).toBe(2);
+		const registry = BASE + '/api/v1/platform/schemas';
+		expect(calls.map((c) => c.url)).toEqual([
+			registry + '?limit=1&name=huron-base&latest=true',
+			registry + '/validate',
+			registry + '/preview',
+			registry
+		]);
+	});
+
 	it('binds the catalog revision to its GET and drops stale reads after saving', async () => {
 		const first = jsonResponse(catalogFixture());
 		first.headers.set('etag', '"abc123"');

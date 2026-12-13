@@ -52,6 +52,18 @@ function event(query = '', cookies: Record<string, string> = {}) {
 function stub(routes: Record<string, FetchAnswer> = {}) {
 	const fake = fakeApi({
 		'/organizations?limit=500': jsonResponse(pageFixture([HELIO, GEO])),
+		'/search?org=helio&q=&limit=25': jsonResponse({
+			items: [],
+			next_cursor: null,
+			suggestion: null,
+			drafts_allowed: false
+		}),
+		'/search?org=geo&q=&limit=25': jsonResponse({
+			items: [],
+			next_cursor: null,
+			suggestion: null,
+			drafts_allowed: false
+		}),
 		'/auth/whoami': jsonResponse(whoamiFixture()),
 		'/catalogs?organization=helio&limit=50': jsonResponse(pageFixture([CATALOG])),
 		'/catalogs?organization=geo&limit=50': jsonResponse(pageFixture([])),
@@ -63,7 +75,7 @@ function stub(routes: Record<string, FetchAnswer> = {}) {
 }
 
 describe('the central Search load', () => {
-	it('offers scope selectors without searching every catalog until filters are supplied', async () => {
+	it('uses ranked search with no catalog fan-out by default', async () => {
 		const fake = stub();
 		const data = await load(event());
 		expect(data.organization).toBe('helio');
@@ -72,8 +84,8 @@ describe('the central Search load', () => {
 			catalog: null,
 			catalogs: [{ name: 'heliophysics', display_name: 'Heliophysics' }]
 		});
-		expect(data.organizationSearch?.results).toBeNull();
-		expect(fake.calls.some(({ url }) => url.includes('/search?'))).toBe(false);
+		expect(data.ranked?.type).toBe('all');
+		expect(fake.calls.filter(({ url }) => url.includes('/search?'))).toHaveLength(1);
 		expect(() => serializePageData(data)).not.toThrow();
 	});
 	it('keeps the remembered organization when no explicit scope was selected', async () => {

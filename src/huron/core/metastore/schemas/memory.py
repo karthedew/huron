@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from itertools import groupby
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
+from huron.core.lake.schemas.models import SchemaUsage
 
 if TYPE_CHECKING:
     import uuid
@@ -32,11 +34,11 @@ class MemorySchemas:
             for e in self._state.schemas.values()
         ):
             raise NameTaken(f"{entry.name} v{entry.version} exists", {"name": entry.name})
-        self._state.schemas[entry.id] = entry
+        self._state.schemas[entry.id] = deepcopy(entry)
 
     async def get(self, schema_id: uuid.UUID) -> SchemaEntry | None:
         """The entry with ``schema_id``."""
-        return self._state.schemas.get(schema_id)
+        return deepcopy(self._state.schemas.get(schema_id))
 
     async def latest(self, organization_id: uuid.UUID | None, name: str) -> SchemaEntry | None:
         """The highest version of ``name``."""
@@ -48,7 +50,15 @@ class MemorySchemas:
             ),
             key=lambda e: e.version,
         )
-        return versions[-1] if versions else None
+        return deepcopy(versions[-1]) if versions else None
+
+    async def usage(self, schema_id: uuid.UUID) -> SchemaUsage:
+        """Count direct references to a version."""
+        return SchemaUsage(
+            catalogs=sum(c.schema_id == schema_id for c in self._state.catalogs.values()),
+            pins=sum(c.schema_id == schema_id for c in self._state.collections.values()),
+            children=sum(s.extends_id == schema_id for s in self._state.schemas.values()),
+        )
 
     async def list(
         self,
@@ -72,4 +82,4 @@ class MemorySchemas:
             rows = [next(group) for _, group in groupby(rows, key=lambda row: row.name)]
         if after is not None:
             rows = [e for e in rows if (e.name, -e.version) > (after[0], -after[1])]
-        return rows[:limit]
+        return deepcopy(rows[:limit])

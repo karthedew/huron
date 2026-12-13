@@ -9,9 +9,18 @@ if TYPE_CHECKING:
     import uuid
     from datetime import datetime
 
-__all__ = ["BASE_SCHEMA_NAME", "SchemaEntry", "SchemaRef"]
+__all__ = ["BASE_SCHEMA_NAME", "SchemaEntry", "SchemaRef", "SchemaUsage"]
 
 BASE_SCHEMA_NAME = "huron-base"
+
+
+@dataclass(frozen=True, slots=True)
+class SchemaUsage:
+    """Direct references to a version, including draft pins and historical children."""
+
+    catalogs: int
+    pins: int
+    children: int
 
 
 @dataclass(frozen=True, slots=True)

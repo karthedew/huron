@@ -6,7 +6,7 @@
 	import {
 		BookOpen,
 		Boxes,
-		FileJson,
+		Braces,
 		PanelLeft,
 		Search as SearchIcon,
 		UserRound
@@ -114,9 +114,10 @@
 	const current = $derived(page.data.organization === undefined ? remembered : pageOrganization);
 	setShellOrganization(() => current);
 	const routeId = $derived(page.route.id ?? '');
-	/** Catalog pages share an edge-to-edge workspace with their explorer. */
+	/** Catalog and schema pages share an edge-to-edge workspace with their explorer. */
 	const workspace = $derived(
-		routeId.startsWith('/(app)/catalogs/') && page.data.catalog !== undefined
+		(routeId.startsWith('/(app)/catalogs/') && page.data.catalog !== undefined) ||
+			(routeId.startsWith('/(app)/schemas') && !page.error)
 	);
 
 	/**
@@ -126,8 +127,7 @@
 	const SEARCH_ROUTES: readonly string[] = [
 		'/(app)/catalogs/[catalog=segment]/(overview)/search',
 		'/(app)/orgs/[org=segment]/search',
-		'/(app)/search',
-		'/(app)/search/all'
+		'/(app)/search'
 	];
 	const searching = $derived(SEARCH_ROUTES.includes(routeId));
 	const schemas = $derived(routeId.startsWith('/(app)/schemas'));
@@ -156,7 +156,7 @@
 					routeId.startsWith('/(app)/catalogs'))
 		},
 		{ label: 'Search', href: resolve('/(app)/search'), icon: SearchIcon, inSection: searching },
-		{ label: 'Schemas', href: resolve('/(app)/schemas'), icon: FileJson, inSection: schemas }
+		{ label: 'Schemas', href: resolve('/(app)/schemas'), icon: Braces, inSection: schemas }
 	]);
 	/** The public documentation: never a section of this app, so never current. */
 	const docs: NavigationItem = {
@@ -270,10 +270,6 @@
 		<div class="mt-auto grid gap-1 p-2">
 			{@render sidebarLink(docs)}
 			{@render sidebarLink(account)}
-			<p class="m-0 flex items-start gap-2 px-3 py-2 text-xs text-app-muted">
-				<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>Use
-				Huron from the terminal
-			</p>
 		</div>
 	</aside>
 
@@ -313,6 +309,8 @@
 			{#key page.url.pathname + page.url.search}
 				<SiteSearch
 					org={current?.name}
+					scope={current?.display_name || current?.name}
+					ranked
 					action={resolve('/(app)/search')}
 					name={null}
 					q={page.data.search?.q ?? ''}
@@ -403,7 +401,7 @@
 		aria-current={ariaCurrent(item)}
 		data-sveltekit-reload={item.reload || undefined}
 		class={[
-			'relative flex min-h-7.5 items-center gap-1.5 rounded-md border border-transparent px-2 py-0.5 text-[13px]/5 no-underline',
+			'relative flex min-h-9 items-center gap-3 rounded-md border border-transparent px-3 py-1.5 text-sm no-underline',
 			item.inSection
 				? 'bg-brand-soft font-semibold text-brand-strong'
 				: 'font-medium text-app-muted hover:bg-app-sidebar-hover hover:text-app-fg'
@@ -413,6 +411,6 @@
 			<span class="absolute inset-y-1.5 -left-1 border-l-2 border-brand-strong" aria-hidden="true"
 			></span>
 		{/if}
-		{@render linkContent(item, 15)}
+		{@render linkContent(item, 17)}
 	</a>
 {/snippet}

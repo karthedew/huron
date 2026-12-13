@@ -10,7 +10,8 @@ from huron.core.lake.bootstrap import Lake, bootstrap, build_lake
 from huron.core.lake.collections.models import State, Update
 from huron.core.lake.errors import NameTaken, VersionConflict
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
-from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
+from huron.core.lake.organizations.errors import OrganizationNotEmpty
+from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.metastore.collections.postgres import PostgresCollections
 from huron.core.metastore.postgres import PostgresStore
 from huron.pkg.errors import NotFound
@@ -20,6 +21,7 @@ from tests.support.lake import (
     CATALOG_ADMIN,
     CONTRIBUTOR,
     ORG_ADMIN,
+    PLATFORM_ADMIN,
     READER,
     SETTINGS,
     VALID_METADATA,
@@ -54,6 +56,46 @@ async def test_namespace_and_collection_racing_for_one_name(lake: Lake) -> None:
     )
     assert sum(isinstance(r, NameTaken) for r in results) == 1
     assert sum(not isinstance(r, Exception) for r in results) == 1
+
+
+@pytest.mark.parametrize("expected", [0, 1])
+async def test_only_one_publisher_can_use_a_reviewed_version(lake: Lake, expected: int) -> None:
+    if expected:
+        await lake.schemas.publish(ORG_ADMIN, "helio", "wind", None, {"type": "object"})
+    results = await asyncio.gather(
+        *(
+            lake.schemas.publish(
+                ORG_ADMIN,
+                "helio",
+                "wind",
+                None,
+                {"type": "object", "title": title},
+                expected_version=expected,
+            )
+            for title in ["Data", "Observations"]
+        ),
+        return_exceptions=True,
+    )
+    assert sum(isinstance(value, VersionConflict) for value in results) == 1
+    winner = next(value for value in results if isinstance(value, SchemaEntry))
+    assert winner.version == expected + 1
+    history = await lake.schemas.list(READER, "helio", None, None, name="wind")
+    assert history.items[0] == winner and len(history.items) == expected + 1
+
+
+async def test_first_publication_racing_organization_deletion_is_atomic(lake: Lake) -> None:
+    await lake.organizations.create(PLATFORM_ADMIN, "temporary")
+    published, deleted = await asyncio.gather(
+        lake.schemas.publish(PLATFORM_ADMIN, "temporary", "wind", None, {"type": "object"}),
+        lake.organizations.delete(PLATFORM_ADMIN, "temporary"),
+        return_exceptions=True,
+    )
+    if deleted is None:
+        assert isinstance(published, NotFound)
+    else:
+        assert isinstance(deleted, OrganizationNotEmpty)
+        assert isinstance(published, SchemaEntry)
+        assert await lake.schemas.get(PLATFORM_ADMIN, published.id) == published
 
 
 async def test_schema_assignment_racing_a_metadata_update_stays_consistent(lake: Lake) -> None:

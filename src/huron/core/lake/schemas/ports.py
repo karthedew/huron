@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
 
-    from huron.core.lake.schemas.models import SchemaEntry
+    from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
 
 __all__ = ["SchemaStore"]
 
@@ -26,6 +26,10 @@ class SchemaStore(Protocol):
 
     async def latest(self, organization_id: uuid.UUID | None, name: str) -> SchemaEntry | None:
         """The highest version of ``name`` in the scope."""
+        ...
+
+    async def usage(self, schema_id: uuid.UUID) -> SchemaUsage:
+        """Count the catalogs, pins and children that refer directly to this version."""
         ...
 
     async def list(

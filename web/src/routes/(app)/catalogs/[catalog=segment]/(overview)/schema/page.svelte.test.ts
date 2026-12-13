@@ -47,6 +47,10 @@ describe('the catalog schema tab', () => {
 	it('names the schema and lists its fields in a table that scrolls on its own', () => {
 		show();
 		expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Schema huron-base v1');
+		expect(screen.getByRole('link', { name: 'huron-base v1' })).toHaveAttribute(
+			'href',
+			'/schemas/' + catalogPageData().catalog.schema.id
+		);
 		expect(screen.getByText('Huron base metadata')).toBeInTheDocument();
 		const region = screen.getByRole('region', { name: "Fields of the catalog's schema" });
 		expect(region).toHaveAttribute('tabindex', '0');

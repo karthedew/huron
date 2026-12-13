@@ -47,6 +47,8 @@ function event(query = '') {
 	}).event;
 }
 const ORGANIZATIONS = {
+	'/organizations/helio/schemas?limit=50': jsonResponse(pageFixture([])),
+	'/platform/schemas?limit=50': jsonResponse(pageFixture([])),
 	'/organizations?limit=500': jsonResponse(pageFixture([organizationFixture()]))
 };
 
@@ -57,6 +59,7 @@ describe('/schemas/[id] load', () => {
 			fakeApi({
 				'/organizations?limit=500': jsonResponse(pageFixture([], 'next')),
 				'/organizations/helio': jsonResponse(organizationFixture()),
+				'/organizations/helio/schemas?limit=50': jsonResponse(pageFixture([])),
 				[`/schemas/${ID}`]: jsonResponse(
 					schemaFixture({ organization_id: organizationFixture().id })
 				),
@@ -118,6 +121,7 @@ describe('/schemas/[id] load', () => {
 			entry: { name: 'space-weather' },
 			parentSchema: { id: PARENT, name: 'huron-base' }
 		});
+		expect(data.explorerEntries.map((item) => item.id)).toEqual([ID]);
 		expect(data.resolvedSchema).toEqual(schemaView(resolved));
 		expect(data.authoredSchema).toEqual(schemaView(document));
 	});
@@ -148,6 +152,75 @@ describe('/schemas/[id] load', () => {
 		}
 		expect(data.parentSchema).toBeNull();
 		expect(data.schemaOrganization).toBeNull();
+	});
+
+	it('looks up a series beyond the explorer page without replacing the exact assignment', async () => {
+		const historical = schemaFixture({
+			name: 'waves',
+			organization_id: organizationFixture().id,
+			document: { type: 'object' }
+		});
+		const latest = {
+			...historical,
+			id: PARENT,
+			version: 2,
+			document: { type: 'object', required: ['probe'] }
+		};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...ORGANIZATIONS,
+				'/organizations/helio/schemas?limit=50': jsonResponse(pageFixture([], 'next')),
+				'/organizations/helio/schemas?limit=1&name=waves&latest=true': jsonResponse(
+					pageFixture([latest])
+				),
+				[`/schemas/${ID}`]: jsonResponse(historical),
+				[`/schemas/${ID}/resolved`]: jsonResponse(historical.document),
+				[`/search?org=helio&q=&schema_id=${ID}&drafts=true&limit=25`]: jsonResponse({
+					items: [],
+					next_cursor: null,
+					drafts_allowed: false,
+					suggestion: null
+				})
+			}).fetch
+		);
+		const data = await load(event('?view=uses'));
+		expect(data).toMatchObject({
+			entry: { id: ID, version: 1 },
+			latestVersion: { id: PARENT, version: 2 },
+			parentSchema: null,
+			explorerEntries: [{ id: PARENT }, { id: ID }],
+			uses: { items: [] }
+		});
+		expect(data.latestVersion).not.toHaveProperty('document');
+		expect(data.authoredSchema).toEqual(schemaView(historical.document));
+		expect(() => serializePageData(data)).not.toThrow();
+	});
+
+	it('compares two publications within the series while leaving inheritance separate', async () => {
+		const latest = schemaFixture({ version: 3, extends_id: null });
+		const earlier = schemaFixture({ id: PARENT });
+		const changes = { previous: 1, current: 3, truncated: false, items: [] };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...ORGANIZATIONS,
+				'/platform/schemas?limit=50': jsonResponse(pageFixture([latest, earlier])),
+				'/platform/schemas?limit=50&name=huron-base': jsonResponse(pageFixture([latest, earlier])),
+				[`/schemas/${ID}`]: jsonResponse(latest),
+				[`/schemas/${ID}/resolved`]: jsonResponse(latest.document),
+				[`/schemas/${ID}/changes?previous=${PARENT}`]: jsonResponse(changes)
+			}).fetch
+		);
+		const data = await load(event('?view=changes&previous=' + PARENT));
+		expect(data).toMatchObject({
+			previous: PARENT,
+			changes,
+			latestVersion: { id: ID },
+			parentSchema: null,
+			versions: [{ id: ID }, { id: PARENT }]
+		});
+		expect(() => serializePageData(data)).not.toThrow();
 	});
 
 	it('allows an empty document and an owner outside the shell organization list', async () => {

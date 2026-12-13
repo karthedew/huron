@@ -1,5 +1,6 @@
-import type { Role } from '$api/types';
+import type { Role, SchemaPreview } from '$api/types';
 import type { Capabilities } from './capabilities';
+import type { SchemaView } from './schema-view';
 
 export const tasks = {
 	organization: [
@@ -38,9 +39,9 @@ export const tasks = {
 		'Enter only the fields to change. Omitted fields stay unchanged. Use null to remove a field. Arrays replace existing arrays.'
 	],
 	schema: [
-		'Publish schema',
-		'Publish version',
-		'A publication creates a permanent version. Existing catalogs and collections keep their current schemas.'
+		'New schema',
+		'Review version',
+		'Create the first version of a named schema. Review its rules before you publish.'
 	],
 	assign: [
 		'Assign catalog schema',
@@ -66,10 +67,22 @@ export const tasks = {
 export type Task = keyof typeof tasks;
 export interface Location {
 	org?: string;
+	series?: string;
 	catalog?: string;
 	path?: string;
 	identifier?: string;
 }
+
+/** Only bounded text and safe view models cross the server form boundary. */
+export interface SchemaDraft {
+	id: string;
+	name: string;
+	version: number;
+	parent: string;
+	document: string | null;
+}
+
+export type PublicationReview = Omit<SchemaPreview, 'resolved'> & { resolved: SchemaView };
 
 export const roleLabels: Record<Role, string> = {
 	platform_admin: 'Datalake admin',

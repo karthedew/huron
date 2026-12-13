@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { FileText } from '@lucide/svelte';
+	import ObjectIcon from './ObjectIcon.svelte';
 	import { listBadge } from '$lib/collection-state';
 	import { identifierInCatalog } from '$lib/explorer';
 	import { formatTimestamp, timestampAttribute } from '$lib/format';
@@ -42,12 +42,15 @@
 </script>
 
 <!-- A row is no link: its title is, and its label chips are links of their own. -->
-<ul class="m-0 grid list-none gap-2 p-0" aria-label={label}>
+<ul
+	class="m-0 grid list-none divide-y divide-app-line rounded-xl border border-app-line p-1"
+	aria-label={label}
+>
 	{#each results as result (result.id)}
 		{@const badge = listBadge(result.state)}
-		<li class="rounded-card border border-app-line bg-app-card px-4 py-3">
+		<li class="rounded-lg px-3 py-4 hover:bg-app-sidebar-hover focus-within:bg-app-sidebar-hover">
 			<div class="flex min-w-0 gap-3">
-				<FileText size={18} class="mt-0.5 shrink-0 text-app-muted" aria-hidden="true" />
+				<ObjectIcon kind="collection" />
 				<div class="grid min-w-0 flex-1 gap-2">
 					<div class="min-w-0">
 						<!-- Each title is a heading, so the results read from one to the next. -->

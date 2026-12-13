@@ -86,19 +86,39 @@ organization of that catalog. The saved catalog does not change.
    A null value removes a field. An array replaces the previous array.
 7. Check the issues on **Overview**. Choose **Activate collection** to make a valid draft visible to readers.
 
-In **Schemas**, choose the organization or platform and select **Publish schema**.
-Select a parent and enter a schema document. **Validate** checks the document and shows inherited fields without publishing.
-Each publication creates a version. Use **Latest per name** to see one row per schema.
-Select **History** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
+In **Schemas**, select your organization in the toolbar. On small screens, open **Explorer**.
+Expand a schema name and select a version. **Filter schemas** narrows the current list as you type.
+Press Enter to find an exact name across pages. **Shared bases** lists the platform versions.
+
+Organization and platform administrators can publish a schema for the selected organization.
+
+1. Select **New schema** and enter a name. Choose **Start from scratch** for an independent base.
+   To inherit rules, choose **Extend an existing version** and select one exact parent.
+2. For an existing name, open a version and select **New version** instead.
+   The editor starts with the latest authored document and its parent, even from an older page.
+3. Edit the JSON. Select **Review version** to check the resolved rules and changes.
+   Check the counts of catalogs, collection pins and child versions that still use the previous version.
+4. Select **Edit schema** to revise the document or **Publish version** to save a permanent version.
+   If someone publishes first, compare your edits with the new rules and review again.
+
+Select **Version history** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
 **Used by** shows visible catalog assignments and direct collection pins within one organization.
 
+For example, to revise an independent base at v1, copy its ID from the listing.
+Edit the exported file before you preview it. Publish only after you check the preview.
+
 ```sh
-huron adm publish schema helio measurements schema.json --extends PARENT_ID --validate
 huron get schemas helio --name measurements --latest
+huron -o json describe schema VERSION_ID --authored > schema.json
+huron adm publish schema helio measurements schema.json --expected-version 1 --preview
+huron adm publish schema helio measurements schema.json --expected-version 1
 huron describe schema VERSION_ID --changes
 huron describe schema VERSION_ID --previous OTHER_VERSION_ID
 huron find "" --org helio --schema-id VERSION_ID --drafts
 ```
+
+To retain a parent, pass `--extends PARENT_ID` on both commands. Omit it for an independent base.
+Use `--validate` alone to check the rules without comparing versions.
 
 In a catalog, open **Schema** and choose **Assign catalog schema**. Preview the impact before assigning a version.
 The preview counts active and incomplete collections. Metadata can change between preview and assignment.

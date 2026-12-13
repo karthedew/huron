@@ -61,8 +61,5 @@
 				>
 			</form>
 		</div>
-		<p class="m-0 border-t border-app-line px-4 py-2.5 text-xs text-app-muted">
-			Use Huron from the terminal
-		</p>
 	</div>
 </details>

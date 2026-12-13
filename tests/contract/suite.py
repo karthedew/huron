@@ -20,7 +20,7 @@ from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
 from huron.core.lake.namespaces.models import Namespace
 from huron.core.lake.organizations.models import Organization
-from huron.core.lake.schemas.models import SchemaEntry
+from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
 from huron.core.lake.storage.models import Directory, Profile
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.lake.transaction import UnitOfWork
@@ -367,6 +367,20 @@ async def test_schemas(uow: UnitOfWork) -> None:
     with pytest.raises(NameTaken):
         async with uow.transaction() as tx:
             await tx.schemas.insert(schema(org.id, "a", 1, entries[0].id))
+
+
+async def test_schema_usage_counts_direct_references_only(uow: UnitOfWork) -> None:
+    org, cat, ns = await tree(uow)
+    child = schema(org.id, "observations", 1, cat.schema_id)
+    async with uow.transaction() as tx:
+        await tx.schemas.insert(child)
+        await tx.schemas.insert(schema(org.id, "observations", 2, child.id))
+        draft = collection(cat, ns, "draft", state=State.DRAFT)
+        await tx.collections.insert(replace(draft, schema_id=child.id))
+        await tx.collections.insert(collection(cat, ns, "indirect"))
+        assert await tx.schemas.usage(cat.schema_id) == SchemaUsage(1, 0, 1)
+        assert await tx.schemas.usage(child.id) == SchemaUsage(0, 1, 1)
+        assert await tx.schemas.usage(new_id()) == SchemaUsage(0, 0, 0)
 
 
 async def test_grants(uow: UnitOfWork) -> None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
@@ -29,10 +30,9 @@ from huron.core.lake.lookups import (
     find_namespace,
     page_of,
 )
-from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
-from huron.pkg.errors import Conflict, Forbidden, NotFound
+from huron.pkg.errors import Conflict, Forbidden
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
 from huron.schema.naming import check_segment, parse_identifier
@@ -193,10 +193,11 @@ class Collections:
                 if override is not None:
                     check_schema_document(override)
             pin = collection.schema_id if isinstance(update.schema_id, Unset) else update.schema_id
-            if not isinstance(update.schema_id, Unset) or not isinstance(
-                update.schema_override, Unset
-            ):
+            if pin != collection.schema_id:
                 await self._check_pin(tx, catalog, pin, override)
+            elif not isinstance(update.schema_override, Unset):
+                # A historical pin still contributes its rules after local adoption.
+                await self._resolver.for_collection(tx.schemas, catalog.schema_id, override, pin)
             candidate = replace(
                 collection, metadata=metadata, schema_override=override, schema_id=pin
             )
@@ -280,9 +281,10 @@ class Collections:
         """The schema the collection's metadata validates against."""
         async with self._uow.transaction() as tx:
             collection, catalog = await self._readable(tx, actor, collection_id, None)
-            return await self._resolver.for_collection(
+            resolved = await self._resolver.for_collection(
                 tx.schemas, catalog.schema_id, collection.schema_override, collection.schema_id
             )
+            return deepcopy(resolved)
 
     async def metadata_export(self, actor: Actor, collection_id: uuid.UUID) -> bytes:
         """The canonical ``metadata.json`` of a settled collection."""
@@ -359,11 +361,7 @@ class Collections:
         override: dict[str, Any] | None,
     ) -> None:
         if pin is not None:
-            entry = await tx.schemas.get(pin)
-            if entry is None:
-                raise NotFound("schema not found", {"schema": str(pin)})
-            if entry.organization_id not in (None, catalog.organization_id):
-                raise SchemaScope("select a platform schema or a schema of this organization", {})
+            await self._resolver.for_assignment(tx.schemas, catalog.organization_id, pin)
         await self._resolver.for_collection(tx.schemas, catalog.schema_id, override, pin)
 
     async def _audit_update(
