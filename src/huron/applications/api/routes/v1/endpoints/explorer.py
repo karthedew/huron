@@ -13,6 +13,8 @@ from huron.applications.api.routes.v1.schema.explorer import (
     ExplorerFolder,
     ExplorerLevel,
 )
+from huron.core.lake.namespaces.models import NamespaceView
+from huron.pkg.paging import Page
 
 __all__ = ["router"]
 
@@ -22,16 +24,12 @@ router = APIRouter(prefix="/catalogs/{catalog}/explorer", tags=["catalogs"])
 @router.get("")
 async def catalog_explorer(catalog: str, actor: ActorDep, lake: LakeDep) -> CatalogExplorer:
     """The selected catalog, up to 100 visible choices and the first 50 root folders."""
-    selected = await lake.catalogs.get(actor, catalog)
-    siblings = await lake.catalogs.list(actor, selected.organization, limit=100)
+    selected, siblings, folders = await lake.explorer.root(actor, catalog)
     return CatalogExplorer(
         catalog=CatalogOut.model_validate(selected.as_dict()),
-        choices=[
-            CatalogChoice(name=v.catalog.name, display_name=v.catalog.display_name)
-            for v in siblings.items
-        ],
+        choices=[CatalogChoice(name=c.name, display_name=c.display_name) for c in siblings.items],
         more_catalogs=siblings.next_cursor is not None,
-        root=await _level(actor, lake, catalog, "", 0),
+        root=_level(folders, Page()),
     )
 
 
@@ -44,14 +42,11 @@ async def explorer_level(
     limit: Annotated[int, Query(ge=1, le=50)] = 50,
 ) -> ExplorerLevel:
     """Up to 50 child folders and the first ``limit`` visible collection names."""
-    return await _level(actor, lake, catalog, parent, limit)
+    folders, leaves = await lake.explorer.level(actor, catalog, parent, limit)
+    return _level(folders, leaves)
 
 
-async def _level(
-    actor: ActorDep, lake: LakeDep, catalog: str, parent: str, limit: int
-) -> ExplorerLevel:
-    folders = await lake.namespaces.children(actor, catalog, parent, limit=50)
-    leaves = await lake.collections.names(actor, catalog, parent, limit) if parent else None
+def _level(folders: Page[NamespaceView], leaves: Page[str]) -> ExplorerLevel:
     return ExplorerLevel(
         namespaces=[
             ExplorerFolder(
@@ -62,6 +57,6 @@ async def _level(
             for v in folders.items
         ],
         namespaces_next=folders.next_cursor,
-        collections=list(leaves.items) if leaves else [],
-        collections_next=leaves.next_cursor if leaves else None,
+        collections=list(leaves.items),
+        collections_next=leaves.next_cursor,
     )

@@ -10,6 +10,8 @@ from huron.core.lake.discovery.ranking import normalized, words_of
 from huron.pkg.paging import encode_cursor
 
 if TYPE_CHECKING:
+    import uuid
+
     import asyncpg
 
     from huron.core.lake.discovery import Query, SearchPage, SearchScope
@@ -22,14 +24,18 @@ class PostgresDiscovery:
     def __init__(self, db: Db) -> None:
         self._db = db
 
-    async def snapshot(self) -> None:
-        """Read permissions, revisions and results at the same point in time."""
-        # The best prefix and visibility indexes depend on this request's scope.
-        # A generic prepared plan would scan broad scopes for rare terms.
-        await self._db.execute(
-            "set transaction isolation level repeatable read, read only;"
-            "set local plan_cache_mode=force_custom_plan"
+    async def organization_id(self, name: str) -> uuid.UUID | None:
+        """Find the organization and set search options for this transaction only."""
+        # The best indexes depend on the prefix and visibility scope. Set both options
+        # in the lookup so that even a spelling correction needs no setup round trip.
+        organization_id: uuid.UUID | None = await self._db.fetchval(
+            """select id,
+                      set_config('plan_cache_mode', 'force_custom_plan', true),
+                      set_config('pg_trgm.word_similarity_threshold', '0.4', true)
+               from huron.organizations where name = $1""",
+            name,
         )
+        return organization_id
 
     async def search(self, scope: SearchScope, query: Query, page: SearchPage) -> Results:
         """Apply visibility and structured filters inside every candidate query."""
@@ -86,7 +92,6 @@ class PostgresDiscovery:
         if len(terms) != 1 or not 3 <= len(terms[0]) <= 48:
             return None
         # A trigram shortlist keeps the edit comparison independent of catalog size.
-        await self._db.execute("set local pg_trgm.word_similarity_threshold=0.4")
         rows = await self._db.fetch(
             _SPELL if params[2] != () else _PUBLISHED_SPELL, *params, terms[0]
         )

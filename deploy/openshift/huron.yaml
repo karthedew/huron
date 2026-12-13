@@ -14,6 +14,8 @@ company_audience: huron-cli
 group_directory_url: https://groups.example.org
 platform_admin_group: huron-platform-admins
 pool_size: 10
+pool_min_size: 1
+pool_acquire_timeout_seconds: 8.0
 log_level: INFO
 # The declared organizations: with this key present (even as []) the service is in managed mode
 # and reconciles these organizations at startup. Remove the key for unmanaged mode.

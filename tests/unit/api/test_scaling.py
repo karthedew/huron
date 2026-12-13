@@ -3,6 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
+from huron.core.metastore.postgres import PostgresStore
 from huron.pkg.cache import Cache, LocalCache
 from tests.support.api import Service, service, settings
 
@@ -100,6 +101,11 @@ async def test_metrics_are_restricted_and_never_contain_request_data(api: Servic
 def test_runtime_settings_reject_unsafe_bounds_and_missing_cache_urls() -> None:
     for options in (
         {"pool_size": 0},
+        {"pool_min_size": 0},
+        {"pool_min_size": 3, "pool_size": 2},
+        {"pool_acquire_timeout_seconds": 0},
+        {"pool_acquire_timeout_seconds": float("inf")},
+        {"pool_acquire_timeout_seconds": float("nan")},
         {"statement_cache_size": -1},
         {"cache": {"provider": "none"}},
         {"cache": {"ttl_seconds": 0}},
@@ -111,3 +117,32 @@ def test_runtime_settings_reject_unsafe_bounds_and_missing_cache_urls() -> None:
 
     with pytest.raises(ValueError):
         config.cache.build("instance", config.cache_url, Metrics())
+
+
+def test_pool_settings_accept_a_warm_pool_and_a_fractional_deadline(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = settings()
+    assert (config.pool_min_size, config.pool_size, config.pool_acquire_timeout_seconds) == (
+        1,
+        10,
+        8,
+    )
+    monkeypatch.setenv("HURON_POOL_SIZE", "4")
+    monkeypatch.setenv("HURON_POOL_MIN_SIZE", "4")
+    monkeypatch.setenv("HURON_POOL_ACQUIRE_TIMEOUT_SECONDS", "0.25")
+    config = settings()
+    assert (config.pool_min_size, config.pool_size, config.pool_acquire_timeout_seconds) == (
+        4,
+        4,
+        0.25,
+    )
+
+
+def test_store_rejects_an_invalid_pool_before_connecting() -> None:
+    for minimum in (0, 3):
+        with pytest.raises(ValueError):
+            PostgresStore("", 2, pool_min_size=minimum)
+    for seconds in (-0.01, 0, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            PostgresStore("", pool_acquire_timeout_seconds=seconds)

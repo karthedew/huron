@@ -12,6 +12,7 @@ from huron.core.lake.collections.models import State
 from huron.core.lake.discovery import Discovery, Query, SearchOptions
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.metastore.search.jobs import IndexQueue
+from huron.core.metastore.search.postgres import PostgresDiscovery
 from huron.core.security.rbac import Actor, Role, Scope
 from huron.pkg.errors import NotFound
 from huron.pkg.metrics import Metrics
@@ -38,16 +39,40 @@ async def test_suggestions_and_pages_bound_transferred_rows_and_queries(uow: Pos
     discovery = Discovery(store, SearchOptions(metrics=metrics))
     suggestions = await discovery.suggest(reader, org.name, "field")
     assert len(suggestions.items) == 5 and suggestions.next_cursor is None
-    assert len(store.statements) <= 6
+    assert 0 < len(store.statements) <= 4
     store.statements.clear()
     page = await discovery.search(reader, Query(org.name, "plasma"), limit=25)
     assert len(page.items) == 25 and page.next_cursor
-    assert len(store.statements) <= 7
+    assert 0 < len(store.statements) <= 4
+    store.statements.clear()
+    correction = await discovery.search(reader, Query(org.name, "plasmaa"))
+    assert not correction.items and correction.suggestion == "plasma"
+    assert 0 < len(store.statements) <= 6
     totals = metrics.render()
     assert b'huron_search_candidates_total{operation="suggestions"} 5.0' in totals
     assert b'huron_search_candidates_total{operation="lexical"} 26.0' in totals
     for literal in ("%", "_", "!"):
         assert not (await discovery.suggest(reader, org.name, literal)).items
+
+
+async def test_discovery_settings_expire_at_commit(uow: PostgresStore, database_url: str) -> None:
+    org, _, _ = await tree(uow)
+    # Use one session without a pool reset so it cannot hide settings that leak past commit.
+    db = await asyncpg.connect(database_url)
+    try:
+        await db.execute(
+            "set plan_cache_mode = force_generic_plan; set pg_trgm.word_similarity_threshold = 0.7"
+        )
+        async with db.transaction(isolation="repeatable_read", readonly=True):
+            discovery = PostgresDiscovery(db)
+            assert await discovery.organization_id("missing") is None
+            assert await discovery.organization_id(org.name) == org.id
+            assert await db.fetchval("show plan_cache_mode") == "force_custom_plan"
+            assert await db.fetchval("show pg_trgm.word_similarity_threshold") == "0.4"
+        assert await db.fetchval("show plan_cache_mode") == "force_generic_plan"
+        assert await db.fetchval("show pg_trgm.word_similarity_threshold") == "0.7"
+    finally:
+        await db.close()
 
 
 async def test_draft_heading_pages_finish_with_published_description_matches(

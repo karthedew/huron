@@ -444,6 +444,8 @@ Use the [monitoring guide](../deploy/monitoring/README.md) for Prometheus, Grafa
 
 ```yaml
 pool_size: 10
+pool_min_size: 1
+pool_acquire_timeout_seconds: 8
 statement_cache_size: 100
 cache:
   provider: disabled
@@ -469,6 +471,12 @@ Allow space for indexes, temporary files and write-ahead logs. Rehearse the migr
 Schedule a maintenance window for the backfill. Readiness requires the projection and queue tables.
 
 - `pool_size` limits connections per API process. `statement_cache_size` controls asyncpg prepared statements per connection.
+- `pool_min_size` sets the number of connections to open at startup. Use a value from 1 through `pool_size`.
+  Idle connections can close later. Reserve capacity for the maximum across all processes, including a rolling update.
+- `pool_acquire_timeout_seconds` limits each attempt to get a connection, including setup. Use a positive, finite number.
+  If the deadline expires, the API returns HTTP 503 with `DEPENDENCY_UNAVAILABLE` for the affected operation.
+  This setting leaves running queries, commits, rollbacks and connection cleanup on their own schedules.
+  Set the deadline below the client's timeout. Allow for other work in the request.
 - `cache.provider` accepts `disabled`, `local` and `valkey`. The local store evicts the least recently used entry at capacity.
   `entries` limits the local store. `max_bytes` limits each serialized value. `ttl_seconds` limits its lifetime.
   In Valkey mode, supply `HURON_CACHE_URL` as `rediss://user:password@host:6379`.

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import math
 import uuid
 from contextlib import asynccontextmanager
 from time import monotonic
@@ -25,6 +27,8 @@ from huron.pkg.errors import Unavailable
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator
+
+    from asyncpg.pool import PoolConnectionProxy
 
     from huron.core.metastore.rows import Db
     from huron.pkg.metrics import Metrics
@@ -79,10 +83,19 @@ class PostgresStore:
         dsn: str,
         pool_size: int = 10,
         *,
+        pool_min_size: int = 1,
+        pool_acquire_timeout_seconds: float = 8.0,
         metrics: Metrics | None = None,
         statement_cache_size: int = 100,
     ) -> None:
+        if not 1 <= pool_min_size <= pool_size:
+            raise ValueError("The initial pool size must be between one and the pool limit")
+        if not math.isfinite(pool_acquire_timeout_seconds) or pool_acquire_timeout_seconds <= 0:
+            raise ValueError("The pool acquisition timeout must be finite and positive")
         self._metrics = metrics
+        self._minimum = pool_min_size
+        self._timeout = pool_acquire_timeout_seconds
+        self._pending = 0
         self._statements = statement_cache_size
         self._dsn = dsn
         self._pool_size = pool_size
@@ -93,7 +106,7 @@ class PostgresStore:
         try:
             self._pool = await asyncpg.create_pool(
                 self._dsn,
-                min_size=1,
+                min_size=self._minimum,
                 max_size=self._pool_size,
                 init=self._init_connection,
                 statement_cache_size=self._statements,
@@ -109,33 +122,29 @@ class PostgresStore:
 
     async def ping(self) -> bool:
         """Whether the database is available with the current search projection."""
-        if self._pool is None:
-            return False
         try:
-            value = await self._pool.fetchval(
-                "select to_regclass('huron.search_documents') is not null and "
-                "to_regclass('huron.search_jobs') is not null"
-            )
+            async with self._lease() as connection:
+                value = await connection.fetchval(
+                    "select to_regclass('huron.search_documents') is not null and "
+                    "to_regclass('huron.search_jobs') is not null"
+                )
             return value is True
-        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
+        except (Unavailable, OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
             return False
 
     @asynccontextmanager
-    async def transaction(self) -> AsyncGenerator[PostgresTransaction]:
-        """A transaction on one pooled connection; an exception rolls it back."""
-        if self._pool is None:
-            raise Unavailable("the database pool is not open")
-        started = monotonic()
-        async with self._pool.acquire() as connection:
-            if self._metrics:
-                self._metrics.observe("pool_wait_seconds", monotonic() - started)
+    async def transaction(self, *, snapshot: bool = False) -> AsyncGenerator[PostgresTransaction]:
+        """Use one connection. Begin snapshot reads with their isolation level already set."""
+        async with self._lease() as connection:
             with trace.get_tracer(__name__).start_as_current_span(
                 "postgresql.transaction",
                 kind=trace.SpanKind.CLIENT,
                 record_exception=False,
                 set_status_on_exception=False,
             ):
-                async with connection.transaction():
+                async with connection.transaction(
+                    isolation="repeatable_read" if snapshot else None, readonly=snapshot
+                ):
                     yield PostgresTransaction(connection)
 
     async def collect_metrics(self, hybrid: bool) -> None:
@@ -145,16 +154,59 @@ class PostgresStore:
             return
         metrics.gauge("pool_in_use", pool.get_size() - pool.get_idle_size())
         metrics.gauge("pool_capacity", pool.get_max_size())
+        metrics.gauge("pool_acquiring", self._pending)
         if hybrid:
-            row = await pool.fetchrow(
-                "select count(*) as depth, "
-                "coalesce(extract(epoch from now()-min(queued_at)),0)::float as age "
-                "from huron.search_jobs where next_attempt is not null",
-                timeout=2,
-            )
+            async with self._lease() as connection:
+                row = await connection.fetchrow(
+                    "select count(*) as depth, "
+                    "coalesce(extract(epoch from now()-min(queued_at)),0)::float as age "
+                    "from huron.search_jobs where next_attempt is not null",
+                    timeout=2,
+                )
             if row is not None:
                 metrics.gauge("index_queue_depth", row["depth"])
                 metrics.gauge("index_oldest_seconds", row["age"])
+
+    @asynccontextmanager
+    async def _lease(self) -> AsyncGenerator[PoolConnectionProxy[asyncpg.Record]]:
+        pool = self._pool
+        if pool is None:
+            raise Unavailable("the database pool is not open")
+        started = monotonic()
+        connection = await self._acquire(pool)
+        acquired = monotonic()
+        try:
+            if self._metrics:
+                self._metrics.observe("pool_wait_seconds", acquired - started)
+            yield connection
+        finally:
+            returning = monotonic()
+            try:
+                await pool.release(connection)
+            finally:
+                if self._metrics:
+                    self._metrics.observe("pool_hold_seconds", returning - acquired)
+                    self._metrics.observe("pool_release_seconds", monotonic() - returning)
+
+    async def _acquire(
+        self, pool: asyncpg.Pool[asyncpg.Record]
+    ) -> PoolConnectionProxy[asyncpg.Record]:
+        self._pending += 1
+        try:
+            # asyncpg reuses acquire(timeout=...) as the reset deadline. Keep the
+            # admission deadline independent of work, commit and connection cleanup.
+            async with asyncio.timeout(self._timeout):
+                return await pool.acquire()
+        except TimeoutError as error:
+            if self._metrics:
+                self._metrics.count("pool_acquire_failures", operation="timeout")
+            raise Unavailable("the database connection wait timed out") from error
+        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as error:
+            if self._metrics:
+                self._metrics.count("pool_acquire_failures", operation="unavailable")
+            raise Unavailable("the database is unreachable") from error
+        finally:
+            self._pending -= 1
 
     async def _init_connection(self, connection: asyncpg.Connection[asyncpg.Record]) -> None:
         for name in ("jsonb", "json"):

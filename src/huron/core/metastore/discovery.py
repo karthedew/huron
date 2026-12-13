@@ -27,8 +27,9 @@ class MemoryDiscovery:
     def __init__(self, state: MemoryState) -> None:
         self._state = state
 
-    async def snapshot(self) -> None:
-        """The memory store already serializes transactions."""
+    async def organization_id(self, name: str) -> uuid.UUID | None:
+        """Find the organization ID in the current transaction."""
+        return next((o.id for o in self._state.organizations.values() if o.name == name), None)
 
     async def search(self, scope: SearchScope, query: Query, page: SearchPage) -> Results:
         """Rank the visible projections in memory."""

@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit.log import AuditLog
+from huron.core.lake.browse import Explorer
 from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
 from huron.core.lake.discovery import Discovery
@@ -56,6 +57,7 @@ class Lake:
     grants: GrantAdministration
     schemas: SchemaRegistry
     catalogs: Catalogs
+    explorer: Explorer
     discovery: Discovery
     storage: Storage
     namespaces: Namespaces
@@ -93,6 +95,7 @@ def build_lake(
         storage=Storage(uow, clock, settings.profiles),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),
+        explorer=Explorer(uow),
         namespaces=Namespaces(uow, clock),
         collections=Collections(uow, clock, resolver),
         audit=AuditLog(uow),

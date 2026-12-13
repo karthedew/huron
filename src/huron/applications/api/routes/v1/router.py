@@ -21,7 +21,7 @@ from huron.applications.api.routes.v1.endpoints import (
     storage,
 )
 from huron.applications.api.routes.v1.schema.auth import CapabilitiesOut, WhoAmI
-from huron.applications.api.routes.v1.schema.common import Page
+from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.organizations import OrganizationOut
 
 __all__ = ["router"]
@@ -68,7 +68,8 @@ class ApplicationContext(BaseModel):
 @router.get("/context", tags=["deployment"])
 async def application_context(actor: ActorDep, runtime: RuntimeDep) -> ApplicationContext:
     """Read the caller's current roles and visible organizations together."""
+    roles, page = await runtime.lake.organizations.context(actor, limit=500)
     return ApplicationContext(
-        whoami=await auth.whoami(actor, runtime),
-        organizations=await organizations.list_organizations(actor, runtime.lake, limit=500),
+        whoami=auth.whoami_view(actor, runtime.settings, roles),
+        organizations=page_of(OrganizationOut, [v.as_dict() for v in page.items], page.next_cursor),
     )

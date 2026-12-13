@@ -35,6 +35,23 @@ def main() -> None:
             options == SCALED,
             memory=options == MEMORY,
         )
+    _check(
+        _run(
+            "helm",
+            "template",
+            "huron",
+            CHART,
+            *SCALED,
+            "--set",
+            "config.pool_min_size=8,database.maxConnections=118",
+            "--set-json",
+            "config.pool_acquire_timeout_seconds=0.25",
+        ),
+        {"api", "web", "worker"},
+        scaled=True,
+        pool_min_size=8,
+        pool_acquire_timeout_seconds=0.25,
+    )
     for path, components in (
         ("openshift", {"api"}),
         ("overlays/scaled", {"api", "web"}),
@@ -53,6 +70,11 @@ def main() -> None:
         (BASE, "extraEnv[0].name=HURON_CACHE_URL,extraEnv[0].value=inline", "a Secret"),
         (BASE, "extraEnv[0].name=huron_cache_url,extraEnv[0].value=inline", "a Secret"),
         (BASE, "config.search.endpoint=https://user@host", "endpoint"),
+        (BASE, "config.pool_min_size=0", "pool_min_size"),
+        (BASE, "config.pool_acquire_timeout_seconds=0", "pool_acquire_timeout_seconds"),
+        (BASE, "config.pool_acquire_timeout_seconds=-1", "pool_acquire_timeout_seconds"),
+        (BASE, "config.pool_acquire_timeout_seconds=NaN", "pool_acquire_timeout_seconds"),
+        (SCALED, "config.pool_min_size=9", "must not exceed config.pool_size"),
         (MEMORY, "replicaCount=2", "PostgreSQL for multiple API pods"),
         (MEMORY, f"{shared},web.replicaCount=2", "PostgreSQL for multiple web pods"),
         (MEMORY, f"{shared},web.autoscaling.enabled=true", "PostgreSQL for multiple web pods"),
@@ -67,6 +89,8 @@ def main() -> None:
         assert message in output, output
     for key in (
         "HURON_POOL_SIZE",
+        "HURON_POOL_MIN_SIZE",
+        "HURON_POOL_ACQUIRE_TIMEOUT_SECONDS",
         "HURON_STORE",
         "HURON_CONFIG_FILE",
         "WEB_CONCURRENCY",
@@ -95,7 +119,15 @@ def _run(*args: str, reject: bool = False) -> str:
     return proc.stderr if reject else proc.stdout
 
 
-def _check(output: str, components: set[str], scaled: bool, *, memory: bool = False) -> None:
+def _check(
+    output: str,
+    components: set[str],
+    scaled: bool,
+    *,
+    memory: bool = False,
+    pool_min_size: int = 1,
+    pool_acquire_timeout_seconds: float = 8.0,
+) -> None:
     resources = [r for r in yaml.safe_load_all(output) if r]
     objects = {(r["kind"], r["metadata"]["name"]): r for r in resources}
     assert len(resources) == len(objects)
@@ -147,6 +179,8 @@ def _check(output: str, components: set[str], scaled: bool, *, memory: bool = Fa
     else:
         assert deployment["strategy"]["type"] == "RollingUpdate"
     assert api.pool_size == (8 if scaled else 10)
+    assert api.pool_min_size == pool_min_size
+    assert api.pool_acquire_timeout_seconds == pool_acquire_timeout_seconds
     if "worker" in configurations:
         assert api.search.ranking == "hybrid"
         assert api.search == configurations["worker"].search
@@ -159,7 +193,9 @@ def _configuration(objects: dict[tuple[str, str], Any], pod: dict[str, Any]) -> 
     container = pod["containers"][0]
     config_map = next(v["configMap"]["name"] for v in pod["volumes"] if v["name"] == "config")
     raw = objects["ConfigMap", config_map]["data"]["huron.yaml"]
-    assert not {"database_url", "metrics_token", "cache_url"}.intersection(yaml.safe_load(raw))
+    config = yaml.safe_load(raw)
+    assert not {"database_url", "metrics_token", "cache_url"}.intersection(config)
+    assert {"pool_size", "pool_min_size", "pool_acquire_timeout_seconds"} <= config.keys()
     env: dict[str, str] = {}
     for source in container.get("envFrom", []):
         if "configMapRef" in source:

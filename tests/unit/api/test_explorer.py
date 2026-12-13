@@ -3,6 +3,7 @@
 import pytest
 
 from tests.support.api import Service
+from tests.support.catalog import catalog, namespace
 
 BASE = "/api/v1/catalogs/heliophysics"
 TREE = BASE + "/explorer"
@@ -62,3 +63,34 @@ async def test_explorer_rejects_invalid_limits_and_missing_parents(seeded_api: S
     for limit in (0, 51):
         assert (await c.get(f"{TREE}/solar-wind?limit={limit}", headers=headers)).status_code == 422
     assert (await c.get(TREE + "/hidden", headers=headers)).status_code == 404
+
+
+async def test_explorer_limits_choices_and_continues_in_namespace_browse(
+    seeded_api: Service,
+) -> None:
+    """A selected catalog may fall beyond the first hundred choices."""
+    async with seeded_api.runtime.store.transaction() as tx:
+        org = await tx.organizations.get_by_name("helio")
+        cat = await tx.catalogs.get_by_name("heliophysics")
+        assert org and cat
+        for i in range(100):
+            await tx.catalogs.insert(catalog(org, cat.schema_id, f"aaa{i:02}"))
+        for i in range(50):
+            await tx.namespaces.insert(namespace(cat, f"child{i:02}"))
+    client = seeded_api.client
+    headers = await seeded_api.headers("bob")
+    tree = (await client.get(TREE, headers=headers)).json()
+    assert tree["catalog"]["name"] == "heliophysics"
+    assert tree["more_catalogs"] is True
+    assert [c["name"] for c in tree["choices"]] == [f"aaa{i:02}" for i in range(100)]
+    root = tree["root"]
+    assert len(root["namespaces"]) == 50
+    assert root["namespaces_next"]
+    after = await client.get(
+        BASE + "/namespaces", params={"cursor": root["namespaces_next"]}, headers=headers
+    )
+    assert [item["name"] for item in after.json()["items"]] == ["solar-wind"]
+    reader = await seeded_api.headers("erin")
+    restricted = (await client.get(TREE, headers=reader)).json()
+    assert restricted["more_catalogs"] is False
+    assert [c["name"] for c in restricted["choices"]] == ["heliophysics"]

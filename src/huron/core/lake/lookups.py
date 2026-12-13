@@ -30,6 +30,7 @@ __all__ = [
     "find_namespace",
     "find_organization",
     "page_of",
+    "visible_organization_id",
 ]
 
 
@@ -38,9 +39,18 @@ async def find_organization(
 ) -> Organization:
     """The organization named ``name`` if the actor may see it; otherwise :class:`NotFound`."""
     organization = await tx.organizations.get_by_name(name)
-    if organization is None or not await authz.can_see_organization(actor, organization.id):
-        raise NotFound(f"organization {name!r} not found", {"organization": name})
+    await visible_organization_id(authz, actor, name, organization.id if organization else None)
+    assert organization is not None
     return organization
+
+
+async def visible_organization_id(
+    authz: Authorizer, actor: Actor, name: str, organization_id: uuid.UUID | None
+) -> uuid.UUID:
+    """Return the ID if visible. Hide missing and inaccessible organizations alike."""
+    if organization_id is None or not await authz.can_see_organization(actor, organization_id):
+        raise NotFound(f"organization {name!r} not found", {"organization": name})
+    return organization_id
 
 
 async def find_catalog(tx: Transaction, authz: Authorizer, actor: Actor, name: str) -> Catalog:

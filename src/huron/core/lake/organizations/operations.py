@@ -20,7 +20,7 @@ from huron.schema.naming import check_segment
 
 if TYPE_CHECKING:
     from huron.core.lake.transaction import Transaction, UnitOfWork
-    from huron.core.security.rbac import Actor
+    from huron.core.security.rbac import Actor, Role, Visibility
     from huron.pkg.clock import Clock
 
 __all__ = ["Organizations"]
@@ -82,16 +82,18 @@ class Organizations:
         size = clamp_limit(limit)
         after = cursor_value(cursor)
         async with self._uow.transaction() as tx:
+            visible = await Authorizer(tx.grants).visibility(actor)
+            return await self._page(tx, visible, size, None if after is None else str(after))
+
+    async def context(
+        self, actor: Actor, limit: int
+    ) -> tuple[frozenset[tuple[Scope, Role]], Page[OrganizationView]]:
+        """Read the actor's roles and the first organization page from the same snapshot."""
+        size = clamp_limit(limit)
+        async with self._uow.transaction(snapshot=True) as tx:
             authz = Authorizer(tx.grants)
-            visible = await authz.visibility(actor)
-            ids = None if visible.everything else visible.organization_ids
-            rows = await tx.organizations.list(ids, None if after is None else str(after), size + 1)
-            page = page_of(rows, size, lambda org: org.name)
-            counts = await tx.organizations.visible_catalog_counts(
-                [o.id for o in page.items], visible
-            )
-            views = tuple(self._view(o, counts.get(o.id, 0)) for o in page.items)
-        return Page(views, page.next_cursor)
+            roles = await authz.roles_for(actor)
+            return roles, await self._page(tx, await authz.visibility(actor), size)
 
     async def update(
         self,
@@ -164,6 +166,16 @@ class Organizations:
                 organization_id=organization.id,
                 detail={"name": name},
             )
+
+    async def _page(
+        self, tx: Transaction, visible: Visibility, size: int, after: str | None = None
+    ) -> Page[OrganizationView]:
+        ids = None if visible.everything else visible.organization_ids
+        rows = await tx.organizations.list(ids, after, size + 1)
+        page = page_of(rows, size, lambda org: org.name)
+        counts = await tx.organizations.visible_catalog_counts([o.id for o in page.items], visible)
+        views = tuple(self._view(o, counts.get(o.id, 0)) for o in page.items)
+        return Page(views, page.next_cursor)
 
     def _view(self, organization: Organization, catalog_count: int) -> OrganizationView:
         declaration = self._declarations.get(organization.name)

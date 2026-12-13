@@ -6,6 +6,7 @@ import pytest
 
 from huron.core.metastore.postgres import PostgresStore, lock_key
 from huron.pkg.errors import Unavailable
+from huron.pkg.metrics import Metrics
 
 pytestmark = pytest.mark.contract
 
@@ -32,11 +33,13 @@ async def test_unreachable_databases_are_unavailable() -> None:
 
 
 async def test_a_broken_pool_does_not_ping(database_url: str) -> None:
-    store = PostgresStore(database_url)
+    metrics = Metrics()
+    store = PostgresStore(database_url, metrics=metrics)
     await store.connect()
     assert store._pool is not None
     await store._pool.close()
     assert await store.ping() is False
+    assert b'huron_pool_acquire_failures_total{operation="unavailable"} 1.0' in metrics.render()
 
 
 def test_lock_keys_are_stable_signed_64_bit_integers() -> None:
@@ -47,8 +50,6 @@ def test_lock_keys_are_stable_signed_64_bit_integers() -> None:
 
 
 async def test_metrics_observe_the_pool_and_queue_without_sql_text(database_url: str) -> None:
-    from huron.pkg.metrics import Metrics
-
     metrics = Metrics()
     store = PostgresStore(database_url, 2, metrics=metrics, statement_cache_size=0)
     await store.collect_metrics(True)

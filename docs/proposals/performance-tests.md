@@ -196,6 +196,11 @@ Compare the recovery interval with the soak. In performance mode a failed soak c
   The API records these measurements only inside the benchmark process.
   PostgreSQL statistics can lag, especially on short runs. Check `track_io_timing` before interpreting disk times.
   CPU percentages use one core as 100%. Check generator CPU and memory before interpreting a limit.
+- `resources.pool` and each route's `pool` report individual checkouts.
+  `acquire` measures queue and connection setup time. `hold` runs from checkout to the start of release.
+  It includes transaction control. `release` measures the driver's return and reset time.
+  Each phase reports a count and percentiles for successes, a failure count and cumulative milliseconds across attempts.
+  Concurrent waits overlap. Use the action percentiles for user latency and the totals to compare database demand.
 - `limits` records the last passing step and the first failure per workload and schedule.
   Performance mode requires every sampled target in every repeat to advance.
   Review each operation's sample count. An unobserved target has no measurement.

@@ -14,6 +14,7 @@ from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from huron.applications.api.dependencies import RuntimeDep
+from huron.pkg.errors import Unavailable
 
 router = APIRouter()
 
@@ -31,7 +32,7 @@ async def metrics(request: Request, runtime: RuntimeDep) -> Response:
         try:
             async with asyncio.timeout(2):
                 await collect(runtime.settings.search.ranking == "hybrid")
-        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
+        except (Unavailable, OSError, asyncpg.PostgresError, asyncpg.InterfaceError):
             runtime.metrics.count("scrape_errors")
     return Response(
         runtime.metrics.render(),

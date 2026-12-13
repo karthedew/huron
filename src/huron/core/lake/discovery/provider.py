@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Protocol
 from huron.pkg.paging import InvalidCursor, decode_cursor
 
 if TYPE_CHECKING:
+    import uuid
+
     from huron.core.lake.discovery.models import Query, Results, SearchScope
     from huron.core.security.rbac import Actor
     from huron.pkg.metrics import Metrics
@@ -109,8 +111,8 @@ class SearchPage:
 class DiscoveryStore(Protocol):
     """Rank only permitted records and return a bounded result."""
 
-    async def snapshot(self) -> None:
-        """Use one snapshot for grants, the index and revisions."""
+    async def organization_id(self, name: str) -> uuid.UUID | None:
+        """Resolve the organization in this discovery snapshot before checking access."""
         ...
 
     async def search(self, scope: SearchScope, query: Query, page: SearchPage) -> Results:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -27,6 +28,7 @@ from huron.core.security.broker import (
 )
 from huron.pkg.cache import Cache
 from huron.pkg.clock import Clock, SystemClock
+from huron.pkg.errors import Unavailable
 from huron.pkg.metrics import Metrics
 
 __all__ = ["VERSION", "ClosableStore", "Runtime", "build_runtime"]
@@ -62,17 +64,22 @@ class Runtime:
     declarations: Declarations = UNMANAGED
     _ring: KeyRing | None = field(default=None, repr=False)
     _ring_loaded_at: datetime | None = field(default=None, repr=False)
+    _ring_load: asyncio.Task[KeyRing] | None = field(default=None, repr=False)
 
     async def ring(self, *, refresh: bool = False) -> KeyRing:
         """The key ring, reloaded at most every ``key_cache_seconds`` unless ``refresh``."""
-        now = self.clock.now()
-        stale = self._ring_loaded_at is None or now - self._ring_loaded_at >= timedelta(
-            seconds=self.settings.key_cache_seconds
-        )
-        if self._ring is None or stale or refresh:
-            self._ring = await self.lake.keys.ring()
-            self._ring_loaded_at = now
-        return self._ring
+        if not refresh and (current := self._cached_ring()) is not None:
+            return current
+        if self.settings.key_cache_seconds <= 0:
+            return await self.lake.keys.ring()
+        # Share both the result and any checkout failure. A rotation always
+        # starts a fresh read, even when an older read is still in flight.
+        if refresh or self._ring_load is None:
+            self._ring_loaded_at = self.clock.now()
+            self._ring = None
+            self._ring_load = asyncio.create_task(self.lake.keys.ring())
+            self._ring_load.add_done_callback(self._ring_finished)
+        return await asyncio.shield(self._ring_load)
 
     async def verifier(self) -> TokenVerifier:
         """A verifier over the current key ring."""
@@ -101,8 +108,9 @@ class Runtime:
         ping = getattr(self.store, "ping", None)
         database = True if ping is None else bool(await ping())
         try:
-            keys = bool((await self.ring()).current.kid)
-        except LookupError:
+            ring = await self.ring() if database else self._cached_ring()
+            keys = bool(ring and ring.current.kid)
+        except (LookupError, Unavailable):
             keys = False
         return {"database": database, "signing_keys": keys}
 
@@ -112,6 +120,20 @@ class Runtime:
         await self.store.close()
         if self.owns_http:
             await self.http.aclose()
+
+    def _cached_ring(self) -> KeyRing | None:
+        if self._ring_loaded_at is None:
+            return None
+        age = self.clock.now() - self._ring_loaded_at
+        return self._ring if age < timedelta(seconds=self.settings.key_cache_seconds) else None
+
+    def _ring_finished(self, task: asyncio.Task[KeyRing]) -> None:
+        # Retrieve errors even if every caller disconnected. Only the latest
+        # load may update the cache, and a failed read can be retried immediately.
+        loaded = None if task.cancelled() or task.exception() else task.result()
+        if self._ring_load is task:
+            self._ring_load = None
+            self._ring = loaded
 
 
 async def build_runtime(
@@ -197,6 +219,8 @@ async def _store(settings: Settings, metrics: Metrics) -> ClosableStore:
     store = PostgresStore(
         settings.database_url,
         settings.pool_size,
+        pool_min_size=settings.pool_min_size,
+        pool_acquire_timeout_seconds=settings.pool_acquire_timeout_seconds,
         metrics=metrics,
         statement_cache_size=settings.statement_cache_size,
     )

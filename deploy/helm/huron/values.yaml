@@ -60,7 +60,11 @@ config:
   # group_directory_url: https://groups.example.org
   # platform_admin_group: huron-platform-admins
   # Without LDAP, set platform_admin_user_id to the intended admin's ID from `huron whoami`.
+  # Each API process opens pool_min_size connections at startup and uses at most pool_size.
   pool_size: 10
+  pool_min_size: 1
+  # Limit how long a request waits for a connection, in seconds.
+  pool_acquire_timeout_seconds: 8.0
   statement_cache_size: 100
   cache:
     provider: disabled

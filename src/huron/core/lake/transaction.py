@@ -116,6 +116,6 @@ class Transaction(Protocol):
 class UnitOfWork(Protocol):
     """Opens transactions; leaving the context commits, an exception rolls back."""
 
-    def transaction(self) -> AbstractAsyncContextManager[Transaction]:
-        """A new transaction."""
+    def transaction(self, *, snapshot: bool = False) -> AbstractAsyncContextManager[Transaction]:
+        """Open a transaction. A read-only snapshot keeps all reads at one point in time."""
         ...

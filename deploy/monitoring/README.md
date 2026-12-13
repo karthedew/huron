@@ -34,8 +34,15 @@ authorization:
   This bounded estimate uses process-local hashes and saturates at 100,000 entries.
   A caller can visit several pods. Do not sum this gauge for a deployment-wide unique count.
 - A request can involve several database calls. The query histogram counts driver events, including transaction management.
-  The pool gauges sample utilization at scrape time. Short spikes can occur between samples.
-  Review the pool wait histogram as well.
+  Each pool histogram measures one part of a connection checkout. Read the three panels together.
+  Wait includes the queue and any connection setup for successful checkouts.
+  Hold includes transaction control, queries and application work until the caller returns the connection.
+  Release includes the driver's session reset. Each phase can also include time waiting for the event loop.
+  The percentiles can describe different checkouts. Do not add them.
+- `huron_pool_acquiring` counts pending checkouts, including connections in setup, at scrape time.
+  Short spikes can occur between samples. Check `huron_pool_acquire_failures_total` for timeouts and unavailable connections.
+  A rising wait with long hold times warrants a check of query duration, lock waits and API CPU.
+  Check database capacity and the rollout budget before increasing the pool size.
 - The storage panels time the API file, download and provisioning operations.
   The download includes streaming. Use the storage system's own telemetry for NFS latency and bytes.
 - Candidate counts measure rows transferred to the API. They exclude work inside PostgreSQL.

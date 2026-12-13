@@ -56,12 +56,13 @@ class MemoryStore:
         self._lock = asyncio.Lock()
 
     @asynccontextmanager
-    async def transaction(self) -> AsyncGenerator[MemoryTransaction]:
-        """Run a transaction on a copy; commit by replacing the state when the block succeeds."""
+    async def transaction(self, *, snapshot: bool = False) -> AsyncGenerator[MemoryTransaction]:
+        """Read snapshots discard their copy. Successful writes replace the state."""
         async with self._lock:
             working = self.state.copy()
             yield MemoryTransaction(working)
-            self.state = working
+            if not snapshot:
+                self.state = working
 
     async def close(self) -> None:
         """Nothing to release."""

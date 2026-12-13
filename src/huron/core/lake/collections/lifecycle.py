@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.browse import CatalogBrowse
 from huron.core.lake.collections.errors import (
     CollectionsNotAllowed,
     MetadataInvalid,
@@ -50,9 +51,6 @@ if TYPE_CHECKING:
     from huron.schema.validator import Problem
 
 __all__ = ["Collections"]
-
-_SETTLED = frozenset({State.ACTIVE, State.INCOMPLETE})
-_ALL = frozenset(State)
 
 
 class Collections:
@@ -141,16 +139,13 @@ class Collections:
         size = clamp_limit(limit)
         after = ordering.after(cursor)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
-            await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
-            parent = await find_namespace(tx, found, namespace)
-            states = await self._visible_states(authz, actor, found)
+            browse = await CatalogBrowse.open(tx, actor, catalog)
+            parent = await find_namespace(tx, browse.catalog, namespace)
             rows = await tx.collections.list_in_namespace(
-                parent.id, states, after, size + 1, ordering
+                parent.id, browse.states, after, size + 1, ordering
             )
             page = ordering.page(rows, size, lambda row: row)
-            views = await tx.collections.views(found, page.items)
+            views = await tx.collections.views(browse.catalog, page.items)
         return Page(views, page.next_cursor)
 
     async def names(
@@ -161,13 +156,9 @@ class Collections:
         after = ListOrder().after(cursor)
         assert after is None or isinstance(after, str)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
-            await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
-            parent = await find_namespace(tx, found, namespace)
-            states = await self._visible_states(authz, actor, found)
-            names = await tx.collections.names(parent.id, states, after, size + 1)
-        return page_of(names, size, lambda name: name)
+            browse = await CatalogBrowse.open(tx, actor, catalog)
+            parent = await find_namespace(tx, browse.catalog, namespace)
+            return await browse.names(parent.id, size, after)
 
     async def search(
         self,
@@ -181,16 +172,13 @@ class Collections:
         size = clamp_limit(limit)
         after = cursor_value(cursor)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
-            await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
-            allowed = await self._visible_states(authz, actor, found)
-            narrowed = replace(query, states=frozenset(query.states) & allowed)
+            browse = await CatalogBrowse.open(tx, actor, catalog)
+            narrowed = replace(query, states=frozenset(query.states) & browse.states)
             rows = await tx.collections.search(
-                found.id, narrowed, None if after is None else str(after), size + 1
+                browse.catalog.id, narrowed, None if after is None else str(after), size + 1
             )
             page = page_of(rows, size, lambda row: row.identifier)
-            views = await tx.collections.views(found, page.items)
+            views = await tx.collections.views(browse.catalog, page.items)
         return Page(views, page.next_cursor)
 
     async def update(
@@ -352,13 +340,6 @@ class Collections:
             "only the collection's creator or a catalog admin may delete it",
             {"privilege": str(Privilege.COLLECTION_DELETE_ANY), "scope": "catalog"},
         )
-
-    async def _visible_states(
-        self, authz: Authorizer, actor: Actor, catalog: Catalog
-    ) -> frozenset[State]:
-        if await authz.holds(actor, Privilege.COLLECTION_CREATE, Scope.catalog(catalog.id)):
-            return _ALL
-        return _SETTLED
 
     async def _problems(
         self, tx: Transaction, catalog: Catalog, collection: Collection

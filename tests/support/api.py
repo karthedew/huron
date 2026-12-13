@@ -1,14 +1,15 @@
-"""An API over the in-memory store, with a fake company issuer and group directory."""
+"""An API over a test store, with a fake company issuer and group directory."""
 
 import uuid
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 
 from huron.applications.api.app import create_app
-from huron.applications.api.runtime import Runtime, build_runtime
+from huron.applications.api.runtime import ClosableStore, Runtime, build_runtime
 from huron.applications.api.settings import Settings
 from huron.core.metastore.store import MemoryStore
 from huron.pkg.clock import FrozenClock
@@ -54,7 +55,7 @@ class Service:
     issuer: FakeIssuer
     clock: FrozenClock
 
-    async def token(self, user: str, **claims: str) -> str:
+    async def token(self, user: str, **claims: Any) -> str:
         """Exchange a signed company token with the given profile claims."""
         response = await self.client.post(
             "/api/v1/auth/exchange",
@@ -82,7 +83,7 @@ class Service:
 
 @asynccontextmanager
 async def service(
-    *, store: MemoryStore | None = None, **overrides: object
+    *, store: ClosableStore | None = None, **overrides: object
 ) -> AsyncIterator[Service]:
     """Start an in-process service over ``store``, by default a fresh in-memory one."""
     issuer = FakeIssuer()
@@ -97,6 +98,8 @@ async def service(
     )
     app = create_app(runtime=runtime)
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://huron.test") as client:
-        yield Service(runtime, client, issuer, clock)
-    await runtime.close()
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://huron.test") as client:
+            yield Service(runtime, client, issuer, clock)
+    finally:
+        await runtime.close()

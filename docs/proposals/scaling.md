@@ -30,6 +30,8 @@ Never use the application database or its organization migration.
 
 For release targets and the test schedule, see [performance tests](performance-tests.md).
 
+The [connection pool follow-up](connection-pooling.md) measures checkout, hold and release times for the same workloads.
+
 ## Local scaling report for 12 December 2026
 
 **Sustainable capacity remains unverified.** The release gates are 100 and 500 active users.

@@ -88,10 +88,11 @@ class Telemetry:
                     "cpu_percent": round(100 * delta / duration, 2),
                     "peak_rss_kib": self._rss[name],
                 }
-        routes = _routes(self.metrics, self._offset)
+        routes, pool = _routes(self.metrics, self._offset)
         return {
             "api_requests": sum(values["requests"] for values in routes.values()),
             "routes": routes,
+            "pool": pool,
             "processes": processes,
             "database": self._deltas(final),
             "exhausted": self.exhausted,
@@ -178,7 +179,8 @@ def _instrumented(app: ASGIApp, output: TextIO) -> Generator[ASGIApp]:
     trace: _Trace = ContextVar("request_metrics", default=None)
     with ExitStack() as restore:
         for owner, name, kind in (
-            (pool.PoolAcquireContext, "__aenter__", "acquire"),
+            (pool.Pool, "_acquire", "acquire"),
+            (pool.Pool, "release", "release"),
             (pool.PoolConnectionProxy, "fetch", "query"),
             (pool.PoolConnectionProxy, "fetchrow", "query"),
             (pool.PoolConnectionProxy, "fetchval", "query"),
@@ -210,6 +212,15 @@ def _instrumented(app: ASGIApp, output: TextIO) -> Generator[ASGIApp]:
         yield _Recorder(app, output, trace)
 
 
+class _Request(Counter[str]):
+    """Track overlapping checkouts only during the current HTTP request."""
+
+    def __init__(self) -> None:
+        super().__init__(requests=1)
+        self.checkouts: dict[int, int] = {}
+        self.samples: dict[str, list[int]] = defaultdict(list)
+
+
 class _Recorder:
     def __init__(self, app: ASGIApp, output: TextIO, trace: _Trace) -> None:
         self.app, self.output, self.trace = app, output, trace
@@ -218,7 +229,7 @@ class _Recorder:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        counters: Counter[str] = Counter(requests=1)
+        counters = _Request()
         token = self.trace.set(counters)
         start = perf_counter_ns()
 
@@ -235,7 +246,7 @@ class _Recorder:
             # Store only a route template. Never record URLs, headers, bodies or SQL.
             path = getattr(scope.get("route"), "path", "unmatched")
             route = f"{scope['method']} {path}"
-            self.output.write(json.dumps([route, counters]) + "\n")
+            self.output.write(json.dumps([route, dict(counters, pool=counters.samples)]) + "\n")
             self.output.flush()
 
 
@@ -247,11 +258,30 @@ def _timed_io(
         if counters is None:
             return await call(*args, **kwargs)
         start = perf_counter_ns()
+        if kind == "release" and isinstance(counters, _Request):
+            connection = args[1] if len(args) > 1 else kwargs["connection"]
+            acquired = counters.checkouts.pop(id(connection), None)
+            if acquired is not None:
+                counters["hold_ns"] += start - acquired
+                counters.samples["hold"].append(start - acquired)
         try:
-            return await call(*args, **kwargs)
-        finally:
+            result = await call(*args, **kwargs)
+        except BaseException:
             counters[kind + "_ns"] += perf_counter_ns() - start
-            counters["acquisitions" if kind == "acquire" else "query_calls"] += 1
+            if kind != "query":
+                counters[kind + "_failures"] += 1
+            raise
+        else:
+            end = perf_counter_ns()
+            counters[kind + "_ns"] += end - start
+            if kind != "query" and isinstance(counters, _Request):
+                counters.samples[kind].append(end - start)
+                if kind == "acquire":
+                    counters.checkouts[id(result)] = end
+            return result
+        finally:
+            key = {"acquire": "acquisitions", "query": "query_calls", "release": "releases"}
+            counters[key[kind]] += 1
 
     return timed
 
@@ -272,9 +302,35 @@ def _timed_rank(call: Callable[..., Any], trace: _Trace, candidate: bool) -> Cal
     return timed
 
 
-def _routes(metrics: Path, offset: int) -> dict[str, dict[str, Any]]:
+class _PoolTimes:
+    """Combine individual checkouts, never averages or request-level percentiles."""
+
+    def __init__(self) -> None:
+        self.samples: dict[str, list[float]] = defaultdict(list)
+        self.totals: Counter[str] = Counter()
+
+    def add(self, samples: dict[str, list[int]], fields: dict[str, int]) -> None:
+        for phase, durations in samples.items():
+            self.samples[phase].extend(ns / 1e6 for ns in durations)
+        self.totals.update(fields)
+
+    def report(self) -> dict[str, Any]:
+        return {
+            phase: {
+                "count": len(self.samples[phase]),
+                "failures": self.totals[phase + "_failures"],
+                "total_ms": round(self.totals[phase + "_ns"] / 1e6, 3),
+                **percentiles(self.samples[phase]),
+            }
+            for phase in ("acquire", "hold", "release")
+        }
+
+
+def _routes(metrics: Path, offset: int) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    pool = _PoolTimes()
+    by_route: dict[str, _PoolTimes] = defaultdict(_PoolTimes)
     if not metrics.exists():
-        return {}
+        return {}, pool.report()
     totals: dict[str, Counter[str]] = defaultdict(Counter)
     times: dict[str, list[float]] = defaultdict(list)
     with metrics.open("rb") as stream:
@@ -282,11 +338,15 @@ def _routes(metrics: Path, offset: int) -> dict[str, dict[str, Any]]:
         for line in stream:
             if line.endswith(b"\n"):
                 route, fields = json.loads(line)
+                samples = fields.pop("pool", {})
+                by_route[route].add(samples, fields)
+                pool.add(samples, fields)
                 totals[route].update(fields)
                 times[route].append(fields["elapsed_ns"] / 1e6)
     return {
         route: {
             **percentiles(times[route]),
+            "pool": by_route[route].report(),
             **{
                 k: values[k]
                 for k in (
@@ -302,11 +362,11 @@ def _routes(metrics: Path, offset: int) -> dict[str, dict[str, Any]]:
             },
             **{
                 k + "_ms": round(values[k + "_ns"] / 1e6, 3)
-                for k in ("elapsed", "acquire", "query", "ranking")
+                for k in ("elapsed", "acquire", "hold", "release", "query", "ranking")
             },
         }
         for route, values in sorted(totals.items())
-    }
+    }, pool.report()
 
 
 async def _processes(pids: dict[str, int]) -> _Usage:

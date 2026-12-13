@@ -7,6 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.browse import catalog_page
 from huron.core.lake.catalogs.errors import CatalogNotEmpty
 from huron.core.lake.catalogs.models import Catalog, CatalogView
 from huron.core.lake.errors import VersionConflict
@@ -111,13 +112,7 @@ class Catalogs:
             owner_id = None
             if organization is not None:
                 owner_id = (await find_organization(tx, authz, actor, organization)).id
-            filters = (
-                None
-                if visible.everything
-                else (visible.managed_organization_ids, visible.catalog_ids)
-            )
-            rows = await tx.catalogs.list(owner_id, filters, after, size + 1, ordering)
-            page = ordering.page(rows, size, lambda catalog: catalog)
+            page = await catalog_page(tx, visible, owner_id, size, ordering, after)
             views = await tx.catalogs.views(page.items)
         return Page(views, page.next_cursor)
 

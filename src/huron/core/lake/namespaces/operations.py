@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.browse import CatalogBrowse
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_namespace
@@ -87,16 +88,9 @@ class Namespaces:
         size = clamp_limit(limit)
         after = ordering.after(cursor)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
-            scope = Scope.catalog(found.id)
-            await authz.require(actor, Privilege.CATALOG_READ, scope)
-            drafts = await authz.holds(actor, Privilege.COLLECTION_CREATE, scope)
-            parent_id = (await find_namespace(tx, found, parent)).id if parent else None
-            rows = await tx.namespaces.children(found.id, parent_id, after, size + 1, ordering)
-            page = ordering.page(rows, size, lambda ns: ns)
-            views = await tx.namespaces.views(found, page.items, drafts)
-        return Page(views, page.next_cursor)
+            browse = await CatalogBrowse.open(tx, actor, catalog)
+            parent_id = (await find_namespace(tx, browse.catalog, parent)).id if parent else None
+            return await browse.children(parent_id, size, ordering, after)
 
     async def configure(
         self,

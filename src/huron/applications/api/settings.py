@@ -206,6 +206,8 @@ class Settings(BaseSettings):
     platform_admin_group: str = ""
     platform_admin_user_id: uuid.UUID | None = None
     pool_size: int = Field(10, ge=1)
+    pool_min_size: int = Field(1, ge=1)
+    pool_acquire_timeout_seconds: float = Field(8.0, gt=0, allow_inf_nan=False)
     statement_cache_size: int = Field(100, ge=0)
     search: SearchSettings = SearchSettings()
     cache: CacheSettings = CacheSettings()
@@ -237,6 +239,12 @@ class Settings(BaseSettings):
     @classmethod
     def _upper_case_level(cls, value: Any) -> Any:
         return value.upper() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def _pool_limits(self) -> Settings:
+        if self.pool_min_size > self.pool_size:
+            raise ValueError("pool_min_size must not exceed pool_size")
+        return self
 
     @model_validator(mode="after")
     def _declare(self) -> Settings:

@@ -192,11 +192,22 @@ For disposable tests, `config.store: memory` requires one API replica and at mos
 Disable both autoscalers and the worker. The API uses `Recreate` to prevent two independent stores from serving traffic together.
 Expect downtime and loss of all in-memory data and signing keys on restart.
 
-Set the store and pool size with `config.store` and `config.pool_size`.
-Helm rejects API `extraEnv` entries for `HURON_STORE`, `HURON_POOL_SIZE`, `HURON_CONFIG_FILE`, `WEB_CONCURRENCY` and `UVICORN_WORKERS` in any letter case.
+In Helm, set `config.store` to `postgres` and configure the pool under `config`.
+For OpenShift, set the same keys directly in `huron.yaml`.
+
+- `pool_size` limits connections per API pod. The default is 10. The scaled examples use 8.
+- `pool_min_size` sets how many connections each pod opens at startup. Use an integer from 1 through `pool_size`. The default is 1.
+- `pool_acquire_timeout_seconds` limits each wait for a connection. Use a positive, finite number of seconds. The default is 8.
+
+The API returns HTTP 503 if a request waits too long for a connection.
+This timeout does not limit query duration.
+For a fractional timeout in Helm, use `--set-json config.pool_acquire_timeout_seconds=0.25` for a quarter of a second.
+Helm rejects `HURON_POOL_SIZE`, `HURON_POOL_MIN_SIZE` and `HURON_POOL_ACQUIRE_TIMEOUT_SECONDS` in API `extraEnv`, in any letter case.
+The same rule applies to `HURON_STORE`, `HURON_CONFIG_FILE`, `WEB_CONCURRENCY` and `UVICORN_WORKERS`.
+
 The Helm guard requires `database.maxConnections` for API autoscaling. Zero disables the check for fixed replicas.
 Set it to the real limit. Set `database.reservedConnections` to include all other clients and administrative slots.
-The default reserve of ten is only an example. The API uses `config.pool_size` connections per pod at most, ten by default.
+The default reserve of ten is only an example. Base the budget on the maximum pool size even when pods start with fewer connections.
 Use the following conservative budget for one rollout at a time.
 
 ```text

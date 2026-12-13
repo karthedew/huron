@@ -65,6 +65,104 @@ async def test_only_request_totals_and_route_templates_survive_a_trial(tmp_path:
     ]
 
 
+async def test_pool_reports_failed_and_cancelled_acquisitions_without_fictitious_holds(
+    tmp_path: Path,
+) -> None:
+    async def refused(*args: Any, **kwargs: Any) -> asyncpg.Connection[asyncpg.Record]:
+        raise ConnectionRefusedError("private host")
+
+    async def cancelled(*args: Any, **kwargs: Any) -> asyncpg.Connection[asyncpg.Record]:
+        raise asyncio.CancelledError
+
+    app = FastAPI()
+
+    @app.get("/lookup/{secret}")
+    async def lookup(secret: str) -> None:
+        async with asyncpg.create_pool(min_size=0, max_size=1, connect=refused) as pool:
+            with pytest.raises(ConnectionRefusedError):
+                async with pool.acquire():
+                    pytest.fail("unexpected acquisition")
+        async with asyncpg.create_pool(min_size=0, max_size=1, connect=cancelled) as pool:
+            with pytest.raises(asyncio.CancelledError):
+                await pool.acquire()
+
+    trace = tmp_path / "requests.jsonl"
+    sampler = telemetry.Telemetry(_database(), trace, {})
+    with trace.open("w") as output, telemetry._instrumented(app, output) as measured:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=measured), base_url="http://test"
+        ) as client:
+            await sampler.start()
+            assert (await client.get("/lookup/sensitive")).status_code == 200
+            report = await sampler.finish()
+    route = report["routes"]["GET /lookup/{secret}"]
+    assert route["acquisitions"] == 2
+    assert report["pool"] == route["pool"]
+    assert report["pool"]["acquire"]["failures"] == 2
+    for phase in ("acquire", "hold", "release"):
+        assert report["pool"][phase]["count"] == 0
+        assert "p95_ms" not in report["pool"][phase]
+    assert "sensitive" not in trace.read_text()
+    assert "private host" not in trace.read_text()
+
+
+async def test_checkout_times_track_overlapping_holds_and_individual_release_outcomes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def borrow() -> object:
+        return object()
+
+    async def release(pool: object, connection: object, *, fail: bool = False) -> None:
+        if fail:
+            raise asyncio.CancelledError
+
+    trace: ContextVar[Counter[str] | None] = ContextVar("request", default=None)
+    get = telemetry._timed_io(borrow, "acquire", trace)
+    put = telemetry._timed_io(release, "release", trace)
+    ticks = iter([0, 2, 3, 4, 7, 10, 15, 19, 20, 29, 30, 31])
+    monkeypatch.setattr(telemetry, "perf_counter_ns", lambda: next(ticks) * 1_000_000)
+    first = telemetry._Request()
+    trace.set(first)
+    a, b = await get(), await get()
+    await put(None, a)
+    with pytest.raises(asyncio.CancelledError):
+        await put(None, connection=b, fail=True)
+    second = telemetry._Request()
+    trace.set(second)
+    await put(None, await get())
+    path = tmp_path / "requests.jsonl"
+    path.write_text(
+        "".join(
+            json.dumps([route, dict(request, elapsed_ns=32_000_000, pool=request.samples)]) + "\n"
+            for route, request in (("first", first), ("second", second))
+        )
+    )
+    routes, pool = telemetry._routes(path, 0)
+    assert routes["first"]["hold_ms"] == 16
+    assert routes["first"]["acquire_ms"] == 3
+    assert routes["first"]["release_ms"] == 7
+    assert routes["first"]["pool"]["hold"]["p50_ms"] == 5
+    assert routes["second"]["pool"]["hold"]["p50_ms"] == 1
+    assert pool["hold"] == {
+        "total_ms": 17,
+        "count": 3,
+        "failures": 0,
+        "p50_ms": 5,
+        "p95_ms": 11,
+        "p99_ms": 11,
+    }
+    assert pool["release"] == {
+        "total_ms": 8,
+        "count": 2,
+        "failures": 1,
+        "p50_ms": 1,
+        "p95_ms": 3,
+        "p99_ms": 3,
+    }
+    assert pool["acquire"]["p50_ms"] == 2
+    assert pool["acquire"]["p95_ms"] == 9
+
+
 async def test_sampler_separates_counters_from_gauges_and_limits_pressure_to_sustained_periods(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

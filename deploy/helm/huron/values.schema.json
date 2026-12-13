@@ -100,7 +100,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "instance_id"
+        "instance_id",
+        "pool_size",
+        "pool_min_size",
+        "pool_acquire_timeout_seconds"
       ],
       "description": "huron.yaml: the API's settings (src/huron/applications/api/settings.py) plus organizations. database_url is not allowed here: use database.existingSecret.",
       "properties": {
@@ -157,6 +160,14 @@
         "pool_size": {
           "type": "integer",
           "minimum": 1
+        },
+        "pool_min_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pool_acquire_timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
         },
         "log_level": {
           "$ref": "#/definitions/logLevel"
