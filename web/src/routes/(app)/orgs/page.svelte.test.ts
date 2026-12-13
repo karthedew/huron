@@ -98,7 +98,7 @@ describe('/orgs page', () => {
 		expect(within(geo).getByText('1 catalog')).toBeInTheDocument();
 		expect(within(helio).getByText('Sun and solar wind.')).toBeInTheDocument();
 		expect(within(helio).getByText('2 catalogs')).toBeInTheDocument();
-		expect(document.title).toBe('All organizations · Huron');
+		expect(document.title).toBe('All organizations · Datalake');
 	});
 
 	it('names an organization without a display name once', () => {
@@ -129,9 +129,9 @@ describe('/orgs page', () => {
 		expect(form).toHaveAttribute('method', 'POST');
 	});
 
-	it('says on an empty first page when Huron received no groups', () => {
+	it('says on an empty first page when Datalake received no groups', () => {
 		show([], { groups: [] });
-		expect(screen.getByText('Huron received no groups for your account.')).toBeInTheDocument();
+		expect(screen.getByText('Datalake received no groups for your account.')).toBeInTheDocument();
 	});
 
 	it('says an empty later page holds no organizations', () => {

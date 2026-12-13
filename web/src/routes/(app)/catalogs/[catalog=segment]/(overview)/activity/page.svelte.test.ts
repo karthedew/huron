@@ -76,7 +76,7 @@ describe('the catalog activity tab', () => {
 		const time = within(commit).getByText('2026-10-29 10:15 UTC');
 		expect(time.tagName).toBe('TIME');
 		expect(time).toHaveAttribute('datetime', '2026-10-29T10:15:30.000Z');
-		expect(document.title).toBe('Activity · Heliophysics · Huron');
+		expect(document.title).toBe('Activity · Heliophysics · Datalake');
 	});
 
 	it('links collections by identifier, else by id, and namespaces within the catalog', async () => {

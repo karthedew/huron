@@ -29,7 +29,7 @@ test.describe('the account page', () => {
 	test("shows a contributor's identity, groups and roles", async ({ page }) => {
 		await signIn(page, 'dave');
 		await page.goto('/account');
-		await expect(page).toHaveTitle('Account · Huron');
+		await expect(page).toHaveTitle('Account · Datalake');
 		const main = page.getByRole('main');
 
 		const you = main.getByRole('region', { name: 'Signed in' });
@@ -107,8 +107,8 @@ test.describe('the account page', () => {
 		await signIn(page, 'mallory');
 		await page.goto('/account');
 		const main = page.getByRole('main');
-		await expect(main.getByText('Huron received no groups for your account.')).toBeVisible();
-		await expect(main.getByText('You have no roles in Huron.')).toBeVisible();
+		await expect(main.getByText('Datalake received no groups for your account.')).toBeVisible();
+		await expect(main.getByText('You have no roles in Datalake.')).toBeVisible();
 		await main.getByRole('button', { name: 'Sign out', exact: true }).click();
 		await expect(page).toHaveURL('/login?status=signed-out');
 	});

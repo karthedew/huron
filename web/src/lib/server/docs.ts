@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { env } from '$env/dynamic/private';
+import { datalakeName } from '$lib/branding';
 import { setSecurityHeaders } from './security-headers';
 
 /**
@@ -187,10 +188,23 @@ async function kindOf(target: string): Promise<'file' | 'directory' | 'other' | 
 	}
 }
 
+// Only the site title, metadata, wordmark and landing page heading carry the site's name.
+// Leave examples, technical names and the Pagefind index intact.
+function siteHtml(html: string): string {
+	const name = datalakeName();
+	if (name === 'Datalake') return html;
+	const text = name.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+	return html.replace(
+		/<title>[^<]*<\/title>|<meta [^>]*>|aria-label="Datalake Docs"|<h1\b[^>]*>Datalake|>Datalake <span class="descriptor/g,
+		(part) => part.replaceAll('Datalake', () => text)
+	);
+}
+
 async function file(base: string, target: string, status: number, head: boolean) {
-	const bytes = await readFile(target);
+	const source = await readFile(target);
 	const type = CONTENT_TYPES.get(path.extname(target).toLowerCase()) ?? BYTES;
-	const html = type.startsWith('text/html');
+	const html = type.startsWith('text/html') ? siteHtml(source.toString('utf8')) : null;
+	const bytes = html === null ? source : Buffer.from(html);
 	const immutable =
 		status === 200 && path.relative(base, target).split(path.sep)[0] === IMMUTABLE_DIR;
 	const headers = new Headers({
@@ -198,10 +212,7 @@ async function file(base: string, target: string, status: number, head: boolean)
 		'content-length': String(bytes.byteLength),
 		'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache'
 	});
-	headers.set(
-		'content-security-policy',
-		docsPolicy(html ? scriptHashes(bytes.toString('utf8')) : [])
-	);
+	headers.set('content-security-policy', docsPolicy(html === null ? [] : scriptHashes(html)));
 	setSecurityHeaders(headers);
 	return new Response(head ? null : new Uint8Array(bytes), { status, headers });
 }

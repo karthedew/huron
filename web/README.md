@@ -51,10 +51,11 @@ Run from `web/`:
 
 The web serves the documentation, a static [Starlight](https://starlight.astro.build/) site, at
 `/docs` to anyone: no sign-in, no cookie, no API call. Every other path stays behind sign-in. The
-site lives in `docs-site/` with its own packages. Its concepts and guides are generated from
-`docs/*.md` and `docs/concepts/*.md`, the only copy of that prose (edit those files, never the generated pages), and its CLI reference
-(`docs-site/src/content/docs/reference/cli/`) is written by `scripts/cli_reference.py` in the
-repository root. CLI hints link each command to its reference page, as do the sidebar and the
+site lives in `docs-site/` with its own packages. Edit the guides in `docs/`, including the
+[deployment presets](../docs/deployment/presets.md) and the [YAML reference](../docs/deployment/configuration.md).
+The [site build](docs-site/README.md) generates the pages from these sources.
+`scripts/cli_reference.py` writes the CLI reference in `docs-site/src/content/docs/reference/cli/`.
+CLI hints link each command to its reference page, as do the sidebar and the
 sign-in page.
 
 Once, with network access, run `npm run docs:install`. Then:
@@ -254,6 +255,9 @@ Playwright project runs one test at a time. `paula` signs in only for the long w
 
 ## In production
 
+- Set `PUBLIC_DATALAKE_NAME` to the display name of this installation. The default is `Datalake`.
+  Use 1 to 80 characters. Omit control characters and angle brackets. Restart the server to apply a new name.
+  The [deployment examples](../deploy/README.md) set this variable from `config.datalake_name`.
 - **`ORIGIN`** must be the exact public origin browsers use, such as
   `https://huron-web.apps.example.org`. Sign-in returns to `<ORIGIN>/auth/callback` and sign-out
   to `<ORIGIN>/login?status=signed-out`, so the IdP client lists exactly those; on https every

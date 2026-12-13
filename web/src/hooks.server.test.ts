@@ -112,7 +112,7 @@ describe('handle', () => {
 	it('serves the documentation with its index page and its redirects', async () => {
 		const home = await run(request('/docs/'));
 		expect(home.response?.status).toBe(200);
-		expect(await home.response?.text()).toContain('<h1>Huron</h1>');
+		expect(await home.response?.text()).toContain('<h1>Datalake</h1>');
 		const bare = await run(request('/docs'));
 		expect([bare.response?.status, bare.response?.headers.get('location')]).toEqual([
 			308,

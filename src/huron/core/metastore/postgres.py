@@ -86,6 +86,7 @@ class PostgresStore:
         pool_min_size: int = 1,
         pool_acquire_timeout_seconds: float = 8.0,
         metrics: Metrics | None = None,
+        tracer: trace.Tracer | None = None,
         statement_cache_size: int = 100,
     ) -> None:
         if not 1 <= pool_min_size <= pool_size:
@@ -93,6 +94,7 @@ class PostgresStore:
         if not math.isfinite(pool_acquire_timeout_seconds) or pool_acquire_timeout_seconds <= 0:
             raise ValueError("The pool acquisition timeout must be finite and positive")
         self._metrics = metrics
+        self._tracer = tracer or trace.get_tracer(__name__)
         self._minimum = pool_min_size
         self._timeout = pool_acquire_timeout_seconds
         self._pending = 0
@@ -136,9 +138,9 @@ class PostgresStore:
     async def transaction(self, *, snapshot: bool = False) -> AsyncGenerator[PostgresTransaction]:
         """Use one connection. Begin snapshot reads with their isolation level already set."""
         async with self._lease() as connection:
-            with trace.get_tracer(__name__).start_as_current_span(
-                "postgresql.transaction",
-                kind=trace.SpanKind.CLIENT,
+            with trace.use_span(
+                self._tracer.start_span("postgresql.transaction", kind=trace.SpanKind.CLIENT),
+                end_on_exit=True,
                 record_exception=False,
                 set_status_on_exception=False,
             ):

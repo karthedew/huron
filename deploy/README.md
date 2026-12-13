@@ -1,16 +1,89 @@
-# Deploying Huron
+# Deploy Huron
 
-Two supported ways to deploy the same thing: the Helm chart [`helm/huron`](helm/huron) and the
-kustomize base [`openshift`](openshift). Each one gives you the API Deployment, its Service, an
-edge-terminated Route (or, with Helm, an Ingress), the migration Job and the service configuration
-`huron.yaml` in a ConfigMap, mounted at `/etc/huron/huron.yaml` and named by `HURON_CONFIG_FILE`.
-The Helm chart and Kustomize overlays can also deploy the web and indexing workers.
-The service needs PostgreSQL and the company OIDC provider.
-Configure a group directory only if you use LDAP groups.
+Start with the [deployment presets](../docs/deployment/presets.md) to compare requirements and review architecture diagrams.
+Use the [YAML reference](../docs/deployment/configuration.md) to check individual fields, defaults and Secret keys.
+
+| Preset | What you need beyond PostgreSQL and OIDC |
+| --- | --- |
+| [Minimal](presets/minimal.yaml) | No monitoring services. Run the API alone or add a single web process. |
+| [Standard](presets/standard.yaml) | A private metrics scraper. Forward JSON logs or export traces to existing infrastructure as needed. |
+| [Full](presets/full.yaml) | A [separate monitoring stack](monitoring/README.md). The reference uses the OpenTelemetry Operator, Collector, GreptimeDB and Grafana. |
+
+Copy [huron.example.yaml](huron.example.yaml) to one site file per installation.
+The same file configures the API, web, optional indexing worker and migrations.
+The API and web use the display name **Datalake** until you change `config.datalake_name`.
+
+| Target | Deployment method |
+| --- | --- |
+| OpenShift | [Helm with edge-terminated Routes](#with-helm) |
+| Kubernetes | [Helm with TLS Ingresses](#with-helm) |
+| Argo CD or OpenShift GitOps | [Separate Applications for Huron and each data service](argocd/README.md) |
+| Podman or Docker Swarm | [Render a portable bundle and run it on the target](standalone/README.md) |
+| Existing OpenShift Kustomize installation | [Base and overlays](#with-kustomize-deployopenshift) |
+
+## Prepare an installation
+
+1. Provision PostgreSQL 16 and an OIDC provider. For one web process you can start without Valkey.
+   Use independent services for durable sessions and the disposable API cache when enabled.
+   You can use existing services or the [optional upstream charts](argocd/README.md).
+   Huron ships no database or cache images. Application upgrades never install or upgrade those services.
+2. Build the API and web images. Push each to a registry that your machines can reach.
+   Choose new immutable tags for changed images. The API image also runs migrations and indexing.
+
+   ```sh
+   docker build -f Containerfile -t registry.example.org/huron/api:1.0.0 .
+   docker build --build-context docs=docs -f web/Containerfile -t registry.example.org/huron/web:1.0.0 web
+   docker push registry.example.org/huron/api:1.0.0
+   docker push registry.example.org/huron/web:1.0.0
+   mkdir -p .local
+   cp deploy/huron.example.yaml .local/site.yaml
+   ```
+
+3. Set the image repositories, tags, hostnames and OIDC values in your copy.
+   Generate `config.instance_id` with `uuidgen` once. Keep it stable across upgrades.
+   Set `config.datalake_name` to 1–80 characters. Avoid blank names, angle brackets and control characters.
+   The name changes the web, its documentation header and the API title.
+   The `huron` command, client IDs, token audience and existing schema documents keep their identifiers.
+4. Register the [OIDC clients](../docs/operator.md#deploying-the-web).
+   Set the web redirect URI to `<web.origin>/auth/callback` and the post-logout URI to `<web.origin>/login?status=signed-out`.
+   Use a confidential web client and a public CLI client. Include `config.company_audience` in both clients' ID tokens.
+   For tokens with multiple audiences, include the client ID in `aud` and set `azp` to that ID.
+5. Choose your group claim and bootstrap group. Create the [secrets](#secrets-and-network-access) outside the site file.
+   Back up the database before upgrading. The migration step runs `alembic upgrade head` against the existing database.
+
+### Select the OIDC group claim
+
+OIDC is the only sign-in method. The example takes groups directly from the verified ID token.
+Edit these fields under `config`. The web uses the same issuer as the API.
+
+```yaml
+config:
+  datalake_name: Oceans & Ice
+  company_issuer: https://login.example.org/realms/company
+  company_audience: huron-cli
+  company_client_ids: [huron-web, huron-cli]
+  authorization_mode: oidc_groups
+  groups_pointer: /realm_access/roles
+  platform_admin_group: datalake-admins
+```
+
+| Claim in the ID token | `groups_pointer` |
+| --- | --- |
+| `{"groups":["science"]}` | `/groups` |
+| `{"memberOf":["science"]}` | `/memberOf` |
+| `{"realm_access":{"roles":["science"]}}` | `/realm_access/roles` |
+| `{"https://example.org/groups":["science"]}` | `/https:~1~1example.org~1groups` |
+
+Request any required scope in `web.oidc.scopes`. Configure the provider to include the claim for both clients.
+The CLI requests `openid profile`. Make the claim available with those scopes for its client.
+A missing or malformed claim rejects sign-in. An empty array grants no roles.
+Remove `group_directory_url` in this mode. Existing installations default to directory mode.
+See [assignment sources](../docs/operator.md#choose-one-assignment-source) for claim limits, expiry and direct assignments.
 
 ## The service configuration
 
-`huron.yaml` holds the API's settings (the field names of `src/huron/applications/api/settings.py`)
+The deployment tools write only the site file’s `config` section to `/etc/huron/huron.yaml`.
+This file holds the API settings (the field names of `src/huron/applications/api/settings.py`)
 plus `organizations`. `HURON_*` environment variables win over the file. The API refuses to start
 when the file has an unknown key, so a typo such as `organisations:` fails the rollout and does not
 quietly switch the declaration off. Keep the database URL in the Secret, never in the file.
@@ -21,9 +94,11 @@ agree:
 
 - it creates each missing organization;
 - it updates a changed `display_name` or `description`;
-- it sets the groups of each organization-wide role to exactly its `groups`: `org_admin`, and the
-  `catalog_admin`, `contributor` and `reader` groups that every catalog of the organization
-  inherits.
+- it sets the groups for each organization-wide role to the declared list.
+
+Directory mode supports all four organization-wide roles.
+With OIDC groups, assign `catalog_admin` on individual catalogs. Internal mode uses account grants.
+See [role assignments](../docs/deployment/configuration.md#oidc-and-role-assignments) before switching modes.
 
 The API then refuses to create other organizations, to delete a declared one and to change any of
 a declared one's organization-wide role groups (409). Grants on a single catalog stay with the API
@@ -59,35 +134,44 @@ An older API pod can return 404 to the new web during a simultaneous rollout.
 
 ## With Helm
 
-1. Build and push the API image from `Containerfile` (and, for the web, `web/Containerfile`, with
-   the repository's `docs/` as the build context `docs`:
-   `docker build --build-context docs=docs -f web/Containerfile web`).
-2. Create the database secret, which the chart only references:
-   `oc create secret generic huron-db --from-literal=HURON_DATABASE_URL=postgresql://huron:…@postgres.example.org:5432/huron`.
-3. Write a values file. [`helm/huron/ci/example-values.yaml`](helm/huron/ci/example-values.yaml)
-   is a complete example and [`helm/huron/values.yaml`](helm/huron/values.yaml) documents every
-   value. `config` is rendered verbatim as `huron.yaml`. `config.instance_id` is required: it is the
-   UUID of the service instance (generate one with `uuidgen`). `values.schema.json` rejects
-   unknown `config` keys, `config.database_url` and invalid organization names. It
-   cannot check that names are unique; the API checks that at startup.
-4. Check and install:
+Use an existing namespace. Create the database and web secrets from private files before installation.
+Change the names if your values use different [Secret references](#secrets-and-network-access).
 
-   ```sh
-   helm lint deploy/helm/huron -f my-values.yaml
-   helm template huron deploy/helm/huron -f my-values.yaml   # review what will be applied
-   helm upgrade --install huron deploy/helm/huron -n huron -f my-values.yaml
-   ```
+```sh
+kubectl -n huron create secret generic huron-db --from-file=HURON_DATABASE_URL=/secure/database-url
+kubectl -n huron create secret generic huron-web-oidc --from-file=HURON_WEB_OIDC_CLIENT_SECRET=/secure/oidc-secret
+```
 
-   The migration Job is a `pre-install,pre-upgrade` hook, so the schema is migrated before the
-   release's pods start, on every install and upgrade. It needs only the database secret. A changed
-   `config` changes the `checksum/config` annotation of the API pods, so `helm upgrade` rolls them
-   and the new pods reconcile the organizations.
-5. Check `/readyz` through the Route (`route.enabled`, on by default) or the Ingress
-   (`ingress.enabled`). The release notes print the commands.
+Review [all chart values](helm/huron/values.yaml). Use only the commands for your target.
+The commands below use the site file alone. To include a preset, add `-f deploy/presets/standard.yaml` before `-f .local/site.yaml`.
+Select the appropriate file and prepare the [metrics credentials](../docs/deployment/presets.md#standard-deployment) first.
+For internal certificates, create the [trusted CA ConfigMap](argocd/README.md#trust-and-rollout) before the migration Job.
+When upgrading an older release, deploy a rebuilt API image that accepts `datalake_name` before you use this chart.
+For OpenShift, set both Route hosts in the site file.
 
-The web is off by default. Set `web.enabled: true`, `web.origin`, `web.oidc.issuer` and
-`web.oidc.existingSecret` (a secret with the confidential client's `HURON_WEB_OIDC_CLIENT_SECRET`).
-It talks to the release's API Service unless `web.apiUrl` says otherwise.
+```sh
+helm lint deploy/helm/huron -f .local/site.yaml
+helm template huron deploy/helm/huron -f .local/site.yaml
+helm upgrade --install huron deploy/helm/huron -n huron -f .local/site.yaml --wait --timeout 30m
+```
+
+For Kubernetes, copy [kubernetes.yaml](kubernetes.yaml) and edit the hosts, TLS Secret names and Ingress classes.
+Use the overlay last, or merge its fields into the site file.
+Supply the public certificates and keys through your ingress controller's TLS Secrets.
+
+```sh
+cp deploy/kubernetes.yaml .local/ingress.yaml
+# Edit .local/ingress.yaml before continuing.
+helm template huron deploy/helm/huron -f .local/site.yaml -f .local/ingress.yaml
+helm upgrade --install huron deploy/helm/huron -n huron -f .local/site.yaml -f .local/ingress.yaml --wait --timeout 30m
+```
+
+The chart uses a pre-install and pre-upgrade migration Job. A failed migration blocks the release.
+A change under `config` updates the pod checksum and rolls the API and worker.
+The chart passes `config.datalake_name` to the web as `PUBLIC_DATALAKE_NAME`.
+The web calls the release's API Service unless you set `web.apiUrl`.
+Check both public `/readyz` URLs and sign in. Verify the name and group assignments on Account.
+For GitOps, let [Argo CD](argocd/README.md) own the release instead of running Helm upgrades yourself.
 
 ## With kustomize (`deploy/openshift`)
 
@@ -110,8 +194,8 @@ new image.
 
 ## Scaling the services
 
-Run `uv run --offline --no-sync python scripts/check_deployments.py` with Helm and kubectl available.
-The check renders seven examples and exercises the Helm guards without contacting a cluster.
+Run `make check-deployments` with Helm and kubectl available.
+The check renders the examples, checks Argo CD references and exercises the Helm guards without contacting a cluster.
 Use these commands to review the examples individually.
 
 ```sh
@@ -142,7 +226,7 @@ See the [search design](../docs/proposals/huron-platform/search.md) for discover
 
 ### Secrets and network access
 
-Create these Secrets outside the release. The table uses the example names.
+Create these Secrets outside the release. Use values without trailing newlines. The table uses the example names.
 
 | Secret | Keys | Purpose |
 | --- | --- | --- |
@@ -150,8 +234,12 @@ Create these Secrets outside the release. The table uses the example names.
 | `huron-web-oidc` | `HURON_WEB_OIDC_CLIENT_SECRET` | Confidential web client |
 | `huron-sessions` | `HURON_WEB_SESSION_URL`, `HURON_WEB_SESSION_KEY` | Shared web sessions and sign-in keys |
 | `huron-cache` | `HURON_CACHE_URL` | Optional disposable API cache |
-| `huron-api-metrics` | `HURON_METRICS_TOKEN` | Optional API and worker scrapes |
+| `huron-api-metrics` | `HURON_METRICS_TOKEN` | Optional API scrapes. The worker inherits this Secret if you omit `worker.metricsSecret`. |
 | `huron-web-metrics` | `HURON_WEB_METRICS_TOKEN` | Optional web scrapes |
+| `huron-worker-metrics` | `HURON_METRICS_TOKEN` | Separate worker scrapes |
+| `huron-otlp` | `OTEL_EXPORTER_OTLP_HEADERS` | Optional credentials for an HTTPS receiver |
+
+The [monitoring guide](monitoring/README.md) covers the separate Collector, GreptimeDB storage and end-to-end checks.
 
 For shared sessions, set `web.sessions.provider: valkey` and `web.sessions.existingSecret: huron-sessions`.
 Generate 32 random bytes once and store the 64 hexadecimal digits as the session key.

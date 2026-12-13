@@ -26,10 +26,10 @@ describe('Admin settings', () => {
 	});
 
 	it.each([
-		['internal', 'a Huron account'],
+		['internal', 'an account'],
 		['oidc_groups', 'a group'],
-		['directory', 'a Huron account or group'],
-		[undefined, 'a Huron account or group']
+		['directory', 'an account or group'],
+		[undefined, 'an account or group']
 	])('offers platform access for %s assignments', (authorizationMode, recipient) => {
 		render(Page, {
 			props: {

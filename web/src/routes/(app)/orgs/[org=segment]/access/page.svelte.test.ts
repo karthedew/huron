@@ -89,7 +89,7 @@ describe('the organization access tab', () => {
 			'helio-readers You'
 		]);
 		expect(role('Contributor')).toHaveTextContent('No groups.');
-		expect(document.title).toBe('Access · Heliophysics Division · Huron');
+		expect(document.title).toBe('Access · Heliophysics Division · Datalake');
 	});
 
 	it('shows readers no hint', async () => {

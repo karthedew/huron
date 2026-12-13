@@ -23,6 +23,9 @@ spec:
     metadata:
       labels:
         {{- include "huron.selectorLabels" (dict "root" . "component" "api") | nindent 8 }}
+        {{- if .Values.metricsSecret }}
+        huron.io/metrics: "true"
+        {{- end }}
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -38,7 +41,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      # The service mounts no share (D-18): only its configuration and a scratch /tmp.
+      # The service mounts no share (D-18).
       containers:
         - name: api
           image: {{ include "huron.image" . }}
@@ -50,6 +53,9 @@ spec:
             - name: HURON_CONFIG_FILE
               value: /etc/huron/huron.yaml
             {{- include "huron.databaseEnv" . | nindent 12 }}
+            {{- if .Values.trustBundle.existingConfigMap }}
+            {{- include "huron.trustEnv" (dict "postgres" .Values.trustBundle.postgres "component" "api") | trim | nindent 12 }}
+            {{- end }}
             {{- if eq .Values.config.cache.provider "valkey" }}
             - name: HURON_CACHE_URL
               valueFrom:
@@ -60,7 +66,10 @@ spec:
             {{- with .Values.metricsSecret }}
             - name: HURON_METRICS_TOKEN
               valueFrom:
-                secretKeyRef: {name: {{ . }}, key: HURON_METRICS_TOKEN}
+                secretKeyRef: {name: {{ . | quote }}, key: HURON_METRICS_TOKEN}
+            {{- end }}
+            {{- with include "huron.telemetryEnv" . }}
+            {{- . | nindent 12 }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
@@ -84,14 +93,12 @@ spec:
             - name: config
               mountPath: /etc/huron
               readOnly: true
-            - name: tmp
-              mountPath: /tmp
+            {{- include "huron.sharedMounts" .Values.trustBundle | nindent 12 }}
       volumes:
         - name: config
           configMap:
             name: {{ include "huron.fullname" . }}
-        - name: tmp
-          emptyDir: {}
+        {{- include "huron.sharedVolumes" .Values.trustBundle | nindent 8 }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

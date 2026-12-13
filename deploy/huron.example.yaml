@@ -1,0 +1,90 @@
+# Copy this file once per installation. Supply secret values outside this file.
+# See docs/deployment/configuration.md for keys and docs/deployment/presets.md for examples.
+# Apply an optional preset first. This file takes precedence over the preset.
+# Use an immutable tag for each image you build from this checkout.
+image:
+  repository: registry.example.org/huron/api
+  tag: "1.0.0"
+replicaCount: 1
+database:
+  existingSecret: huron-db
+  key: HURON_DATABASE_URL
+migrate:
+  enabled: true
+  # existingSecret: huron-ddl   # Optional direct connection for migrations.
+
+# The API reads this section as /etc/huron/huron.yaml.
+config:
+  datalake_name: Datalake
+  store: postgres
+  # Generate a unique UUID once. Keep it across upgrades and name changes.
+  instance_id: 0192b6a0-0000-7000-8000-000000000001
+  issuer: https://api.huron.example.org
+  company_issuer: https://login.example.org/realms/company
+  # Both clients must receive this audience in their ID tokens.
+  company_audience: huron-cli
+  company_client_ids: [huron-web, huron-cli]
+  authorization_mode: oidc_groups
+  # JSON Pointer in the verified ID token, for example /realm_access/roles.
+  groups_pointer: /groups
+  platform_admin_group: datalake-admins
+  log_format: json
+  log_level: INFO
+  pool_size: 10
+  cache:
+    provider: disabled   # For Valkey, select valkey and set cacheSecret below.
+  search:
+    ranking: lexical
+  # Omit organizations for administration through the API. Even [] enables managed mode.
+  # organizations:
+  #   - name: climate
+  #     display_name: Climate Research
+  #     groups:
+  #       org_admin: [climate-admins]
+  #       reader: [climate-readers]
+# cacheSecret: huron-cache
+
+# Without a preset the metrics endpoints and OTLP export stay off.
+# Uncomment only the settings you want to change. Set a metrics Secret to "" to disable it.
+# metricsSecret: huron-api-metrics
+# worker:
+#   metricsSecret: huron-worker-metrics    # Applies only if you enable hybrid indexing.
+# telemetry:
+#   traces: true
+#   logs: false
+#   endpoint: https://collector.example.org:4318
+#   sampleRatio: 0.1
+#   headersSecret: huron-otlp             # Optional. Key OTEL_EXPORTER_OTLP_HEADERS.
+
+service:
+  port: 8080
+route:
+  enabled: true
+  host: api.huron.example.org
+web:
+  enabled: true
+  # metricsSecret: huron-web-metrics
+  image:
+    repository: registry.example.org/huron/web
+    tag: "1.0.0"
+  replicaCount: 1
+  origin: https://huron.example.org
+  oidc:
+    # The web uses config.company_issuer.
+    clientId: huron-web
+    scopes: openid profile email
+    existingSecret: huron-web-oidc
+  sessions:
+    provider: memory   # For replicas, select valkey and supply a separate durable store.
+    # existingSecret: huron-sessions
+  service:
+    port: 3000
+  route:
+    enabled: true
+    host: huron.example.org
+
+# Only for Podman and Swarm. Both use service.port and web.service.port above.
+standalone:
+  network: ""   # Set to an existing network to reach services on that network.
+  publishPorts: true   # Set false for a reverse proxy on the same network.
+  bindAddress: "127.0.0.1"   # Podman only. Swarm publishes on every node.

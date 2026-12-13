@@ -61,7 +61,7 @@ def decode_cursor(cursor: str) -> tuple[CursorValue, ...]:
     except (binascii.Error, ValueError, UnicodeDecodeError) as error:
         raise InvalidCursor("the cursor is unreadable", {"cursor": cursor}) from error
     if not isinstance(decoded, list) or not decoded or decoded[0] != CURSOR_VERSION:
-        raise InvalidCursor("Huron does not support the version of the cursor", {"cursor": cursor})
+        raise InvalidCursor("the cursor version is unsupported", {"cursor": cursor})
     return tuple(decoded[1:])
 
 

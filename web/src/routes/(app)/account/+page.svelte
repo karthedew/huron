@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { datalakeName } from '$lib/branding';
 	import CopyText from '$design/components/CopyText.svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -50,7 +51,7 @@
 	<time datetime={timestampAttribute(iso)}>{formatTimestamp(iso)}</time>
 {/snippet}
 
-<div class="mx-auto max-w-5xl">
+<div class="mx-auto max-w-5xl wrap-anywhere">
 	<div class="mb-6 flex min-w-0 items-center gap-4 border-b border-app-line pb-5">
 		<span
 			aria-hidden="true"
@@ -92,7 +93,7 @@
 				<dl class="profile mt-2 mb-0 divide-y divide-app-line text-sm">
 					{#if data.userId}
 						<div>
-							<dt class="text-xs font-semibold text-app-muted">Huron account ID</dt>
+							<dt class="text-xs font-semibold text-app-muted">{datalakeName()} account ID</dt>
 							<dd class="m-0 min-w-0"><CopyText label="account ID" value={data.userId} /></dd>
 						</div>
 					{/if}
@@ -136,9 +137,7 @@
 					<h2 id="account-groups" class="m-0 border-0 p-0 text-base font-semibold">
 						Account access
 					</h2>
-					<p class="mt-3 mb-0 text-sm">
-						Administrators assign roles directly to your Huron account.
-					</p>
+					<p class="mt-3 mb-0 text-sm">Administrators assign roles directly to your account.</p>
 					<p class="mt-3 mb-0 text-sm text-app-muted">
 						To request access, give your account ID and the organization name to an administrator.
 						Refresh this page after they assign a role.
@@ -147,7 +146,7 @@
 					<h2 id="account-groups" class="m-0 border-0 p-0 text-base font-semibold">Groups</h2>
 					{#if mode === 'oidc_groups'}
 						<p class="mt-3 mb-0 text-sm">
-							Your company sign-in supplies the groups Huron uses for access.
+							Your company sign-in supplies the groups {datalakeName()} uses for access.
 						</p>
 					{/if}
 					<p class="mt-3 mb-0 text-sm">As of sign-in at {@render time(user.signedInAt)}:</p>
@@ -158,7 +157,7 @@
 							{/each}
 						</ul>
 					{:else}
-						<p class="mt-2 mb-0 text-sm">Huron received no groups for your account.</p>
+						<p class="mt-2 mb-0 text-sm">{datalakeName()} received no groups for your account.</p>
 					{/if}
 					<p class="mt-3 mb-0 text-sm text-app-muted">
 						Groups are read when you sign in; if you were just added to a group, sign out and sign
@@ -182,7 +181,7 @@
 						>
 					</p>
 				{:else if data.roleSentences.length === 0}
-					<p class="mt-3 mb-0 text-sm">You have no roles in Huron.</p>
+					<p class="mt-3 mb-0 text-sm">You have no roles in {datalakeName()}.</p>
 				{:else}
 					<ul class="mt-3 mb-0 grid list-none gap-3 p-0">
 						{#each data.roleSentences as sentence (sentence.key)}
@@ -252,8 +251,7 @@
 			<section aria-labelledby="account-cli" class="rounded-card border border-app-line p-5">
 				<h2 id="account-cli" class="m-0 border-0 p-0 text-base font-semibold">The huron CLI</h2>
 				<p class="mt-2 mb-3 text-sm text-app-muted">
-					The CLI signs in with the same company account. It finds the Huron service through its own
-					configuration.
+					The CLI signs in with the same company account. It finds {datalakeName()} through its own configuration.
 				</p>
 				<CliHint
 					title="Log in, then show your name, groups and roles"

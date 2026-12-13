@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { datalakeName } from '$lib/branding';
 	import { resolve } from '$app/paths';
 	import ManageLink from './ManageLink.svelte';
 	import EmptyState from './EmptyState.svelte';
@@ -34,9 +35,9 @@
 	</EmptyState>
 {:else}
 	<EmptyState title="You don't have access to any organization yet.">
-		<div class="mt-3 grid gap-3 text-sm">
+		<div class="mt-3 grid gap-3 text-sm wrap-anywhere">
 			{#if mode === 'internal'}
-				<p class="m-0">Ask an administrator to assign a role to your Huron account.</p>
+				<p class="m-0">Ask an administrator to assign a role to your account.</p>
 				<a class="action mx-auto" href={resolve('/(app)/account')}>Find your account ID</a>
 			{:else}
 				{#if groups.length > 0}
@@ -47,7 +48,7 @@
 						{/each}
 					</ul>
 				{:else}
-					<p class="m-0">Huron received no groups for your account.</p>
+					<p class="m-0">{datalakeName()} received no groups for your account.</p>
 				{/if}
 				<p class="m-0">
 					Groups are read when you sign in; if you were just added to a group, sign out and sign in

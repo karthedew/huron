@@ -1,0 +1,20 @@
+# Keep the Collector on its own sync schedule. Prepare the Operator and Secrets first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: huron-telemetry
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://git.example.org/platform/huron.git
+    targetRevision: main
+    path: deploy/monitoring/collector
+    directory:
+      include: collector.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: huron
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

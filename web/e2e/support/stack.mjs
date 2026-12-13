@@ -15,7 +15,7 @@
  *
  * The web serves the documentation from `HURON_E2E_DOCS_DIR`, by default the build of
  * `npm run docs:build` (`docs-site/dist`, relative to `web/`). `src/lib/testing/docs`, the unit
- * tests' stand-in, serves for every docs test but the search's.
+ * tests' stand-in, omits Starlight navigation and search.
  */
 import {
 	API_AUDIENCE,

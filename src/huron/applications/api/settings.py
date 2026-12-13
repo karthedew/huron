@@ -47,6 +47,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CONFIG_FILE_VARIABLE",
+    "DEFAULT_DATALAKE_NAME",
     "LogLevel",
     "OrganizationEntry",
     "RoleGroupsEntry",
@@ -55,6 +56,7 @@ __all__ = [
 ]
 
 CONFIG_FILE_VARIABLE = "HURON_CONFIG_FILE"
+DEFAULT_DATALAKE_NAME = "Datalake"
 
 #: The level names ``log_level`` accepts, in any case; the value is kept upper-case.
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -192,6 +194,7 @@ class Settings(BaseSettings):
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"
     instance_id: uuid.UUID
+    datalake_name: str = Field(DEFAULT_DATALAKE_NAME, max_length=80)
     issuer: str
     audience: str = "huron"
     token_ttl_seconds: int = 8 * 3600
@@ -215,6 +218,8 @@ class Settings(BaseSettings):
     metrics_token: SecretStr = SecretStr("")
 
     log_level: LogLevel = "INFO"
+    log_format: Literal["console", "json"] = "console"
+    telemetry_enabled: bool = False
     organizations: list[OrganizationEntry] | None = None
 
     _declarations: Declarations = PrivateAttr(default_factory=Declarations)
@@ -234,6 +239,14 @@ class Settings(BaseSettings):
         if path:
             sources.append(StrictYamlSource(settings_cls, Path(path)))
         return tuple(sources)
+
+    @field_validator("datalake_name")
+    @classmethod
+    def _display_name(cls, value: str) -> str:
+        # FastAPI puts the title directly in the Swagger UI and ReDoc HTML.
+        if not value.strip() or re.search(r"[<>\x00-\x1f\x7f-\x9f]", value):
+            raise ValueError("use a nonblank name without angle brackets or control characters")
+        return value.strip()
 
     @field_validator("log_level", mode="before")
     @classmethod

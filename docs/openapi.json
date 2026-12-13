@@ -763,7 +763,7 @@
         "type": "object"
       },
       "ExchangeOut": {
-        "description": "A Huron token and who it names.",
+        "description": "A bearer token and the identity it names.",
         "properties": {
           "expires_at": {
             "format": "date-time",
@@ -2109,7 +2109,7 @@
   },
   "info": {
     "summary": "Metadata catalog for raw scientific collections.",
-    "title": "Huron",
+    "title": "Datalake",
     "version": "1.0.0"
   },
   "openapi": "3.1.0",
@@ -2188,7 +2188,7 @@
     },
     "/api/v1/auth/exchange": {
       "post": {
-        "description": "Exchange a company ID token for a Huron token carrying the user's LDAP groups.",
+        "description": "Exchange a company ID token for a bearer token with the user's groups.",
         "operationId": "exchange_api_v1_auth_exchange_post",
         "requestBody": {
           "content": {
@@ -6034,7 +6034,7 @@
     },
     "/jwks.json": {
       "get": {
-        "description": "The public keys that verify Huron tokens.",
+        "description": "The public keys that verify service tokens.",
         "operationId": "jwks_jwks_json_get",
         "responses": {
           "200": {

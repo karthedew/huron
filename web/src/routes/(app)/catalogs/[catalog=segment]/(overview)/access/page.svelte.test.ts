@@ -59,7 +59,7 @@ describe('the catalog access tab', () => {
 			'geo-readers',
 			'helio-readers You'
 		]);
-		expect(document.title).toBe('Access · Heliophysics · Huron');
+		expect(document.title).toBe('Access · Heliophysics · Datalake');
 	});
 
 	it('says where each group was granted, linking the organization', async () => {

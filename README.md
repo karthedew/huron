@@ -9,6 +9,15 @@ inline override. Sign in through the company OIDC provider. Administrators can g
 groups or directly to a signed-in account. For direct copies into drafts, configure the
 [optional NFS services](docs/operator.md#optional-nfs-directories-and-downloads).
 
+## Deploy an installation
+
+Compare [Minimal, Standard and Full](docs/deployment/presets.md) to decide which services you need.
+Copy [the example YAML file](deploy/huron.example.yaml) to configure the API, web and migrations.
+The [site configuration reference](docs/deployment/configuration.md) lists the settings, defaults, Secret keys and validation rules.
+Set `config.datalake_name` for the display name (default `Datalake`) and `config.groups_pointer` for the OIDC group claim.
+The [deployment guide](deploy/README.md) covers OpenShift, Kubernetes, Podman and Docker Swarm.
+The [Argo CD examples](deploy/argocd/README.md) keep PostgreSQL, Valkey and monitoring on independent release schedules.
+
 ## Quick start
 
 The API runs on the host, against PostgreSQL and Keycloak in Docker. It takes three terminals in the
@@ -311,7 +320,7 @@ has the details.
   [docs/concepts/](docs/concepts/)
 - [Architecture](docs/architecture.md)
 - [Operator guide](docs/operator.md)
-- [Deploying: Helm chart and Kustomize base](deploy/README.md)
+- [Deployment guide](deploy/README.md)
 - [User guide](docs/user-guide.md)
 - [Web app](web/README.md)
 - [Web design](docs/web-design.md)

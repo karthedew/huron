@@ -1,0 +1,14 @@
+# Apply this file before the site file. This preset has no external telemetry dependencies.
+# The example site runs one API and one web process. Set web.enabled to false for CLI access only.
+config:
+  log_format: json
+  log_level: INFO
+metricsSecret: ""
+web:
+  metricsSecret: ""
+worker:
+  metricsSecret: ""
+telemetry:
+  traces: false
+  logs: false
+  endpoint: ""

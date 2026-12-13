@@ -424,15 +424,24 @@ The Grafana dashboards in `deploy/monitoring/` show service latency and search a
   If the age increases, check worker errors and embedding latency. Each API replica observes the same queue.
 - **Sessions.** For shared Valkey sessions, use the maximum count across web replicas. A sum counts the same sessions several times.
 
-The web forwards trace context to the API. OpenTelemetry spans cover requests and database transactions.
-Export requires a configured SDK and exporter. See [Collect metrics](operator.md#collect-metrics) for endpoint settings.
+The web forwards W3C trace context to the API. OpenTelemetry spans cover API requests and PostgreSQL transactions.
+The API can send those spans and selected log events to an OTLP/HTTP JSON receiver.
+Each signal has a bounded queue. Requests never wait for delivery.
+The API uses the installed OpenTelemetry API and a tracer for these two operations.
+An installation can supply its own provider instead by leaving built-in trace export off.
+
+The [Full preset](deployment/presets.md#full-deployment) uses an independent Collector.
+It scrapes the protected metrics endpoints and converts all three signals to OTLP/HTTP Protobuf for GreptimeDB.
+The Collector owns its temporary queue. GreptimeDB owns telemetry retention.
+PostgreSQL retains the audit history even when monitoring is off.
+See [Collect metrics](operator.md#collect-metrics) and [the monitoring guide](../deploy/monitoring/README.md).
 
 ## Logging
 
-The service writes its log to standard output, one line for each event, through structlog
-(`applications/api/logs.py`). Each line has a UTC timestamp, the level, the event name, the logger
-and the fields. `log_level` (`HURON_LOG_LEVEL`) sets the lowest level. Uvicorn keeps its own access
-and startup lines. The service writes these events:
+The API writes one line per event to standard output through structlog (`applications/api/logs.py`).
+`log_level` (`HURON_LOG_LEVEL`) sets the lowest level.
+Console lines include the logger and event fields. JSON lines keep only approved fields and available trace identifiers.
+In JSON mode the API suppresses Uvicorn access logs. Uvicorn still writes its own startup and error lines.
 
 | Event | Level | When |
 | --- | --- | --- |
@@ -440,7 +449,9 @@ and startup lines. The service writes these events:
 | `bootstrap.organization_updated` | INFO | The bootstrap changed a `display_name` or `description`. |
 | `bootstrap.organization_regranted` | INFO | The bootstrap set the organization-wide role groups. |
 | `bootstrap.organization_undeclared` | WARNING | The database holds an organization that the configuration does not declare. |
-| `broker.exchange` | INFO | A token exchange succeeded. The line has the subject and the group count. |
+| `broker.exchange` | INFO | A token exchange succeeded. Console output includes the subject and group count. |
+| `api.request_completed` | INFO | JSON mode reports the operation, duration and response code. It omits probes and scrapes. |
+| `api.redacted` | Varies | JSON mode replaces an unrecognized event and omits its fields. |
 | `api.unexpected_error` | ERROR | A request failed with an unexpected error. The `request_id` is also in the 500 response. |
 
 [Logging](operator.md#logging) shows example lines.

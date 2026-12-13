@@ -1,0 +1,19 @@
+# Apply after huron.example.yaml. Set both hosts to match the public API and web URLs.
+# Create the TLS Secrets in the release namespace. This example uses the default Ingress class.
+route:
+  enabled: false
+ingress:
+  enabled: true
+  host: api.huron.example.org
+  tls:
+    - secretName: huron-api-tls
+      hosts: [api.huron.example.org]
+web:
+  route:
+    enabled: false
+  ingress:
+    enabled: true
+    host: huron.example.org
+    tls:
+      - secretName: huron-web-tls
+        hosts: [huron.example.org]

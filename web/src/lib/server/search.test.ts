@@ -176,19 +176,19 @@ describe('refusedSearch', () => {
 		expect(
 			refusedSearch(refusal({ problems: [{ path: '/query/q' }, { path: '/query/label/1' }] }))
 		).toEqual({
-			q: "The Huron service didn't accept this text.",
-			label: "The Huron service didn't accept these label filters.",
+			q: "The service didn't accept this text.",
+			label: "The service didn't accept these label filters.",
 			form: null
 		});
 		expect(
 			refusedSearch(refusal({ problems: [{ path: '/query/q' }, { path: '/query/state/0' }] }))
 		).toEqual({
-			q: "The Huron service didn't accept this text.",
+			q: "The service didn't accept this text.",
 			label: null,
-			form: "The Huron service didn't accept this search."
+			form: "The service didn't accept this search."
 		});
 		expect(refusedSearch(refusal({ problems: 'not a list' }))?.form).toBe(
-			"The Huron service didn't accept this search."
+			"The service didn't accept this search."
 		);
 		expect(
 			refusedSearch(new HuronApiError({ status: 503, code: 'API_UNREACHABLE', title: 'Down' }))

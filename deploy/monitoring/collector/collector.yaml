@@ -1,0 +1,201 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: huron-telemetry, namespace: huron}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: huron-telemetry, namespace: huron}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: huron-telemetry, namespace: huron}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: huron-telemetry}
+subjects:
+  - {kind: ServiceAccount, name: huron-telemetry, namespace: huron}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: huron-telemetry, namespace: huron}
+spec:
+  podSelector:
+    matchLabels: {huron.io/collector: huron-telemetry}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: huron
+              app.kubernetes.io/instance: huron
+              app.kubernetes.io/component: api
+      ports: [{protocol: TCP, port: 4318}]
+---
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: huron-telemetry
+  namespace: huron
+  labels: {huron.io/collector: huron-telemetry}
+spec:
+  mode: statefulset
+  replicas: 1
+  serviceAccount: huron-telemetry
+  image: docker.io/otel/opentelemetry-collector-contrib:0.167.0
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: "1", memory: 512Mi}
+  podSecurityContext:
+    fsGroup: 10001
+  securityContext:
+    runAsNonRoot: true
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities: {drop: ["ALL"]}
+    seccompProfile: {type: RuntimeDefault}
+  env:
+    - name: GREPTIME_HOST
+      valueFrom:
+        secretKeyRef: {name: huron-greptime, key: host}
+    - name: GREPTIME_DATABASE
+      valueFrom:
+        secretKeyRef: {name: huron-greptime, key: database}
+  volumeClaimTemplates:
+    - metadata: {name: queue}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests: {storage: 2Gi}
+  volumes:
+    - name: credentials
+      projected:
+        sources:
+          - secret:
+              name: huron-greptime
+              items:
+                - {key: username, path: username}
+                - {key: password, path: password}
+          - secret:
+              name: huron-api-metrics
+              items: [{key: HURON_METRICS_TOKEN, path: api}]
+          # If you omit web or worker metrics, remove both the Secret projection and its scrape job.
+          # The Prometheus receiver checks every credentials_file at startup.
+          - secret:
+              name: huron-web-metrics
+              items: [{key: HURON_WEB_METRICS_TOKEN, path: web}]
+          - secret:
+              name: huron-worker-metrics
+              items: [{key: HURON_METRICS_TOKEN, path: worker}]
+  volumeMounts:
+    - {name: credentials, mountPath: /etc/huron-credentials, readOnly: true}
+    - {name: queue, mountPath: /var/lib/otelcol/queue}
+  config:
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+      basic_auth/greptime:
+        client_auth:
+          username_file: /etc/huron-credentials/username
+          password_file: /etc/huron-credentials/password
+      file_storage:
+        directory: /var/lib/otelcol/queue
+        fsync: true
+    receivers:
+      otlp:
+        protocols:
+          http: {endpoint: "0.0.0.0:4318"}
+      prometheus:
+        config:
+          global: {scrape_interval: 15s, scrape_timeout: 5s}
+          scrape_configs:
+            - job_name: huron-api
+              metrics_path: /metrics
+              follow_redirects: false
+              authorization: {type: Bearer, credentials_file: /etc/huron-credentials/api}
+              kubernetes_sd_configs: &pods
+                - role: pod
+                  namespaces: {own_namespace: true}
+                  selectors:
+                    - role: pod
+                      label: app.kubernetes.io/name=huron,app.kubernetes.io/instance=huron,huron.io/metrics=true
+                      field: status.phase=Running
+              relabel_configs:
+                - action: keep
+                  source_labels: &target
+                    - __meta_kubernetes_pod_ready
+                    - __meta_kubernetes_pod_controller_kind
+                    - __meta_kubernetes_pod_label_app_kubernetes_io_component
+                    - __meta_kubernetes_pod_container_init
+                    - __meta_kubernetes_pod_container_name
+                    - __meta_kubernetes_pod_container_port_name
+                    - __meta_kubernetes_pod_container_port_number
+                    - __meta_kubernetes_pod_container_port_protocol
+                  regex: "true;ReplicaSet;api;false;api;http;8080;TCP"
+                - &pod {source_labels: [__meta_kubernetes_pod_name], target_label: pod}
+                - &namespace {source_labels: [__meta_kubernetes_namespace], target_label: namespace}
+                - &release
+                  source_labels: [__meta_kubernetes_pod_label_app_kubernetes_io_instance]
+                  target_label: release
+            - job_name: huron-web
+              metrics_path: /metrics
+              follow_redirects: false
+              authorization: {type: Bearer, credentials_file: /etc/huron-credentials/web}
+              kubernetes_sd_configs: *pods
+              relabel_configs:
+                - action: keep
+                  source_labels: *target
+                  regex: "true;ReplicaSet;web;false;web;http;3000;TCP"
+                - *pod
+                - *namespace
+                - *release
+            - job_name: huron-worker
+              metrics_path: /metrics
+              follow_redirects: false
+              authorization: {type: Bearer, credentials_file: /etc/huron-credentials/worker}
+              kubernetes_sd_configs: *pods
+              relabel_configs:
+                - action: keep
+                  source_labels: *target
+                  regex: "true;ReplicaSet;worker;false;worker;metrics;9090;TCP"
+                - *pod
+                - *namespace
+                - *release
+    processors:
+      memory_limiter: {check_interval: 1s, limit_mib: 384, spike_limit_mib: 64}
+      batch: {timeout: 2s, send_batch_size: 512, send_batch_max_size: 1024}
+    exporters:
+      otlp_http/metrics: &greptime
+        endpoint: https://${env:GREPTIME_HOST}/v1/otlp
+        auth: {authenticator: basic_auth/greptime}
+        headers:
+          x-greptime-db-name: ${env:GREPTIME_DATABASE}
+        sending_queue: {enabled: true, queue_size: 256, num_consumers: 2, storage: file_storage}
+        retry_on_failure: {enabled: true, initial_interval: 2s, max_interval: 30s, max_elapsed_time: 5m}
+      otlp_http/traces:
+        <<: *greptime
+        headers:
+          x-greptime-db-name: ${env:GREPTIME_DATABASE}
+          x-greptime-pipeline-name: greptime_trace_v2
+          x-greptime-trace-table-name: huron_traces_v2
+      otlp_http/logs:
+        <<: *greptime
+        headers:
+          x-greptime-db-name: ${env:GREPTIME_DATABASE}
+          x-greptime-log-table-name: huron_logs
+    service:
+      extensions: [health_check, basic_auth/greptime, file_storage]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/traces]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/logs]
+        metrics:
+          receivers: [prometheus]
+          processors: [memory_limiter, batch]
+          exporters: [otlp_http/metrics]

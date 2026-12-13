@@ -30,7 +30,7 @@ const { light, dark } = logos;
 		)
 	}
 	<span class="wordmark" translate="no">
-		Huron <span class="descriptor">Docs</span>
+		Datalake <span class="descriptor">Docs</span>
 	</span>
 </a>
 
@@ -55,6 +55,9 @@ const { light, dark } = logos;
 
 	.wordmark {
 		line-height: 1.5;
+		max-width: min(32vw, 18rem);
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.descriptor {
@@ -64,6 +67,9 @@ const { light, dark } = logos;
 	}
 
 	@media (max-width: 49.99rem) {
+		.wordmark {
+			max-width: 48vw;
+		}
 		.site-title {
 			gap: 0.5rem;
 		}

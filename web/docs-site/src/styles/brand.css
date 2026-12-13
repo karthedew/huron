@@ -98,3 +98,52 @@ header .right-group {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 28rem) minmax(0, 1fr);
 	}
 }
+
+/* A site name can be a single long word. */
+.hero h1 {
+	overflow-wrap: anywhere;
+}
+
+/* Keep the field, default and explanation together, even with long YAML keys. */
+.deployment-guide {
+	container-type: inline-size;
+}
+
+.deployment-guide code {
+	overflow-wrap: anywhere;
+}
+
+.deployment-guide :is(th, td) {
+	padding-inline: 0.5rem;
+}
+
+.deployment-guide th:first-child:nth-last-child(3) {
+	width: 36%;
+}
+
+.deployment-guide th:nth-child(2):nth-last-child(2) {
+	width: 22%;
+}
+
+@container (max-width: 36rem) {
+	.deployment-guide table {
+		font-size: var(--sl-text-sm);
+		line-height: 1.5;
+	}
+
+	.deployment-guide :is(th, td) {
+		padding-inline: 0.25rem;
+		overflow-wrap: anywhere;
+	}
+
+	.deployment-guide :is(th, td) code {
+		font-size: 0.875em;
+		padding-inline: 0;
+	}
+
+	/* Preserve the alignment of the text diagrams while the page narrows. */
+	.deployment-guide pre[data-language='text'] {
+		--ec-codeFontSize: clamp(0.625rem, 2.8cqw, var(--sl-text-code));
+		--ec-codePadInl: 0.5rem;
+	}
+}

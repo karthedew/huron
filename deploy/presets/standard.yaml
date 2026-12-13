@@ -1,0 +1,14 @@
+# Apply this file before the site file. Prepare tokens only for the processes you run.
+# Collect JSON from API stdout. Point an existing scraper at the private metrics endpoints.
+config:
+  log_format: json
+  log_level: INFO
+metricsSecret: huron-api-metrics
+web:
+  metricsSecret: huron-web-metrics
+worker:
+  metricsSecret: huron-worker-metrics
+telemetry:
+  traces: false
+  logs: false
+  endpoint: ""

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { datalakeName } from '$lib/branding';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { CircleAlert, Lock, SearchX, ServerOff } from '@lucide/svelte';
@@ -28,7 +29,7 @@
 
 <svelte:head><title>{pageTitle(copy.title)}</title></svelte:head>
 
-<section class="max-w-2xl">
+<section class="max-w-2xl wrap-anywhere">
 	<span
 		class="mb-4 grid size-10 place-items-center rounded-full bg-app-code text-app-muted"
 		aria-hidden="true"><Icon size={20} /></span
@@ -49,7 +50,7 @@
 				>Back to {displayName(home)}</a
 			>
 		{:else}
-			<a href={resolve('/')}>Back to Huron</a>
+			<a href={resolve('/')}>Back to {datalakeName()}</a>
 		{/if}
 	</p>
 </section>

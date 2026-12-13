@@ -7,6 +7,7 @@ import hmac
 from time import monotonic
 
 import asyncpg
+import structlog
 from fastapi import APIRouter, Request, Response
 from opentelemetry import trace
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
@@ -47,14 +48,15 @@ class Instrumentation:
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
         self._inflight = 0
-        self._tracer = trace.get_tracer(__name__)
         self._propagation = TraceContextTextMapPropagator()
+        self._log = structlog.get_logger(__name__)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http" or scope.get("path") == "/metrics":
             await self._app(scope, receive, send)
             return
-        registry = scope["app"].state.runtime.metrics
+        runtime = scope["app"].state.runtime
+        registry = runtime.metrics
         self._inflight += 1
         registry.gauge("requests_in_flight", self._inflight)
         code = 500
@@ -69,22 +71,33 @@ class Instrumentation:
         parent = self._propagation.extract(
             {"traceparent": Headers(scope=scope).get("traceparent", "")}
         )
-        with self._tracer.start_as_current_span(
-            "http.request",
-            context=parent,
-            kind=trace.SpanKind.SERVER,
+        with trace.use_span(
+            runtime.tracer.start_span("http.request", context=parent, kind=trace.SpanKind.SERVER),
+            end_on_exit=True,
             record_exception=False,
             set_status_on_exception=False,
         ) as span:
             try:
                 await self._app(scope, receive, respond)
+            except Exception:
+                # Starlette handles unexpected errors outside this middleware.
+                scope["huron.error_span"] = trace.NonRecordingSpan(span.get_span_context())
+                raise
             finally:
                 self._inflight -= 1
                 operation = getattr(scope.get("route"), "name", "unmatched")
+                duration = monotonic() - started
                 registry.gauge("requests_in_flight", self._inflight)
-                registry.observe("request_duration_seconds", monotonic() - started, operation)
+                registry.observe("request_duration_seconds", duration, operation)
                 registry.response(operation, code)
                 span.update_name(operation)
                 span.set_attribute("http.response.status_code", code)
                 if code >= 500:
                     span.set_status(trace.StatusCode.ERROR)
+                if runtime.settings.log_format == "json" and operation not in {"healthz", "readyz"}:
+                    self._log.info(
+                        "api.request_completed",
+                        operation=operation,
+                        status_code=code,
+                        duration_ms=round(duration * 1000, 3),
+                    )

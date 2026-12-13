@@ -1,3 +1,4 @@
+import { configuredDatalakeName } from '$lib/branding';
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 
@@ -87,6 +88,12 @@ let memo: Config | undefined;
 
 /** The settings of this process, read from `$env/dynamic/private` at first use. */
 export function getConfig(): Config {
+	if (!memo && configuredDatalakeName() === null) {
+		throw new ConfigError(
+			'PUBLIC_DATALAKE_NAME',
+			'must contain 1 to 80 characters without controls or angle brackets'
+		);
+	}
 	memo ??= parseConfig(env, { dev });
 	return memo;
 }

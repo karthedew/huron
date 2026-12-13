@@ -65,7 +65,7 @@ DOCS = (
     "web/docs-site/src/content/docs/getting-started.md",
 )
 # Directories whose Markdown files are documentation too, so a new guide needs no entry above.
-DOC_DIRS = ("docs/concepts",)
+DOC_DIRS = ("docs/concepts", "docs/deployment")
 # Rows of these Markdown tables are strict text inside STE-flavored documentation.
 STRICT_TABLES = frozenset({"docs/api-errors.md"})
 CLI_REFERENCE = "web/docs-site/src/content/docs/reference/cli"

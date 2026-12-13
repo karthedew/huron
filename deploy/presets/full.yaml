@@ -1,0 +1,17 @@
+# Apply this file before the site file. Install the monitoring services separately.
+# For a different network, set telemetry.endpoint and networkPolicy.monitoringNamespaces in the site file.
+config:
+  log_format: json
+  log_level: INFO
+metricsSecret: huron-api-metrics
+web:
+  metricsSecret: huron-web-metrics
+worker:
+  metricsSecret: huron-worker-metrics
+telemetry:
+  traces: true
+  logs: true
+  endpoint: http://huron-telemetry-collector:4318
+  sampleRatio: 1
+networkPolicy:
+  monitoringNamespaces: [huron, openshift-monitoring, openshift-user-workload-monitoring]

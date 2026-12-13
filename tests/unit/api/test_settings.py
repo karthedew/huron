@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from huron.applications.api.app import create_app
 from huron.applications.api.settings import CONFIG_FILE_VARIABLE, Settings
 from huron.core.lake.organizations.declarations import DeclaredOrganization
 from huron.core.lake.organizations.models import OrganizationGroups
-from tests.support.api import INSTANCE_ID
+from tests.support.api import INSTANCE_ID, service
+from tests.support.api import settings as api_settings
 
 REQUIRED = {
     "HURON_INSTANCE_ID": str(INSTANCE_ID),
@@ -116,6 +118,68 @@ def test_defaults_apply_below_the_file(tmp_path: Path, monkeypatch: pytest.Monke
     config(tmp_path, monkeypatch, FILE)
     settings = Settings()  # type: ignore[call-arg]
     assert (settings.store, settings.audience, settings.log_level) == ("postgres", "huron", "INFO")
+    assert settings.log_format == "console"
+    assert settings.datalake_name == create_app().title == "Datalake"
+
+
+def test_log_format_uses_the_environment_before_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config(tmp_path, monkeypatch, FILE + "log_format: json\n")
+    assert Settings().log_format == "json"  # type: ignore[call-arg]
+    monkeypatch.setenv("HURON_LOG_FORMAT", "console")
+    assert Settings().log_format == "console"  # type: ignore[call-arg]
+    monkeypatch.setenv("HURON_LOG_FORMAT", "xml")
+    with pytest.raises(ValidationError, match="log_format"):
+        Settings()  # type: ignore[call-arg]
+
+
+async def test_the_site_name_changes_only_the_display_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config(tmp_path, monkeypatch, FILE + "datalake_name: '  Research & Data  '\n")
+    configured = Settings()  # type: ignore[call-arg]
+    assert create_app(configured).openapi()["info"]["title"] == "Research & Data"
+    monkeypatch.setenv("HURON_DATALAKE_NAME", "湖" * 80)
+    async with service() as api:
+        document = (await api.client.get("/openapi.json")).json()
+        assert document["info"]["title"] == "湖" * 80
+        assert api.runtime.settings.audience == "huron"
+
+
+@pytest.mark.parametrize("name", ["", "   ", "\nLake", "La\x80ke", "</title>", "湖" * 81])
+def test_display_name_rejects_invalid_text(name: str) -> None:
+    with pytest.raises(ValidationError, match="datalake_name"):
+        api_settings(datalake_name=name)
+
+
+async def test_site_file_selects_the_verified_group_claim_for_both_oidc_clients(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config(
+        tmp_path,
+        monkeypatch,
+        """\
+authorization_mode: oidc_groups
+company_client_ids: [huron-cli, huron-web]
+groups_pointer: /https:~1~1example.org~1groups
+""",
+    )
+    async with service(group_directory_url="") as api:
+        for client in ("huron-web", "huron-cli", "unlisted"):
+            token = api.issuer.sign(
+                "dave",
+                now=api.clock.now().timestamp(),
+                aud=sorted({"huron-cli", client}),
+                azp=client,
+                groups=["ignored"],
+                **{"https://example.org/groups": ["science"]},
+            )
+            answer = await api.client.post("/api/v1/auth/exchange", json={"company_token": token})
+            if client == "unlisted":
+                assert answer.status_code == 401
+            else:
+                assert answer.status_code == 200 and answer.json()["groups"] == ["science"]
 
 
 def test_without_a_file_or_list_the_service_is_unmanaged(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -74,7 +74,7 @@ describe('the catalog overview', () => {
 				.slice(0, 2)
 				.map((cell) => cell.textContent)
 		).toEqual(['2', '0']);
-		expect(document.title).toBe('Heliophysics · Heliophysics Division · Huron');
+		expect(document.title).toBe('Heliophysics · Heliophysics Division · Datalake');
 		expect(screen.queryByRole('region', { name: /Create/ })).toBeNull();
 	});
 

@@ -94,7 +94,7 @@ describe('/account page', () => {
 		const signOut = within(you).getByRole('button', { name: 'Sign out' });
 		expect(signOut.closest('form')).toHaveAttribute('action', '/logout');
 		expect(signOut.closest('form')).toHaveAttribute('method', 'POST');
-		expect(document.title).toBe('Account · Huron');
+		expect(document.title).toBe('Account · Datalake');
 	});
 
 	it('lists the groups as of sign-in with the re-sign-in hint', async () => {
@@ -123,10 +123,10 @@ describe('/account page', () => {
 		expect(screen.getByText('0192f2a4-0000-7000-8000-000000000123')).toBeVisible();
 	});
 
-	it('says when Huron received no groups', async () => {
+	it('says when Datalake received no groups', async () => {
 		await show([], []);
-		expect(screen.getByText('Huron received no groups for your account.')).toBeInTheDocument();
-		expect(screen.getByText('You have no roles in Huron.')).toBeInTheDocument();
+		expect(screen.getByText('Datalake received no groups for your account.')).toBeInTheDocument();
+		expect(screen.getByText('You have no roles in Datalake.')).toBeInTheDocument();
 	});
 
 	it('describes each role as a sentence with links to its scope', async () => {

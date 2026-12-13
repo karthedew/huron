@@ -319,7 +319,7 @@ def get_files(
         Path | None, typer.Option(help="Download the file to a new local path.")
     ] = None,
 ) -> None:
-    """List live files, or download one file through Huron."""
+    """List live files or download one file."""
     collection = fetch_collection(ctx, identifier)
     if save_to is not None:
         if not path:

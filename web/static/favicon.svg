@@ -1,4 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-	<rect width="32" height="32" rx="6" fill="#00c7ad" />
-	<path d="M9 8v16M23 8v16M9 16h14" stroke="#062d29" stroke-width="3" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-labelledby="title">
+	<title id="title">Data layers</title>
+	<g fill="#12304a" stroke="#12304a" stroke-linejoin="round" stroke-width="2">
+		<path d="M16 3 29 10 16 17 3 10Z" />
+		<path d="M3 16 6 14.4 16 19.8 26 14.4 29 16 16 23Z" fill="#1678c5" stroke="#1678c5" />
+		<path d="M3 22 6 20.4 16 25.8 26 20.4 29 22 16 29Z" fill="#16bcd4" stroke="#16bcd4" />
+	</g>
 </svg>

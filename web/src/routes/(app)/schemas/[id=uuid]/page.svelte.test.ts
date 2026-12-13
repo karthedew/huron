@@ -77,7 +77,7 @@ describe('a schema version', () => {
 			'href',
 			'/schemas?organization=helio'
 		);
-		expect(document.title).toBe('space-weather v2 · Schemas · Huron');
+		expect(document.title).toBe('space-weather v2 · Schemas · Datalake');
 	});
 
 	it('identifies a platform base version and returns to platform versions', () => {

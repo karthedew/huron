@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: huron-postgres
+  namespace: argocd
+spec:
+  project: default
+  source:
+    # Requires the CloudNativePG operator. Sync this Application separately.
+    repoURL: https://cloudnative-pg.github.io/charts/
+    chart: cluster
+    targetRevision: "0.9.0"
+    helm:
+      valuesObject:
+        fullnameOverride: huron-postgres
+        version:
+          postgresql: "16"
+        cluster:
+          annotations:
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
+          instances: 3
+          enableSuperuserAccess: false
+          storage:
+            size: 20Gi
+          postgresql:
+            pg_hba:
+              - hostnossl huron huron all reject
+          initdb:
+            database: huron
+            owner: huron
+            secret:
+              name: huron-postgres-owner
+            postInitApplicationSQL:
+              - CREATE EXTENSION IF NOT EXISTS pg_trgm
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: huron
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

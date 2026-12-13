@@ -28,7 +28,7 @@
 	const label = $derived(data.files ? 'Files' : 'Storage');
 </script>
 
-<svelte:head><title>{pageTitle(label, data.organization ?? 'Huron')}</title></svelte:head>
+<svelte:head><title>{pageTitle(label, data.organization ?? '')}</title></svelte:head>
 <div class="mx-auto w-full max-w-4xl">
 	<a href={origin} class="inline-flex items-center gap-1 text-sm wrap-anywhere">
 		<ChevronLeft class="shrink-0" size={16} />{op?.path.split('/').join(' / ') ?? data.organization}
@@ -59,11 +59,12 @@
 			</div>
 		{/if}
 		{#if op.state === 'pending'}
-			<p>Huron is preparing the directory. Refresh to check its status.</p>
+			<p>The storage service is preparing the directory. Refresh to check its status.</p>
 			<a class="action" href={route} data-sveltekit-reload>Refresh status</a>
 		{:else if op.state === 'blocked'}
 			<p>
-				Huron could not verify this directory. Give the storage administrator the reference below.
+				The storage service could not verify this directory. Give the storage administrator the
+				reference below.
 			</p>
 			<CopyText label="operation ID" value={op.id} />
 		{:else if !data.files}

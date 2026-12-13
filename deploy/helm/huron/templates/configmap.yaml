@@ -1,3 +1,24 @@
+{{- $config := .Values.config -}}
+{{- if empty (trim $config.datalake_name) -}}
+  {{- fail "config.datalake_name must contain a non-space character" -}}
+{{- end -}}
+{{- $mode := default "directory" $config.authorization_mode -}}
+{{- if and (ne $mode "directory") $config.group_directory_url -}}
+  {{- fail "remove config.group_directory_url unless config.authorization_mode is directory" -}}
+{{- end -}}
+{{- if eq $mode "oidc_groups" -}}
+  {{- if not $config.groups_pointer -}}
+    {{- fail "set config.groups_pointer to the JSON Pointer for the group claim" -}}
+  {{- end -}}
+  {{- if or $config.platform_admin_user_id (empty (trim (default "" $config.platform_admin_group))) -}}
+    {{- fail "set only config.platform_admin_group for oidc_groups" -}}
+  {{- end -}}
+{{- else if $config.groups_pointer -}}
+  {{- fail "config.groups_pointer requires config.authorization_mode=oidc_groups" -}}
+{{- end -}}
+{{- if and (eq $mode "internal") (or $config.platform_admin_group (not $config.platform_admin_user_id)) -}}
+  {{- fail "set only config.platform_admin_user_id for internal grants" -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:

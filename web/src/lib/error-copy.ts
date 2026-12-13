@@ -47,7 +47,7 @@ export function errorCopy(status: number, code?: string): ErrorCopy {
 		case 503:
 			return {
 				title: 'Service unavailable',
-				heading: "The Huron service isn't responding.",
+				heading: "The service isn't responding.",
 				detail: null,
 				retry: true
 			};

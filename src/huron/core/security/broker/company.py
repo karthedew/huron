@@ -75,7 +75,7 @@ class CompanyTokenVerifier:
         except jwt.PyJWTError as error:
             raise TokenInvalid("the company token is not a JWT") from error
         if header.get("alg") not in _ALGORITHMS:
-            raise TokenInvalid("the company token uses an algorithm that Huron does not accept")
+            raise TokenInvalid("the company token uses an unsupported algorithm")
         key = await self._key(str(header.get("kid", "")))
         try:
             payload = jwt.decode(
@@ -87,7 +87,7 @@ class CompanyTokenVerifier:
                 options={"verify_exp": False, "verify_iat": False, "require": ["sub", "exp"]},
             )
         except jwt.PyJWTError as error:
-            raise TokenInvalid(f"Huron rejected the company token: {error}") from error
+            raise TokenInvalid(f"the service rejected the company token: {error}") from error
         _check_audience(payload, self._client_ids)
         if type(payload["exp"]) is not int or payload["exp"] < 0 or payload["exp"] >= 253402300800:
             raise TokenInvalid("the company token has an invalid expiry")

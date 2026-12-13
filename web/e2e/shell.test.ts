@@ -13,11 +13,11 @@ test.describe('the shell', () => {
 	test('frames a page with the banner, the sidebar and the content', async ({ page }) => {
 		await signIn(page, 'dave');
 		await page.goto('/orgs/helio');
-		await expect(page).toHaveTitle('Catalogs · Heliophysics Division · Huron');
+		await expect(page).toHaveTitle('Catalogs · Heliophysics Division · Datalake');
 		await expect(page.getByRole('banner')).toMatchAriaSnapshot(`
 			- banner:
 			  - button "Collapse sidebar" [expanded]
-			  - link "Huron":
+			  - link "Datalake":
 			    - /url: /
 			  - search "Site search":
 			    - searchbox "Search"
@@ -112,7 +112,7 @@ test.describe('the shell', () => {
 			const initiallyExpanded = width >= 1280;
 			await expect(control).toHaveAttribute('aria-expanded', String(initiallyExpanded));
 			await expectSidebarState(page, initiallyExpanded);
-			await expect(banner.getByRole('link', { name: 'Huron', exact: true })).toBeVisible();
+			await expect(banner.getByRole('link', { name: 'Datalake', exact: true })).toBeVisible();
 			await expectToolbarToggle(control);
 			const before = await control.boundingBox();
 			await control.focus();
@@ -397,9 +397,9 @@ async function expectToolbarToggle(control: Locator) {
 	const home = await control
 		.page()
 		.getByRole('banner')
-		.getByRole('link', { name: 'Huron' })
+		.getByRole('link', { name: 'Datalake' })
 		.boundingBox();
-	if (home === null) throw new Error('the Huron home link is hidden');
+	if (home === null) throw new Error('the Datalake home link is hidden');
 	expect(button.x + button.width).toBeLessThanOrEqual(home.x);
 	expect(await drawnOnTop(control)).toBe(true);
 }

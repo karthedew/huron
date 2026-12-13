@@ -4,7 +4,7 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="color-scheme" content="light dark" />
-		<title>%sveltekit.status% · Huron</title>
+		<title>Page unavailable (%sveltekit.status%)</title>
 		<style>
 			:root {
 				color-scheme: light dark;
@@ -13,7 +13,6 @@
 				--muted: #5f6773;
 				--line: #e2e5e9;
 				--card: #ffffff;
-				--brand: #00c7ad;
 				--accent: #007f72;
 			}
 			@media (prefers-color-scheme: dark) {
@@ -56,25 +55,8 @@
 				background: var(--card);
 				padding: 1.5rem;
 			}
-			.brand {
-				display: flex;
-				align-items: center;
-				gap: 0.6rem;
-				font-weight: 600;
-				font-size: 1.05rem;
-			}
-			.mark {
-				display: grid;
-				place-items: center;
-				width: 2rem;
-				height: 2rem;
-				border-radius: 6px;
-				background: var(--brand);
-				color: #062d29;
-				font-weight: 900;
-			}
 			h1 {
-				margin: 1.25rem 0 0.4rem;
+				margin: 0 0 0.4rem;
 				font-size: 1.35rem;
 				line-height: 1.3;
 			}
@@ -93,10 +75,9 @@
 	</head>
 	<body>
 		<main>
-			<div class="brand"><span class="mark" aria-hidden="true">H</span>Huron</div>
-			<h1>Huron can't show this page (%sveltekit.status%)</h1>
+			<h1>Page unavailable (%sveltekit.status%)</h1>
 			<p>%sveltekit.error.message%</p>
-			<a href="/">Back to Huron</a>
+			<a href="/">Back to home</a>
 		</main>
 	</body>
 </html>

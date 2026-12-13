@@ -175,7 +175,7 @@ export interface ExchangeIn {
 	company_token: string;
 }
 
-/** A Huron token and who it names. */
+/** A bearer token and the identity it names. */
 export interface ExchangeOut {
 	/** Format: date-time. */
 	expires_at: string;

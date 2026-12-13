@@ -225,8 +225,7 @@ async function changeAccess(client: HuronApi, ctx: Context, form: Values) {
 	if (!subject?.trim() || subject !== subject.trim())
 		throw new Invalid('Enter an account ID or group without surrounding spaces.');
 	if (source === 'user') {
-		if (!uuid(subject))
-			throw new Invalid('Enter the Huron account UUID shown in the user profile.');
+		if (!uuid(subject)) throw new Invalid('Enter the account UUID shown in the user profile.');
 		await client.changeUser(scope, role, subject, add);
 	} else {
 		const previous = direct[role] ?? [];
@@ -428,7 +427,7 @@ export async function applyManagement(event: RequestEvent) {
 		if (selected.task === 'schema') {
 			if (failure.status === 422 && failure.code === 'SCHEMA_INVALID') {
 				const problems = schemaProblems(failure.context, form.document);
-				return issue(422, 'Check the schema against Huron’s JSON Schema rules.', problems);
+				return issue(422, 'Check the schema against the supported JSON Schema rules.', problems);
 			}
 			if (failure.status === 409) return issue(409, conflict);
 			if (failure.code === 'SCHEMA_SCOPE')
