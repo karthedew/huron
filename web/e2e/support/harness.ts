@@ -149,6 +149,34 @@ export function accountMenu(page: Page): HeaderMenu {
 	return headerMenu(page, /^Account: /);
 }
 
+/** Settings uses a native summary, like the banner menus, and works without scripts. */
+export function settingsToggle(page: Page): Locator {
+	return page
+		.getByRole('main')
+		.locator('summary')
+		.filter({ hasText: /^\s*Settings\s*$/ });
+}
+
+/** Open the current resource's Settings menu once its dialog handlers are ready. */
+export async function openSettings(page: Page): Promise<void> {
+	const toggle = settingsToggle(page);
+	await expect(toggle).toHaveAttribute('data-ready', 'true');
+	await toggle.click();
+}
+
+/** A Settings action opens its editor in place, leaving the underlying page intact. */
+export async function openSettingsDialog(page: Page, name: string): Promise<Locator> {
+	const original = page.url();
+	const action = page.getByRole('link', { name, exact: true });
+	await expect(action).toBeHidden();
+	await openSettings(page);
+	await action.click();
+	const dialog = page.getByRole('dialog', { name, exact: true });
+	await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
+	await expect(page).toHaveURL(original);
+	return dialog;
+}
+
 function headerMenu(page: Page, name: RegExp): HeaderMenu {
 	const details = page
 		.getByRole('banner')

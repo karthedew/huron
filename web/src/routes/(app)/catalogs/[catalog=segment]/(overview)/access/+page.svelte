@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ManageLink from '$design/components/ManageLink.svelte';
-	import { grantRoles } from '$lib/management';
-	import { catalogCapabilities } from '$lib/capabilities';
+	import { grantOptions } from '$lib/management';
+	import { canReadOrganizationGrants, catalogCapabilities } from '$lib/capabilities';
 
 	import { resolve } from '$app/paths';
 	import { Lock } from '@lucide/svelte';
@@ -19,6 +19,9 @@
 	const catalog = $derived(data.catalog);
 	const owner = $derived(visibleOrganization(catalog.organization, data.organizations));
 	const ownerName = $derived(owner ? displayName(owner) : catalog.organization);
+	const can = $derived(catalogCapabilities(data.roles, catalog, data.organizations));
+	const grants = $derived(grantOptions(can, data.authorizationMode, 'catalog'));
+	const showOwnerAccess = $derived(canReadOrganizationGrants(data.roles, owner?.id));
 	const mine = $derived(new Set(data.user.groups));
 </script>
 
@@ -28,16 +31,16 @@
 	{#if scope === 'platform'}
 		Inherited from the platform
 	{:else if scope === 'organization'}
-		Inherited from <a
-			href={resolve('/(app)/orgs/[org=segment]/access', { org: catalog.organization })}
-			class="underline underline-offset-2 hover:decoration-2">{ownerName}</a
-		>
+		Inherited from {#if showOwnerAccess}<a
+				href={resolve('/(app)/orgs/[org=segment]/access', { org: catalog.organization })}
+				class="underline underline-offset-2 hover:decoration-2">{ownerName}</a
+			>{:else}{ownerName}{/if}
 	{:else}
 		Granted on this catalog
 	{/if}
 {/snippet}
 
-{#if grantRoles(catalogCapabilities(data.roles, data.catalog, data.organizations), data.authorizationMode ?? 'directory', 'catalog').length}
+{#if data.access && grants.roles.length}
 	<div class="mb-4"><ManageLink task="access" catalog={catalog.name} /></div>{/if}
 <section aria-labelledby="catalog-access">
 	<h2 id="catalog-access" class="m-0 border-0 p-0 text-base font-semibold">Who has access</h2>
@@ -55,9 +58,8 @@
 			</p>
 		{:else}
 			<p class="mt-2 mb-4 text-sm text-app-muted">
-				{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerOrganization}This
-					list shows active assignments.{:else}This list shows only the assignments that give you
-					access.{/if}
+				{#if can.administerOrganization}This list shows active assignments.{:else}This list shows
+					only the assignments that give you access.{/if}
 				{data.authorizationMode === 'internal'
 					? 'Huron uses individual account assignments.'
 					: 'Huron uses groups from your company sign-in.'}

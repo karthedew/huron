@@ -118,7 +118,105 @@ function setup(overrides: Record<string, FetchAnswer> = {}, url = 'schema?org=he
 	return { routes, calls, writes, load, post };
 }
 
+describe('access management', () => {
+	it('rechecks platform access before reading any grants or saving a signed form', async () => {
+		const { load, post, routes, calls, writes } = setup(
+			{
+				'/auth/whoami': jsonResponse(
+					whoamiFixture({ roles: [{ role: 'platform_admin', scope: 'platform', scope_id: null }] })
+				),
+				'/platform/grants': jsonResponse({ ldap_groups: ['operators'] })
+			},
+			'access'
+		);
+		const data = await load();
+		expect(data.roles).toEqual(['platform_admin']);
+		routes['/auth/whoami'] = jsonResponse(
+			whoamiFixture({ roles: [{ role: 'org_admin', scope: 'organization', scope_id: org.id }] })
+		);
+		await expect(
+			post(data, { change: 'grant', source: 'group', role: 'platform_admin', subject: 'editors' })
+		).rejects.toMatchObject({ status: 403 });
+		expect(calls.filter((c) => c.url.endsWith('/platform/grants'))).toHaveLength(1);
+		expect(writes()).toEqual([]);
+	});
+
+	it.each(['org_admin', 'platform_admin'])(
+		'prevents an organization administrator from assigning %s',
+		async (role) => {
+			const { load, post, writes } = setup(
+				{
+					'/auth/whoami': jsonResponse(
+						whoamiFixture({
+							authorization_mode: 'internal',
+							roles: [{ role: 'org_admin', scope: 'organization', scope_id: org.id }]
+						})
+					)
+				},
+				'access?org=helio'
+			);
+			const data = await load();
+			expect(data.roles).toEqual(['contributor', 'reader']);
+			await expect(
+				post(data, { change: 'grant', source: 'user', role, subject: whoamiFixture().user_id! })
+			).rejects.toMatchObject({ status: 400 });
+			expect(writes()).toEqual([]);
+		}
+	);
+});
+
 describe('organization publication', () => {
+	it('validates exact authored values and the selected parent without reviewing or publishing', async () => {
+		const { load, post, writes } = setup({ [registry + '/validate']: jsonTextResponse(exact) });
+		const data = await load();
+		const result = await post(data, { ...input, validate: 'yes' });
+		expect(result).toMatchObject({
+			validated: true,
+			values: input,
+			review: null,
+			confirmation: ''
+		});
+		expect(serializePageData(result).join('')).toContain('9223372036854775807');
+		expect(writes()).toHaveLength(1);
+		expect(writes()[0].url).toMatch(/\/schemas\/validate$/);
+		expect(writes()[0].init?.body).toContain(exact);
+		expect(JSON.parse(String(writes()[0].init?.body)).extends_id).toBe(base.id);
+		await expect(
+			post(data, { ...input, validate: 'yes', confirmation: 'forged' })
+		).rejects.toMatchObject({ status: 400 });
+		expect(writes()).toHaveLength(1);
+	});
+
+	it.each(['validate', 'preview'])(
+		'reports the invalid keyword for %s without returning API text',
+		async (step) => {
+			const document = '{"type":"object","required":false}';
+			const { load, post, writes } = setup({
+				[registry + '/' + step]: problemResponse(422, 'SCHEMA_INVALID', {
+					problems: [{ path: '/required', rule: 'type', message: 'private metadata' }]
+				})
+			});
+			const draft = { ...input, document };
+			const result = await post(
+				await load(),
+				step === 'validate' ? { ...draft, validate: 'yes' } : draft
+			);
+			expect(result).toMatchObject({
+				status: 422,
+				data: {
+					values: draft,
+					review: null,
+					confirmation: '',
+					problems: [
+						{ path: '/required', message: expect.stringContaining('array of unique field names') }
+					]
+				}
+			});
+			expect(JSON.stringify(result)).not.toMatch(/private metadata|the API explains/);
+			expect(writes()).toHaveLength(1);
+		}
+	);
+
 	it('keeps the exact authored document, proposed comparison and usage separate from publishing', async () => {
 		const { load, post, writes } = setup();
 		const data = await load();

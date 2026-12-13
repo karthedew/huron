@@ -1,8 +1,8 @@
-import type { Catalog, RoleGrant } from '$api/types';
+import { ORGANIZATION_ROLES, type Catalog, type RoleGrant } from '$api/types';
 import type { Named } from './names';
 import { visibleOrganization } from './organizations';
 
-/** What the signed-in user could change with the CLI. Hints only: the API enforces everything. */
+/** Actions available to the signed-in user. The API checks each request independently. */
 export interface Capabilities {
 	contribute: boolean;
 	administerCatalog: boolean;
@@ -26,14 +26,12 @@ export function capabilities(
 	roles: readonly RoleGrant[],
 	{ catalogId, organizationId }: CapabilityScope = {}
 ): Capabilities {
-	const holds = (role: string, scope: string, scopeId?: string) =>
+	const holds = (role: string, scope: string, scopeId: string | null | undefined) =>
+		scopeId !== undefined &&
 		roles.some(
-			(grant) =>
-				grant.role === role &&
-				grant.scope === scope &&
-				(scope === 'platform' || (scopeId !== undefined && grant.scope_id === scopeId))
+			(grant) => grant.role === role && grant.scope === scope && grant.scope_id === scopeId
 		);
-	const platformAdmin = holds('platform_admin', 'platform');
+	const platformAdmin = holds('platform_admin', 'platform', null);
 	const administerOrganization =
 		platformAdmin || holds('org_admin', 'organization', organizationId);
 	/** A catalog role, granted on the catalog or on its organization. */
@@ -42,6 +40,23 @@ export function capabilities(
 	const administerCatalog = administerOrganization || inCatalog('catalog_admin');
 	const contribute = administerCatalog || inCatalog('contributor');
 	return { contribute, administerCatalog, administerOrganization, platformAdmin };
+}
+
+/** A catalog grant makes its owner visible, but only an enclosing grant allows its Access tab. */
+export function canReadOrganizationGrants(
+	roles: readonly RoleGrant[],
+	organizationId: string | undefined
+): boolean {
+	return (
+		capabilities(roles).platformAdmin ||
+		(organizationId !== undefined &&
+			roles.some(
+				(grant) =>
+					grant.scope === 'organization' &&
+					grant.scope_id === organizationId &&
+					ORGANIZATION_ROLES.some((role) => role === grant.role)
+			))
+	);
 }
 
 /**

@@ -1,5 +1,14 @@
 import { expect } from '@playwright/test';
-import { logOut, signIn, stack, test, VIEWPORTS, horizontalOverflow } from './support/harness.ts';
+import {
+	logOut,
+	signIn,
+	stack,
+	test,
+	VIEWPORTS,
+	horizontalOverflow,
+	openSettings,
+	openSettingsDialog
+} from './support/harness.ts';
 import { seed } from './support/seed.mjs';
 
 test('visual review of management pages', async ({ page }) => {
@@ -15,9 +24,12 @@ test('visual review of management pages', async ({ page }) => {
 	const meta = catalog + '/collections/solar-wind.ace.mag-l2-2024/metadata';
 	const ns = 'solar-wind.ace';
 	const draft = ns + '.mag-l1-draft';
+	const organization = '/orgs/helio';
+	const namespace = catalog + '/namespaces/' + ns;
+	const collection = catalog + '/collections/' + draft;
 	const query = '?catalog=heliophysics';
 	const record = query + '&identifier=' + draft;
-	const pages: Record<string, string> = {
+	const pages: Record<string, string | { menu: string; action?: string }> = {
 		emptyOrg: '/orgs/planetary',
 		emptyCat: '/catalogs/' + (process.env.HURON_E2E_RAW === '1' ? 'emptycat' : 'heliophysics'),
 		gettingStarted: '/docs/getting-started/',
@@ -34,14 +46,33 @@ test('visual review of management pages', async ({ page }) => {
 		suggestions: '/catalogs/heliophysics',
 		home: '/',
 		account: '/account',
-		org: '/orgs/helio',
-		orgaccess: '/orgs/helio/access',
-		orgedit: '/orgs/helio/settings',
+		admin: '/admin',
+		platformaccess: '/manage/access',
+		orgs: '/orgs',
+		org: organization,
+		orgcli: organization + '/cli',
+		orgaccess: organization + '/access',
+		orgedit: organization + '/settings',
+		orgmenu: { menu: organization },
+		orgdialog: { menu: organization, action: 'Edit organization' },
+		newcatalogdialog: { menu: organization, action: 'New catalog' },
+		catalogmenu: { menu: catalog },
+		catalogdialog: { menu: catalog, action: 'Edit catalog' },
+		newnamespacedialog: { menu: catalog, action: 'New namespace' },
 		cataccess: catalog + '/access',
+		catcli: catalog + '/cli',
 		catschema: catalog + '/schema',
-		namespace: catalog + '/namespaces/' + ns,
-		draft: catalog + '/collections/' + draft,
-		collectionschema: catalog + '/collections/' + draft + '/schema',
+		namespace,
+		namespacemenu: { menu: namespace },
+		namespacedialog: { menu: namespace, action: 'Namespace settings' },
+		childdialog: { menu: namespace, action: 'New namespace' },
+		newcollectiondialog: { menu: namespace, action: 'New collection' },
+		draft: collection,
+		collectionmenu: { menu: collection },
+		collectiondialog: { menu: collection, action: 'Edit metadata' },
+		fieldsdialog: { menu: collection, action: 'Update fields' },
+		activatedialog: { menu: collection, action: 'Activate collection' },
+		collectionschema: collection + '/schema',
 		registry: '/schemas?organization=helio',
 		version: schemaLink,
 		changes: schemaLink + '&view=changes',
@@ -54,6 +85,8 @@ test('visual review of management pages', async ({ page }) => {
 		activate: '/manage/activate' + record,
 		fields: '/manage/metadata' + record,
 		publish: '/manage/schema?org=helio',
+		schemainvalid: '/manage/schema?org=helio',
+		schemavalid: '/manage/schema?org=helio',
 		assign: '/manage/assign' + query,
 		pin: '/manage/pin' + record,
 		override: '/manage/override' + record,
@@ -95,13 +128,14 @@ test('visual review of management pages', async ({ page }) => {
 		pages.noOrgs = '/orgs';
 		pages.noSearch = '/search';
 	}
-	for (const [name, path] of Object.entries(pages)) {
+	for (const [name, target] of Object.entries(pages)) {
 		if (process.env.HURON_VISUAL_PAGES && !process.env.HURON_VISUAL_PAGES.split(',').includes(name))
 			continue;
 		if (name === 'noAccess') {
 			await logOut(page);
 			await signIn(page, 'mallory');
 		}
+		const path = typeof target === 'string' ? target : target.menu;
 		const photos: string[] = [];
 		for (const theme of ['light', 'dark', 'contrast']) {
 			await page.emulateMedia({
@@ -117,11 +151,27 @@ test('visual review of management pages', async ({ page }) => {
 				const response = await page.goto(path);
 				expect(response?.ok(), path).toBeTruthy();
 				await page.evaluate(() => document.fonts.ready.then(() => undefined));
+				if (name === 'schemainvalid' || name === 'schemavalid') {
+					const valid = name === 'schemavalid';
+					const flag = valid ? { type: 'boolean' } : { type: 'boolean', required: true };
+					await page.getByLabel('Schema name').fill('flags');
+					await page
+						.getByLabel('Schema document')
+						.fill(JSON.stringify({ type: 'object', properties: { flag } }, null, 2));
+					await page.getByRole('button', { name: 'Validate schema' }).click();
+					await expect(page.getByRole('main').getByRole(valid ? 'status' : 'alert')).toContainText(
+						valid ? 'Schema is valid.' : '/properties/flag/required'
+					);
+				} else if (typeof target !== 'string') {
+					if (target.action) await openSettingsDialog(page, target.action);
+					else await openSettings(page);
+				} else {
+					const control = page
+						.locator('main .form-control,main .action-primary,main a.action')
+						.first();
+					if (await control.count()) await control.focus();
+				}
 				expect(await horizontalOverflow(page), name + ' ' + size.width).toBe(0);
-				const control = page
-					.locator('main .form-control,main .action-primary,main a.action')
-					.first();
-				if (await control.count()) await control.focus();
 				if (name === 'suggestions' && size.width >= 768) {
 					const field = page.getByRole('banner').getByRole('searchbox');
 					await field.fill('solar');

@@ -1,8 +1,5 @@
 <script lang="ts">
 	import CopyText from '$design/components/CopyText.svelte';
-	import ManageLink from '$design/components/ManageLink.svelte';
-	import { capabilities } from '$lib/capabilities';
-
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import ThemeToggle from '$design/components/ThemeToggle.svelte';
@@ -54,29 +51,21 @@
 {/snippet}
 
 <div class="mx-auto max-w-5xl">
-	<div class="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-app-line pb-5">
-		<div class="flex min-w-0 items-center gap-4">
-			<span
-				aria-hidden="true"
-				class="grid size-12 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-semibold text-brand-strong"
-				>{(user.name || user.subject)
-					.trim()
-					.split(/\s+/)
-					.slice(0, 2)
-					.map((part) => part.charAt(0).toUpperCase())
-					.join('')}</span
-			>
-			<div class="min-w-0">
-				<h1 class="m-0 text-2xl">Account</h1>
-				<p class="m-0 text-sm wrap-anywhere text-app-muted">{user.name || user.subject}</p>
-			</div>
+	<div class="mb-6 flex min-w-0 items-center gap-4 border-b border-app-line pb-5">
+		<span
+			aria-hidden="true"
+			class="grid size-12 shrink-0 place-items-center rounded-full bg-brand-soft text-lg font-semibold text-brand-strong"
+			>{(user.name || user.subject)
+				.trim()
+				.split(/\s+/)
+				.slice(0, 2)
+				.map((part) => part.charAt(0).toUpperCase())
+				.join('')}</span
+		>
+		<div class="min-w-0">
+			<h1 class="m-0 text-2xl">Account</h1>
+			<p class="m-0 text-sm wrap-anywhere text-app-muted">{user.name || user.subject}</p>
 		</div>
-		{#if capabilities(data.roles).platformAdmin}
-			<div class="flex flex-wrap gap-2">
-				{#if !data.managed}<ManageLink task="organization" />{/if}
-				<ManageLink task="access" label="Platform access" />
-			</div>
-		{/if}
 	</div>
 	<div class="grid items-start gap-6 lg:grid-cols-[12rem_minmax(0,1fr)]">
 		<nav aria-label="Account settings" class="flex flex-wrap gap-1 lg:sticky lg:top-20 lg:grid">

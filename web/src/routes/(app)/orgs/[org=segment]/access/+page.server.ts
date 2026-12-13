@@ -1,21 +1,10 @@
-import { api, fail } from '$lib/server/guard';
-import { HuronApiError } from '$lib/server/huron-api';
+import { api, guarded } from '$lib/server/guard';
 import type { PageServerLoad } from './$types';
 
-/**
- * The groups granted each role on the organization itself: `org_admin`, and the catalog roles,
- * which hold in every catalog of the organization. The API lets anyone holding a role at the
- * organization, and platform admins, read them (`ORGANIZATION_READ`); someone with roles on
- * single catalogs only is refused, and the tab says so.
- */
+/** Require organization read access before requesting the individual account grants. */
 export const load = (async (event) => {
-	try {
-		const client = api(event);
-		const groups = await client.organizationGrants(event.params.org);
-		return { groups, users: await client.userGrants('organizations', event.params.org) };
-	} catch (failure) {
-		if (failure instanceof HuronApiError && failure.status === 403)
-			return { groups: null, users: [] };
-		fail(event, failure);
-	}
+	const client = api(event);
+	const groups = await guarded(event, client.organizationGrants(event.params.org));
+	const users = await guarded(event, client.userGrants('organizations', event.params.org));
+	return { groups, users };
 }) satisfies PageServerLoad;

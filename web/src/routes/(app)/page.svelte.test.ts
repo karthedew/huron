@@ -54,6 +54,17 @@ describe('/ page', () => {
 		expect(within(links[1]).getByText('1 catalog')).toBeInTheDocument();
 	});
 
+	it('offers organization creation to a platform admin on the chooser', () => {
+		show(
+			[organizationFixture(), organizationFixture({ id: 'o2', name: 'geo' })],
+			[],
+			'internal',
+			true
+		);
+		expect(screen.getByRole('link', { name: 'New organization' })).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Platform access' })).not.toBeInTheDocument();
+	});
+
 	it('explains the empty state with the groups and a sign-out button', () => {
 		show([], ['helio-readers', 'lab-members']);
 		expect(screen.getAllByRole('heading')).toHaveLength(1);

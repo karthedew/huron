@@ -97,6 +97,19 @@ describe('(app) layout load', () => {
 		expect(calls.map(({ url }) => url).sort()).toEqual([`${API}/context`]);
 	});
 
+	it.each([true, false])(
+		'returns storage profiles only for platform admins (admin=%s)',
+		async (admin) => {
+			const roles = admin
+				? [{ scope: 'platform', scope_id: null, role: 'platform_admin' }]
+				: [{ scope: 'organization', scope_id: 'o', role: 'org_admin' }];
+			const whoami = whoamiFixture({ roles, raw_profiles: ['archive'] });
+			api(jsonResponse({ organizations: pageFixture([]), whoami }));
+			const data = await load(signedInEvent().event);
+			expect(data.rawProfiles).toEqual(admin ? ['archive'] : undefined);
+		}
+	);
+
 	it('passes on the remembered organization only when it is a well-formed name', async () => {
 		api();
 		const remembered = await load(signedInEvent('/', { huron_org: 'geo' }).event);

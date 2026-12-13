@@ -1,5 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { VIEWPORTS, horizontalOverflow, signIn, test } from './support/harness.ts';
+import {
+	VIEWPORTS,
+	horizontalOverflow,
+	openSettingsDialog,
+	signIn,
+	test
+} from './support/harness.ts';
 
 /**
  * The pages of a platform admin, who sees everything, with what each shows once loaded. The
@@ -15,9 +21,11 @@ const PAGES = [
 	{ path: '/orgs/helio', heading: 'Heliophysics Division' },
 	{ path: '/orgs/helio/access', heading: 'Heliophysics Division' },
 	{ path: '/orgs/helio/cli', heading: 'Heliophysics Division' },
+	{ path: '/orgs/helio/settings', heading: 'Heliophysics Division' },
 	{ path: '/orgs/planetary', heading: 'Planetary Science' },
 	{ path: '/orgs/astro', heading: 'Astrophysics' },
 	{ path: '/account', heading: 'Account' },
+	{ path: '/admin', heading: 'Admin settings' },
 	{ path: '/orgs/nope', heading: "Not found, or you don't have access." },
 	{ path: '/catalogs/heliophysics', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/access', heading: 'Heliophysics' },
@@ -25,6 +33,7 @@ const PAGES = [
 	{ path: '/catalogs/heliophysics/schema', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/cli', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/namespaces/solar-wind/cli', heading: 'solar-wind' },
+	{ path: '/catalogs/heliophysics/settings', heading: 'Heliophysics' },
 	{ path: '/catalogs/space-weather/schema', heading: 'Space Weather' },
 	{ path: '/catalogs/space-weather/activity', heading: 'Space Weather' },
 	{ path: '/catalogs/exoplanets', heading: 'Exoplanets' },
@@ -124,6 +133,27 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { name: heading, level: 1 }), path).toBeVisible();
 				expect(await horizontalOverflow(page), path).toBe(0);
+			}
+		});
+
+		test('Settings dialogs fit the viewport at each level', async ({ page }) => {
+			await signIn(page, 'paula');
+			for (const [path, action] of [
+				['/orgs/helio', 'Edit organization'],
+				['/catalogs/heliophysics', 'Edit catalog'],
+				['/catalogs/heliophysics/namespaces/solar-wind.ace', 'Namespace settings'],
+				['/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft', 'Edit metadata']
+			]) {
+				await page.goto(path);
+				const dialog = await openSettingsDialog(page, action);
+				await expect(dialog, action).toBeInViewport({ ratio: 1 });
+				expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth), action).toBe(
+					0
+				);
+				expect(await horizontalOverflow(page), path).toBe(0);
+				await page.keyboard.press('Escape');
+				await expect(dialog).toBeHidden();
+				await expect(page).toHaveURL(path);
 			}
 		});
 

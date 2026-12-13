@@ -74,17 +74,28 @@ organization of that catalog. The saved catalog does not change.
 
 ## Manage the catalog in the web app
 
-1. A datalake admin can select **New organization** on the **Account** page.
-2. Open the organization. Choose **Edit organization** to change its display name or description.
+The **Settings** menu shows only the actions your [roles](concepts/access-and-roles.md) permit at that location.
+If you have read access only, the menu stays hidden.
+
+1. In the organization menu, select **All organizations**. A platform admin can choose **New organization** there.
+2. Open the organization. Select **Settings** next to its name.
+   Choose **Edit organization** to change its display name or description.
    The service configuration controls some organizations. Ask the operator to change those.
-3. Choose **New catalog**. In the catalog, choose **New namespace**.
-4. Select **Allow collections** to let contributors create drafts here. You can change this option in **Namespace settings**.
+3. In the organization's **Settings** menu, choose **New catalog**.
+   In the catalog, open **Settings** and choose **New namespace**.
+   To add a child namespace, use the same menu in its parent namespace.
+4. Select **Allow collections** to let contributors create drafts here.
+   To change this option, open **Settings** and choose **Namespace settings**.
    Leave it on while the namespace contains collections.
-5. Select **New collection**. Give the draft an identifier and a title.
-6. In **Metadata**, use **Edit metadata** for the title and description.
+5. In the namespace, open **Settings** and select **New collection**.
+   Give the draft an identifier and a title.
+6. In the collection's **Settings** menu, choose **Edit metadata** for the title and description.
    Use **Update fields** for other values. Enter a JSON object with only the fields to change.
    A null value removes a field. An array replaces the previous array.
-7. Check the issues on **Overview**. Choose **Activate collection** to make a valid draft visible to readers.
+7. Check the issues on **Overview**. In **Settings**, choose **Activate collection** to make a valid draft visible to readers.
+
+Only platform admins can open **Admin settings** in the main navigation.
+On a phone, select **Admin**. Then select **Platform access**.
 
 In **Schemas**, select your organization in the toolbar. On small screens, open **Explorer**.
 Expand a schema name and select a version. **Filter schemas** narrows the current list as you type.
@@ -96,9 +107,13 @@ Organization and platform administrators can publish a schema for the selected o
    To inherit rules, choose **Extend an existing version** and select one exact parent.
 2. For an existing name, open a version and select **New version** instead.
    The editor starts with the latest authored document and its parent, even from an older page.
-3. Edit the JSON. Select **Review version** to check the resolved rules and changes.
+3. Edit the JSON. Open **JSON Schema 2020-12 rules and example** for a sample document.
+   Select **Validate schema** to check the document and inherited rules without publishing.
+   If a check fails, use the field path to find the rule.
+   See [the supported schema rules](concepts/metadata-and-schemas.md#the-allowed-subset-of-json-schema).
+4. Select **Review version** to check the resolved rules and changes.
    Check the counts of catalogs, collection pins and child versions that still use the previous version.
-4. Select **Edit schema** to revise the document or **Publish version** to save a permanent version.
+5. Select **Edit schema** to revise the document or **Publish version** to save a permanent version.
    If someone publishes first, compare your edits with the new rules and review again.
 
 Select **Version history** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
@@ -124,9 +139,10 @@ In a catalog, open **Schema** and choose **Assign catalog schema**. Preview the 
 The preview counts active and incomplete collections. Metadata can change between preview and assignment.
 On a collection, **Change schema** pins an additional version. **Schema override** changes the rules for that collection alone.
 
-Open **Access** on the organization or catalog to review your roles. Managers can select **Change access**.
+Open **Access** on the organization or catalog to review role assignments.
+If your role applies to one catalog only, open **Access** in that catalog.
+Managers can select **Change access**.
 Choose a role and enter the exact group name or Huron account ID. Get the ID from the person's **Account** page.
-Datalake admins can manage platform access from their own **Account** page.
 
 ## Service features
 
@@ -180,9 +196,9 @@ app, you can:
 - browse catalogs, namespaces and collections with their metadata, schema and activity.
 - search a catalog or a whole organization.
 
-Open a collection and select **Metadata**. Contributors and administrators can select **Edit metadata** to change the title and description.
+Open a collection and select **Metadata**. To change the title and description, open **Settings** and choose **Edit metadata**.
 Select **Save changes** or **Cancel**. A draft stays a draft when you save.
-Catalog administrators can select **Edit catalog** on the catalog overview. The identifier stays the same.
+Catalog administrators can choose **Edit catalog** in the catalog’s **Settings** menu. The identifier stays the same.
 After a change to your groups, sign out and sign in again.
 
 ### If another person saves first

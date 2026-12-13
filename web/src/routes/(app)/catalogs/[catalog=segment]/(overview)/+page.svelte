@@ -1,15 +1,12 @@
 <script lang="ts">
-	import ManageLink from '$design/components/ManageLink.svelte';
-
-	import { Pencil, CircleCheck } from '@lucide/svelte';
-	import { catalogCapabilities } from '$lib/capabilities';
-
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { CircleCheck } from '@lucide/svelte';
 	import EmptyState from '$design/components/EmptyState.svelte';
 	import NamespaceList from '$design/components/NamespaceList.svelte';
 	import PageExpiredNotice from '$design/components/PageExpiredNotice.svelte';
 	import Pager from '$design/components/Pager.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
 	import { countLabel } from '$lib/format';
 	import { displayName } from '$lib/names';
 	import { visibleOrganization } from '$lib/organizations';
@@ -17,6 +14,9 @@
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	const catalog = $derived(data.catalog);
+	const canManage = $derived(
+		catalogCapabilities(data.roles, catalog, data.organizations).administerCatalog
+	);
 	const owner = $derived(visibleOrganization(catalog.organization, data.organizations));
 	const firstPage = $derived(!page.url.searchParams.get('cursor'));
 	const title = $derived(
@@ -34,26 +34,16 @@
 		<CircleCheck size={16} />Changes saved
 	</p>
 {/if}
-<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-	{#if catalog.description}<p class="m-0 min-w-0 grow basis-60 wrap-anywhere">
-			{catalog.description}
-		</p>{/if}
-	{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
-		<div class="flex flex-wrap gap-2">
-			<ManageLink task="namespace" catalog={catalog.name} />
-			{#if catalog.storage}<a
-					class="action"
-					href={resolve('/(app)/storage/[id=uuid]', { id: catalog.id })}>Storage</a
-				>{/if}
-			<a
-				class="action"
-				href={resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', {
-					catalog: catalog.name
-				})}><Pencil size={14} />Edit catalog</a
-			>
-		</div>
-	{/if}
-</div>
+{#if catalog.description || (canManage && catalog.storage)}
+	<div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+		{#if catalog.description}
+			<p class="m-0 min-w-0 grow basis-60 wrap-anywhere">{catalog.description}</p>
+		{/if}
+		{#if canManage && catalog.storage}
+			<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: catalog.id })}>Storage</a>
+		{/if}
+	</div>
+{/if}
 
 <dl class="mt-0 mb-6 flex flex-wrap gap-x-6 gap-y-3 text-sm">
 	<div>
@@ -89,7 +79,7 @@
 		/>
 	{:else if firstPage}
 		<EmptyState title="No namespaces yet.">
-			{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
+			{#if canManage}
 				<p class="mx-auto mt-3 mb-0 max-w-lg text-sm">
 					Create a namespace to group related collections. Select <strong>Allow collections</strong> to
 					add drafts there.

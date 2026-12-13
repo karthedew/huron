@@ -1,8 +1,5 @@
 <script lang="ts">
-	import ManageLink from '$design/components/ManageLink.svelte';
-
-	import { Pencil, CircleCheck } from '@lucide/svelte';
-	import { catalogCapabilities } from '$lib/capabilities';
+	import { CircleCheck } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import MetadataView from '$design/components/MetadataView.svelte';
@@ -37,30 +34,11 @@
 		class="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-app-line pb-3"
 	>
 		<h2 id="collection-metadata" class="m-0 border-0 p-0 text-sm font-semibold">Metadata</h2>
-		<div class="flex flex-wrap items-center gap-3">
-			{#if catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
-				<ManageLink
-					task="metadata"
-					label="Update fields"
-					catalog={collection.catalog}
-					identifier={identifierInCatalog(collection.identifier)}
-				/>
-				<a
-					class="action"
-					href={resolve(
-						'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata/edit',
-						{ catalog: collection.catalog, identifier: identifierInCatalog(collection.identifier) }
-					)}><Pencil size={14} />Edit metadata</a
-				>
-			{/if}
-			{#if collection.state !== 'draft'}
-				<a
-					href={metadataFile}
-					data-sveltekit-reload
-					class="mono text-sm underline underline-offset-2">metadata.json</a
-				>
-			{/if}
-		</div>
+		{#if collection.state !== 'draft'}
+			<a href={metadataFile} data-sveltekit-reload class="mono text-sm underline underline-offset-2"
+				>metadata.json</a
+			>
+		{/if}
 	</div>
 	<p class="mt-0 mb-4 text-sm text-app-muted">
 		Recorded details about this collection. The Schema tab describes the rules these fields must

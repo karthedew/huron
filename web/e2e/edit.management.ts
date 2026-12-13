@@ -1,10 +1,19 @@
 import { expect } from '@playwright/test';
-import { signIn, stack, test } from './support/harness.ts';
+import {
+	ApiSession,
+	openSettings,
+	openSettingsDialog,
+	settingsToggle,
+	signIn,
+	stack,
+	test
+} from './support/harness.ts';
+import { USERS } from './support/fixture.mjs';
 import { huronToken } from './support/seed.mjs';
 
-async function setup(name: string) {
+async function administrator() {
 	const token = await huronToken({ apiUrl: stack.apiUrl, issuer: stack.issuer }, 'alice');
-	async function call(method: string, path: string, body?: unknown, version?: string) {
+	return async function call(method: string, path: string, body?: unknown, version?: string) {
 		const res = await fetch(stack.apiUrl + '/api/v1/' + path, {
 			method,
 			headers: {
@@ -15,8 +24,12 @@ async function setup(name: string) {
 			body: JSON.stringify(body)
 		});
 		expect(res.ok, path + ' ' + res.status).toBeTruthy();
-		return res.json();
-	}
+		return res.status === 204 ? null : res.json();
+	};
+}
+
+async function setup(name: string) {
+	const call = await administrator();
 	await call('POST', 'organizations', { name });
 	await call('POST', 'organizations/' + name + '/catalogs', {
 		name,
@@ -41,8 +54,8 @@ test('two writers can review a conflict without losing the other change', async 
 	const { call, record } = await setup('editor');
 	const path = '/catalogs/editor/collections/fields.run042/metadata';
 	await signIn(page, 'alice', { returnTo: path });
-	await page.getByRole('link', { name: 'Edit metadata' }).click();
-	const title = page.getByRole('textbox', { name: 'Title' });
+	const dialog = await openSettingsDialog(page, 'Edit metadata');
+	const title = dialog.getByRole('textbox', { name: 'Title' });
 	await title.fill('Solar wind');
 	await call(
 		'PATCH',
@@ -50,37 +63,77 @@ test('two writers can review a conflict without losing the other change', async 
 		{ metadata: { description: 'Fresh description' } },
 		'"1"'
 	);
-	await page.getByRole('button', { name: 'Save changes' }).click();
-	await expect(page.getByRole('alert')).toContainText('Someone saved');
+	const save = dialog.getByRole('button', { name: 'Save changes' });
+	await save.click();
+	await expect(dialog.getByRole('alert')).toContainText('Someone saved');
+	await expect(page).toHaveURL(path);
 	await expect(title).toHaveValue('Solar wind');
-	await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Fresh description');
-	await page.getByRole('checkbox', { name: 'I reviewed the current values' }).check();
-	await page.getByRole('button', { name: 'Save changes' }).click();
+	await expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue(
+		'Fresh description'
+	);
+	const reviewed = dialog.getByRole('checkbox', { name: 'I reviewed the current values' });
+	await reviewed.check();
+	await call(
+		'PATCH',
+		'collections/' + record.id,
+		{ metadata: { description: 'Updated again' } },
+		'"2"'
+	);
+	await save.click();
+	await expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue('Updated again');
+	await expect(reviewed).not.toBeChecked();
+	await expect(title).toHaveValue('Solar wind');
+	await reviewed.check();
+	await save.click();
+	await expect(dialog).toBeHidden();
 	await expect(page.getByText('Changes saved', { exact: true })).toBeVisible();
 	const current = await call('GET', 'collections/' + record.id);
 	expect(current.metadata).toEqual({
 		title: 'Solar wind',
-		description: 'Fresh description',
+		description: 'Updated again',
 		instrument: 'SWEAP'
 	});
 	expect(current.state).toBe('draft');
-	expect(current.version).toBe(3);
+	expect(current.version).toBe(4);
 });
 
 test.describe('progressive enhancement', () => {
 	test.use({ javaScriptEnabled: false });
-	test('catalog cancellation and save work without JavaScript', async ({ page }) => {
+	test('Settings links open full pages and support cancellation and save without JavaScript', async ({
+		page
+	}) => {
 		const { call } = await setup('manual');
 		await signIn(page, 'alice', { returnTo: '/catalogs/manual' });
+		const settings = settingsToggle(page);
+		await settings.click();
 		await page.getByRole('link', { name: 'Edit catalog' }).click();
+		await expect(page).toHaveURL('/catalogs/manual/settings');
 		await page.getByLabel('Display name').fill('Abandoned');
 		await page.getByRole('link', { name: 'Cancel' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Solar observations');
+		await settings.click();
 		await page.getByRole('link', { name: 'Edit catalog' }).click();
 		await page.getByLabel('Display name').fill('Parker Solar Probe');
 		await page.getByRole('button', { name: 'Save changes' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Parker Solar Probe');
 		expect((await call('GET', 'catalogs/manual')).name).toBe('manual');
+		const metadata = '/catalogs/manual/collections/fields.run042/metadata';
+		for (const [path, name, editor] of [
+			['/orgs/manual', 'Edit organization', '/orgs/manual/settings'],
+			[
+				'/catalogs/manual/namespaces/fields',
+				'Namespace settings',
+				'/manage/policy?catalog=manual&path=fields'
+			],
+			[metadata, 'Edit metadata', metadata + '/edit']
+		]) {
+			await page.goto(path);
+			await settings.click();
+			await page.getByRole('link', { name, exact: true }).click();
+			await expect(page).toHaveURL(editor);
+			await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+			await expect(page).toHaveURL(path);
+		}
 	});
 
 	test('an independent base supports empty metadata, search and a new version without scripts', async ({
@@ -123,43 +176,138 @@ test('a manager creates the hierarchy, edits the organization and activates a dr
 	page
 }) => {
 	test.setTimeout(60000);
-	await signIn(page, 'alice', { returnTo: '/account' });
-	const link = async (name: string) =>
-		page.getByRole('link', { name, exact: true }).click({ timeout: 5000 });
-	const submit = async (name: string) =>
-		page.getByRole('button', { name, exact: true }).click({ timeout: 5000 });
-	const create = async (kind: string, name: string) => {
-		await link('New ' + kind);
-		await page.getByLabel('Identifier').fill(name);
-		await submit('Create ' + kind);
+	await signIn(page, 'alice', { returnTo: '/orgs' });
+	const link = (name: string) => page.getByRole('link', { name, exact: true });
+	const dialog = page.getByRole('dialog');
+	const save = async (name: string) => {
+		await dialog.getByRole('button', { name, exact: true }).click();
+		await expect(dialog).toBeHidden();
 	};
-	await create('organization', 'voyager');
-	await link('Edit organization');
-	await page.getByLabel('Display name').fill('Voyager science');
-	await submit('Save changes');
+
+	await link('New organization').click();
+	await expect(link('Cancel')).toHaveAttribute('href', '/orgs');
+	await page.getByLabel('Identifier').fill('voyager');
+	await page.getByRole('button', { name: 'Create organization' }).click();
+	await expect(page).toHaveURL('/orgs/voyager');
+	await expect(link('Settings')).toHaveCount(0);
+	await openSettingsDialog(page, 'Edit organization');
+	await dialog.getByLabel('Display name').fill('Voyager science');
+	await save('Save changes');
+	await expect(page).toHaveURL('/orgs/voyager?saved=1');
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Voyager science');
-	await create('catalog', 'physics');
-	await expect(page.getByRole('link', { name: 'New collection' })).toHaveCount(0);
-	await create('namespace', 'fields');
-	await expect(page.getByRole('link', { name: 'New collection' })).toHaveCount(0);
-	await link('Namespace settings');
-	await page.getByLabel('Allow collections').check();
-	await submit('Save changes');
-	await link('New collection');
-	await page.getByLabel('Identifier').fill('mag');
-	await page.getByRole('textbox', { name: 'Title', exact: true }).fill('Solar readings');
-	await submit('Create draft');
-	await link('Update fields');
-	await page
+
+	await openSettingsDialog(page, 'New catalog');
+	await dialog.getByLabel('Identifier').fill('physics');
+	await save('Create catalog');
+	await expect(page).toHaveURL('/catalogs/physics');
+	await openSettingsDialog(page, 'Edit catalog');
+	await dialog.getByLabel('Display name').fill('Abandoned');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL('/catalogs/physics');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('physics');
+
+	await openSettingsDialog(page, 'New namespace');
+	const input = dialog.getByLabel('Identifier');
+	await input.fill('Invalid name');
+	await dialog.getByRole('button', { name: 'Create namespace' }).click();
+	await expect(dialog.getByRole('alert')).toContainText('lowercase');
+	await expect(input).toHaveValue('Invalid name');
+	await input.fill('fields');
+	await save('Create namespace');
+	const namespace = '/catalogs/physics/namespaces/fields';
+	await expect(page).toHaveURL(namespace);
+	await expect(link('Settings')).toHaveCount(0);
+	await expect(link('Namespace settings')).toBeHidden();
+	await expect(link('New namespace')).toBeHidden();
+	await openSettings(page);
+	await expect(link('New collection')).toHaveCount(0);
+	await expect(link('New namespace')).toHaveAttribute(
+		'href',
+		/manage\/namespace\?catalog=physics&path=fields$/
+	);
+	await link('New namespace').click();
+	await dialog.getByLabel('Identifier').fill('abandoned');
+	await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page).toHaveURL(namespace);
+	await expect(link('abandoned')).toHaveCount(0);
+
+	await openSettingsDialog(page, 'Namespace settings');
+	await dialog.getByLabel('Allow collections').check();
+	await save('Save changes');
+	await expect(page).toHaveURL(namespace);
+	await openSettingsDialog(page, 'New collection');
+	await dialog.getByLabel('Identifier').fill('mag');
+	await dialog.getByRole('textbox', { name: 'Title', exact: true }).fill('Solar readings');
+	await save('Create draft');
+	const collection = '/catalogs/physics/collections/fields.mag';
+	await expect(page).toHaveURL(collection + '/metadata');
+	await openSettingsDialog(page, 'Update fields');
+	await dialog
 		.getByLabel('Fields to change')
 		.fill('{"description":"Solar wind measurements","instrument":"MAG"}');
-	await submit('Save fields');
+	await save('Save fields');
 	await expect(page.getByText('Solar wind measurements', { exact: true }).first()).toBeVisible();
-	await link('Overview');
-	await link('Activate collection');
-	await submit('Activate collection');
+	await link('Overview').click();
+	await expect(page).toHaveURL(collection);
+	await openSettingsDialog(page, 'Activate collection');
+	await save('Activate collection');
 	await expect(page.getByText('Active', { exact: true }).first()).toBeVisible();
-	await expect(page.getByRole('link', { name: 'Activate collection' })).toHaveCount(0);
+	await openSettings(page);
+	await expect(link('Edit metadata')).toBeVisible();
+	await expect(link('Activate collection')).toHaveCount(0);
+});
+
+test('schema validation preserves the draft and only a successful review enables publication', async ({
+	page
+}) => {
+	const { call } = await setup('validation');
+	const registry = 'organizations/validation/schemas';
+	await signIn(page, 'alice', { returnTo: '/manage/schema?org=validation' });
+	const main = page.getByRole('main');
+	const name = main.getByLabel('Schema name');
+	const document = main.getByLabel('Schema document');
+	const validate = main.getByRole('button', { name: 'Validate schema', exact: true });
+	const review = main.getByRole('button', { name: 'Review version', exact: true });
+	const publish = main.getByRole('button', { name: 'Publish version', exact: true });
+	const alert = main.getByRole('alert');
+	await name.fill('flags');
+	await main.getByRole('radio', { name: 'Start from scratch' }).check();
+
+	const nested = '{"type":"object","properties":{"flag":{"type":"boolean","required":true}}}';
+	await document.fill(nested);
+	await validate.click();
+	await expect(alert).toContainText('/properties/flag/required');
+	await expect(alert).toContainText(/array of unique field names/i);
+	await expect(document).toHaveValue(nested);
+	await expect(publish).toHaveCount(0);
+
+	const valid = JSON.stringify(
+		{ type: 'object', properties: { required: { type: 'boolean' } }, required: ['required'] },
+		null,
+		2
+	);
+	await document.fill(valid);
+	await validate.click();
+	await expect(main.getByRole('status')).toContainText('Schema is valid.');
+	await expect(alert).toHaveCount(0);
+	await expect(name).toHaveValue('flags');
+	await expect(document).toHaveValue(valid);
+	await expect(publish).toHaveCount(0);
+	expect((await call('GET', registry)).items).toHaveLength(0);
+
+	const invalid = '{"type":"object","required":true}';
+	await document.fill(invalid);
+	await review.click();
+	await expect(alert).toContainText('/required');
+	await expect(document).toHaveValue(invalid);
+	await expect(publish).toHaveCount(0);
+
+	await document.fill(valid);
+	await review.click();
+	await expect(publish).toBeVisible();
+	expect((await call('GET', registry)).items).toHaveLength(0);
 });
 
 test('publishing, previewing, assigning and pinning are distinct operations', async ({ page }) => {
@@ -236,6 +384,73 @@ test('publishing, previewing, assigning and pinning are distinct operations', as
 	expect(
 		(await call('GET', 'collections/' + record.id)).schema_override.properties.confidence.type
 	).toBe('number');
+});
+
+test('a role change updates navigation and a revoked administrator cannot save an open form', async ({
+	page,
+	context
+}) => {
+	const call = await administrator();
+	const user = await ApiSession.as('mallory');
+	const { body } = await user.get('auth/whoami');
+	if (!body || typeof body !== 'object' || !('user_id' in body) || typeof body.user_id !== 'string')
+		throw new Error('Missing account ID');
+	const assignment = 'platform/user-grants/platform_admin/' + body.user_id;
+	const admin = page.getByRole('link', { name: 'Admin settings' });
+	await signIn(page, 'mallory', { returnTo: '/account' });
+	await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
+	await expect(admin).toHaveCount(0);
+	const openForm = await context.newPage();
+	await call('PUT', assignment);
+	try {
+		await page.getByRole('link', { name: 'Schemas', exact: true }).click();
+		await expect(admin).toBeVisible();
+		await admin.click();
+		await expect(page.getByRole('link', { name: 'Platform access' })).toBeVisible();
+		await openForm.goto('/manage/access');
+		await openForm.getByLabel('Assignment type').selectOption('group');
+		await openForm.getByLabel('Account ID or group name').fill('revoked-test-group');
+	} finally {
+		await call('DELETE', assignment);
+	}
+	await page.getByRole('link', { name: 'Account', exact: true }).click();
+	await expect(page).toHaveURL('/account');
+	await expect(admin).toHaveCount(0);
+	const response = openForm.waitForResponse((r) => r.request().method() === 'POST');
+	await openForm.getByRole('button', { name: 'Apply change' }).click();
+	expect((await response).status()).toBe(403);
+	await expect(openForm.getByRole('heading', { level: 1 })).toHaveText(
+		"You don't have permission to see this."
+	);
+	expect((await call('GET', 'platform/grants')).ldap_groups).not.toContain('revoked-test-group');
+	expect((await user.get('platform/grants')).status).toBe(403);
+});
+
+test('a catalog-only administrator can manage that catalog without access to organization grants', async ({
+	page
+}) => {
+	const { call } = await setup('scoped');
+	await call('PUT', 'organizations/scoped/grants/org_admin', { ldap_groups: USERS.bob.groups });
+	await call('PUT', 'catalogs/scoped/grants/catalog_admin', { ldap_groups: USERS.carol.groups });
+	await signIn(page, 'carol', { returnTo: '/orgs/scoped' });
+	const tabs = page.getByRole('navigation', { name: 'Organization', exact: true });
+	await expect(tabs).toBeVisible();
+	await expect(tabs.getByRole('link', { name: 'Access' })).toHaveCount(0);
+	await expect(settingsToggle(page)).toHaveCount(0);
+	expect((await page.request.get('/orgs/scoped/access')).status()).toBe(403);
+	expect((await page.request.get('/manage/access?org=scoped')).status()).toBe(403);
+	await page.goto('/catalogs/scoped/access');
+	await expect(settingsToggle(page)).toBeVisible();
+	await expect(page.getByText('Inherited from scoped', { exact: true }).first()).toBeVisible();
+	await expect(
+		page
+			.getByRole('link', { name: 'scoped', exact: true })
+			.and(page.locator('a[href$="/orgs/scoped/access"]'))
+	).toHaveCount(0);
+	await page.getByRole('link', { name: 'Change access' }).click();
+	await expect(
+		page.getByRole('combobox', { name: 'Role', exact: true }).getByRole('option')
+	).toHaveText(['Contributor', 'Reader']);
 });
 
 test('access controls preserve unrelated grants and reject a stale group list', async ({

@@ -1,7 +1,4 @@
 <script lang="ts">
-	import ManageLink from '$design/components/ManageLink.svelte';
-	import { catalogCapabilities } from '$lib/capabilities';
-
 	import { resolve } from '$app/paths';
 	import Badge from '$design/components/Badge.svelte';
 	import { statePresentation } from '$lib/collection-state';
@@ -47,20 +44,6 @@
 	<time datetime={timestampAttribute(iso)}>{formatTimestamp(iso)}</time>
 {/snippet}
 
-{#if draft && catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
-	<div class="mb-4 flex flex-wrap gap-2">
-		<a
-			class="action"
-			href={resolve(
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata/edit',
-				params
-			)}>Edit metadata</a
-		>
-		{#if !collection.storage || collection.storage === 'ready'}<ManageLink
-				task="activate"
-				{...params}
-			/>{/if}
-	</div>{/if}
 {#if collection.storage}<div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
 		<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: collection.id })}
 			>{collection.storage === 'ready' ? 'Files' : 'Storage'}</a

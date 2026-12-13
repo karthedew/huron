@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capabilities } from './capabilities';
-import { grantRoles } from './management';
+import { grantOptions, grantRoles } from './management';
 
 describe('the role choices at each scope', () => {
 	const platform = capabilities([{ role: 'platform_admin', scope: 'platform', scope_id: null }]);
@@ -33,5 +33,44 @@ describe('the role choices at each scope', () => {
 			'contributor',
 			'reader'
 		]);
+	});
+
+	it.each([undefined, 'directory'])('accepts users and groups with mode %s', (mode) => {
+		expect(grantOptions(platform, mode, 'platform')).toEqual({
+			roles: ['platform_admin'],
+			sources: ['user', 'group']
+		});
+		expect(grantOptions(catalog, mode, 'catalog', true)).toEqual({
+			roles: ['contributor', 'reader'],
+			sources: ['user', 'group']
+		});
+	});
+
+	it('limits changes to a declared organization to user grants', () => {
+		for (const mode of ['directory', 'internal']) {
+			expect(grantOptions(org, mode, 'organization', true).sources).toEqual(['user']);
+		}
+		expect(grantOptions(org, 'oidc_groups', 'organization', true)).toEqual({
+			roles: [],
+			sources: []
+		});
+	});
+
+	it.each([
+		['oidc_groups', 'group'],
+		['internal', 'user']
+	])('offers only the active source and grantable roles in %s', (mode, source) => {
+		expect(grantOptions(org, mode, 'catalog')).toEqual({
+			roles: ['catalog_admin'],
+			sources: [source]
+		});
+		expect(grantOptions(catalog, mode, 'catalog')).toEqual({ roles: [], sources: [] });
+	});
+
+	it.each(['', 'unknown'])('refuses to assign any role with unrecognized mode "%s"', (mode) => {
+		for (const scope of ['platform', 'organization', 'catalog'] as const) {
+			expect(grantRoles(platform, mode, scope)).toEqual([]);
+			expect(grantOptions(platform, mode, scope)).toEqual({ roles: [], sources: [] });
+		}
 	});
 });

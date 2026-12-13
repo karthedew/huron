@@ -1,4 +1,4 @@
-import type { Role, SchemaPreview } from '$api/types';
+import type { Role, RoleScope, SchemaPreview } from '$api/types';
 import type { Capabilities } from './capabilities';
 import type { SchemaView } from './schema-view';
 
@@ -85,7 +85,7 @@ export interface SchemaDraft {
 export type PublicationReview = Omit<SchemaPreview, 'resolved'> & { resolved: SchemaView };
 
 export const roleLabels: Record<Role, string> = {
-	platform_admin: 'Datalake admin',
+	platform_admin: 'Platform admin',
 	org_admin: 'Organization admin',
 	catalog_admin: 'Catalog admin',
 	contributor: 'Contributor',
@@ -93,11 +93,8 @@ export const roleLabels: Record<Role, string> = {
 };
 
 /** Restrict role choices to the active assignment mode and the manager's scope. */
-export function grantRoles(
-	allowed: Capabilities,
-	mode: string,
-	scope: 'organization' | 'catalog' | 'platform'
-): Role[] {
+export function grantRoles(allowed: Capabilities, mode: string, scope: RoleScope): Role[] {
+	if (mode !== 'directory' && mode !== 'internal' && mode !== 'oidc_groups') return [];
 	if (scope === 'platform') return allowed.platformAdmin ? ['platform_admin'] : [];
 	const roles: Role[] = [];
 	if (scope === 'organization' && allowed.platformAdmin) roles.push('org_admin');
@@ -110,4 +107,20 @@ export function grantRoles(
 	)
 		roles.push('contributor', 'reader');
 	return roles;
+}
+
+/** Return only assignments the manager can change here. Older APIs omit the directory mode. */
+export function grantOptions(
+	allowed: Capabilities,
+	mode = 'directory',
+	scope: RoleScope,
+	declared = false
+) {
+	const roles = grantRoles(allowed, mode, scope);
+	const sources: ('user' | 'group')[] = [];
+	if (roles.length) {
+		if (mode !== 'oidc_groups') sources.push('user');
+		if (mode !== 'internal' && !(scope === 'organization' && declared)) sources.push('group');
+	}
+	return { roles: sources.length ? roles : [], sources };
 }

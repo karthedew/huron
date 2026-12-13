@@ -11,7 +11,8 @@ vi.mock('$app/state', () => state);
 async function show(
 	roleSentences: RoleSentence[] | null,
 	groups = ['helio-contributors'],
-	internal = false
+	internal = false,
+	admin = false
 ) {
 	render(Page, {
 		props: {
@@ -30,7 +31,7 @@ async function show(
 				user: fakeUser({ name: 'Dave Diaz', subject: 'dave', groups }),
 				organizations: [],
 				organizationsUnavailable: false,
-				roles: [],
+				roles: admin ? [{ role: 'platform_admin', scope: 'platform', scope_id: null }] : [],
 				rolesUnavailable: false,
 				rememberedOrganization: null,
 				organization: null,
@@ -76,6 +77,12 @@ const SENTENCES: RoleSentence[] = [
 ];
 
 describe('/account page', () => {
+	it('keeps platform management out of personal settings for administrators', async () => {
+		await show(SENTENCES, [], false, true);
+		expect(screen.queryByRole('link', { name: 'New organization' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Platform access' })).not.toBeInTheDocument();
+	});
+
 	it('shows who is signed in, until when, and offers to sign out', async () => {
 		await show(SENTENCES);
 		expect(screen.getByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument();

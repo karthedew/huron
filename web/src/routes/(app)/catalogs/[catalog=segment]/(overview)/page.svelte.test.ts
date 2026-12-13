@@ -29,15 +29,18 @@ async function show(
 	namespaces: Namespace[],
 	{
 		roles = [],
+		storage = false,
 		nextCursor = null,
 		path = '/catalogs/heliophysics'
-	}: { roles?: RoleGrant[]; nextCursor?: string | null; path?: string } = {}
+	}: { roles?: RoleGrant[]; storage?: boolean; nextCursor?: string | null; path?: string } = {}
 ) {
 	page.url = new URL(`http://localhost:4173${path}`);
+	const data = catalogPageData({ roles });
 	render(Page, {
 		props: {
 			data: {
-				...catalogPageData({ roles }),
+				...data,
+				catalog: { ...data.catalog, storage },
 				namespaces,
 				nextCursor,
 				namespaceSort: { sort: 'name', order: 'asc' }
@@ -76,8 +79,19 @@ describe('the catalog overview', () => {
 	});
 
 	it('shows contributors no hint', async () => {
-		await show(ROOT, { roles: [catalogRole('contributor')] });
+		await show(ROOT, { roles: [catalogRole('contributor')], storage: true });
 		expect(screen.queryByRole('region', { name: /Create/ })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Storage' })).toBeNull();
+	});
+
+	it('keeps storage on Overview and leaves catalog edits in the header menu', async () => {
+		await show(ROOT, { roles: [catalogRole('catalog_admin')], storage: true });
+		expect(screen.getByRole('link', { name: 'Storage' })).toHaveAttribute(
+			'href',
+			'/storage/' + catalogPageData().catalog.id
+		);
+		expect(screen.queryByRole('link', { name: 'New namespace' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Edit catalog' })).toBeNull();
 	});
 
 	it('says when the catalog has no namespaces', async () => {

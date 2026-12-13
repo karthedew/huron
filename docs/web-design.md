@@ -90,6 +90,11 @@ Use the session-bound server client. Stream attachment bytes with no caching and
 Allow exact name filtering and the latest version per name. Compare resolved versions of a schema within one scope.
 List only visible catalog assignments and direct pins. The validation action checks publication rules without writing a version.
 
+**Accepted amendment (2026-12-13, schema authoring).** The editor includes the Huron subset of
+JSON Schema 2020-12 and a required boolean example. Validate schema checks the authored document
+and its parent through the registry. Keep the draft and show up to 50 problems with paths from
+the submitted document and fixed guidance. Only Review version can prepare a publication.
+
 **Accepted amendment (2026-12-12, organization search).** Keep existing collection search links.
 Use `/search` and the authenticated suggestions route for ranked organization results.
 Both use the same API search. Include at most five quick matches. Discard superseded requests.
@@ -1084,6 +1089,25 @@ Raw detail JSON in a disclosure. Timestamps fixed UTC.
   navigation now has seven tabs, using wrapping pills until there is room for a single underlined
   row. Search keeps its query-specific CLI hint alongside search results.
 
+- **Accepted amendment (2026-12-13, administration and settings).** Organization, catalog,
+  namespace and collection headers group the name, copy control and Settings menu above the tabs.
+  Show the menu only when the user can perform an action. Keep the links to the standalone forms
+  for direct visits and browsers without scripts. With scripts, each action opens a dialog on
+  the current page. Use the same server loads, named actions and conflict checks for both paths.
+  Account contains personal settings. Platform administrators can create organizations from the
+  organization lists at `/orgs` and `/` when the service permits it. Admin settings in the main
+  navigation opens `/admin` for platform administrators. It contains Platform access.
+
+- **Accepted amendment (2026-12-13, settings permissions).** Refresh the application context on
+  navigation to reflect role changes. Require a platform grant with a null scope ID for Admin
+  settings, Platform access and organization storage setup. Check permissions on direct visits
+  and again on submission. Show the same grant options in the Access controls and CLI hints.
+  Respect the assignment mode and the groups that the service configuration controls.
+  Show organization Access to platform administrators and users with a role on that organization.
+  For a catalog-only grant, omit the organization Access tab and show the inheritance source as
+  text. Return the API's 403 on a direct visit to the restricted view. These rules update the
+  organization and catalog Access links in the amendment of 2026-10-31.
+
 Login: title "Sign in to Huron", lead "The catalog of raw scientific data on the Huron share.", bullets:
 browse catalogs, namespaces and collections; search metadata across your organization; see who can read
 each catalog; "Read-only — use the huron CLI to create collections and push files." Meta description:
@@ -1577,6 +1601,11 @@ component left unused; all legacy routes (`admin`, `browse`, `polaris`, `setting
   The toolbar and Appearance share the theme preference for this browser.
 - After a token rejection, both sign-in links request a new login from the identity provider.
   Other sign-ins retain single sign-on. Huron checks token expiration on every sign-in.
+
+**Accepted amendment (2026-12-13, sidebar sections).** The desktop sidebar groups Catalog,
+Search and Schemas under Workspace. Platform administrators also see Admin with a link to Admin
+settings. The compact desktop rows have a minimum height of 30 px. The phone navigation keeps
+its existing touch targets. Docs and Account stay at the bottom.
 
 ## Schema explorer
 

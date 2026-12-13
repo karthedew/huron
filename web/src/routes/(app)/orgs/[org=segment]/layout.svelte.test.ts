@@ -1,22 +1,27 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, resetAppState } from '$lib/testing/app-state.svelte';
-import { catalogPageData } from '$lib/testing/catalog-data';
+import { catalogPageData, catalogRole } from '$lib/testing/catalog-data';
 import { organizationFixture } from '$lib/testing/api-fixtures';
 import Layout from './+layout.svelte';
 vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => undefined }));
 afterEach(() => {
 	resetAppState();
 	Reflect.deleteProperty(navigator, 'clipboard');
 });
-async function show(route = '/(app)/orgs/[org=segment]') {
+async function show(route = '/(app)/orgs/[org=segment]', admin = false, declared = false) {
 	page.route = { id: route };
 	render(Layout, {
 		props: {
 			data: {
-				...catalogPageData(),
-				organizationDetails: organizationFixture()
+				...catalogPageData({
+					roles: admin
+						? [{ scope: 'organization', scope_id: organizationFixture().id, role: 'org_admin' }]
+						: [catalogRole('reader')]
+				}),
+				organizationDetails: organizationFixture({ declared })
 			},
 			params: { org: 'helio' },
 			children: createRawSnippet(() => ({ render: () => '<p>The tab</p>' }))
@@ -38,8 +43,27 @@ describe('Organization header', () => {
 		expect(within(header).queryByText('Share path')).toBeNull();
 		expect(screen.getByText('The tab')).toBeInTheDocument();
 	});
+	it('hides settings and organization grants from a catalog-only reader', async () => {
+		await show();
+		expect(screen.queryByText('Settings')).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Access' })).toBeNull();
+	});
+	it.each([true, false])(
+		'limits editing to organizations outside configuration (declared=%s)',
+		async (declared) => {
+			await show(undefined, true, declared);
+			await fireEvent.click(screen.getByText('Settings'));
+			expect(screen.getByRole('link', { name: 'New catalog' })).toHaveAttribute(
+				'href',
+				'/manage/catalog?org=helio'
+			);
+			const edit = screen.queryByRole('link', { name: 'Edit organization' });
+			if (declared) expect(edit).toBeNull();
+			else expect(edit).toHaveAttribute('href', '/orgs/helio/settings');
+		}
+	);
 	it('links every section and marks CLI as the current page', async () => {
-		await show('/(app)/orgs/[org=segment]/cli');
+		await show('/(app)/orgs/[org=segment]/cli', true);
 		const links = within(screen.getByRole('navigation', { name: 'Organization' })).getAllByRole(
 			'link'
 		);

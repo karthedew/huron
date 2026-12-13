@@ -59,12 +59,22 @@ describe('/orgs/[org]/access load', () => {
 		expect(() => serializePageData(data)).not.toThrow();
 	});
 
-	it('keeps the page when the API refuses the groups', async () => {
+	it('blocks direct visits before reading user grants when the API refuses group access', async () => {
+		const api = fakeApi({ '/organizations/helio/grants': problemResponse(403, 'FORBIDDEN') });
+		vi.stubGlobal('fetch', api.fetch);
+		await expect(load(accessEvent())).rejects.toMatchObject({ status: 403 });
+		expect(api.calls).toHaveLength(1);
+	});
+
+	it('discards the groups when access is lost before the account grants load', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ '/organizations/helio/grants': problemResponse(403, 'FORBIDDEN') }).fetch
+			fakeApi({
+				'/organizations/helio/grants': jsonResponse(GROUPS),
+				'/organizations/helio/user-grants': problemResponse(403, 'FORBIDDEN')
+			}).fetch
 		);
-		expect(await load(accessEvent())).toEqual({ groups: null, users: [] });
+		await expect(load(accessEvent())).rejects.toMatchObject({ status: 403 });
 	});
 
 	it('conceals an organization that is gone as not found', async () => {

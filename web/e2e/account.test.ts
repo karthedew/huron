@@ -78,13 +78,18 @@ test.describe('the account page', () => {
 		expect(await main.textContent()).not.toContain(stack.apiUrl);
 	});
 
-	test('names the scope of administrator roles', async ({ page }) => {
+	test('names the platform role without organization creation or platform access controls', async ({
+		page
+	}) => {
 		await signIn(page, 'alice');
 		await page.goto('/account');
-		const roles = page.getByRole('main').getByRole('region', { name: 'Roles', exact: true });
+		const main = page.getByRole('main');
+		const roles = main.getByRole('region', { name: 'Roles', exact: true });
 		await expect(roles.getByRole('listitem')).toHaveCount(1);
 		await expect(roles).toContainText('You are a platform administrator.');
 		await expect(roles).toContainText('You can create organizations');
+		await expect(main.getByRole('link', { name: 'New organization' })).toHaveCount(0);
+		await expect(main.getByRole('link', { name: 'Platform access' })).toHaveCount(0);
 	});
 
 	test("links an organization administrator's organization", async ({ page }) => {

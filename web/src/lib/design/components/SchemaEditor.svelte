@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { BookOpen, ChevronDown } from '@lucide/svelte';
+	import { DOCS_PATH } from '$lib/docs';
 	import type { SchemaDraft } from '$lib/management';
 	import Field from './ui/Field.svelte';
 	import SchemaPicker from './SchemaPicker.svelte';
@@ -9,7 +11,8 @@
 		more,
 		values,
 		platform,
-		conflict
+		conflict,
+		invalid
 	}: {
 		latest: SchemaDraft | null;
 		options: { id: string; label: string }[];
@@ -17,6 +20,7 @@
 		values: Record<string, string>;
 		platform: boolean;
 		conflict: boolean;
+		invalid: boolean;
 	} = $props();
 	const parent = $derived(values.parent ?? latest?.parent ?? '');
 	const root = $derived(latest?.name === 'huron-base');
@@ -24,6 +28,13 @@
 		!root && (values.inheritance ? values.inheritance === 'extend' : !!parent || platform)
 	);
 	const initial = '{\n  "type": "object",\n  "properties": {}\n}';
+	const example = `{
+  "type": "object",
+  "properties": {
+    "approved": { "type": "boolean" }
+  },
+  "required": ["approved"]
+}`;
 </script>
 
 {#if latest}
@@ -88,15 +99,53 @@
 		</div>
 	</fieldset>
 {/if}
+<details class="group rounded-md border border-app-line text-sm">
+	<summary
+		class="no-marker flex cursor-pointer items-center gap-2 rounded-md px-3 py-2.5 font-medium hover:bg-app-code"
+	>
+		<BookOpen size={16} class="shrink-0 text-brand-strong" aria-hidden="true" />
+		JSON Schema 2020-12 rules and example
+		<ChevronDown
+			size={15}
+			class="ml-auto shrink-0 text-app-muted group-open:rotate-180"
+			aria-hidden="true"
+		/>
+	</summary>
+	<div class="space-y-3 border-t border-app-line p-3 leading-6">
+		<p class="m-0">
+			Huron supports a subset of JSON Schema. Start with an object. Give each field in
+			<code>properties</code> a type. Choose <code>string</code>, <code>number</code>,
+			<code>integer</code>,
+			<code>boolean</code>, <code>array</code> or <code>object</code>.
+		</p>
+		<pre
+			class="rounded-md bg-app-code p-3 text-xs leading-5 whitespace-pre-wrap wrap-anywhere"><code
+				>{example}</code
+			></pre>
+		<p>
+			List each mandatory field once in the object's <code>required</code> array. Here,
+			<code>approved</code>
+			must be present. Both <code>true</code> and <code>false</code> are valid.
+		</p>
+		<a
+			class="font-medium underline underline-offset-2"
+			href={DOCS_PATH + 'concepts/metadata-and-schemas/#the-allowed-subset-of-json-schema'}
+			data-sveltekit-reload
+			target="_blank"
+			rel="noopener">All supported rules (opens in a new tab)</a
+		>
+	</div>
+</details>
 <div class="[&_textarea]:font-mono">
 	<Field
 		name="document"
 		label="Schema document (JSON)"
 		multiline
-		rows={10}
+		rows={9}
 		value={values.document ?? latest?.document ?? initial}
 		required
-		hint="Enter the rules you author here. The review includes inherited rules."
+		{invalid}
+		hint="Validate schema checks your document and inherited rules without publishing."
 	/>
 </div>
 

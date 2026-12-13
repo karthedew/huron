@@ -14,6 +14,8 @@ import {
 	VIEWPORTS,
 	horizontalOverflow,
 	logOut,
+	openSettings,
+	settingsToggle,
 	signIn,
 	test
 } from './support/harness.ts';
@@ -65,6 +67,7 @@ test.describe('a catalog', () => {
 			const main = page.getByRole('main');
 			const catalog = CATALOGS.find(({ name }) => name === 'heliophysics');
 			await expect(main.getByRole('heading', { name: 'Heliophysics', level: 1 })).toBeVisible();
+			await expect(settingsToggle(page)).toHaveCount(ADMINISTRATORS.has(username) ? 1 : 0);
 			await expect(main.getByText(catalog?.description ?? '')).toBeVisible();
 			await expect(
 				main.getByRole('link', { name: 'Heliophysics Division' }).last()
@@ -179,9 +182,63 @@ test.describe('a catalog', () => {
 			.click();
 		await expect(page).toHaveURL('/orgs/helio');
 	});
+
+	test('readers can browse the hierarchy but cannot open settings or management forms', async ({
+		page
+	}) => {
+		const catalog = '/catalogs/heliophysics';
+		const namespace = 'solar-wind.ace';
+		const identifier = `${namespace}.mag-l2-2024`;
+		const record = `${catalog}/collections/${identifier}`;
+		await signIn(page, 'erin', { returnTo: '/orgs/helio' });
+		await expect(page).toHaveURL('/orgs/helio');
+		await expect(settingsToggle(page)).toHaveCount(0);
+		for (const path of [catalog, `${catalog}/namespaces/${namespace}`, record]) {
+			expect((await page.goto(path))?.status(), path).toBe(200);
+			await expect(settingsToggle(page)).toHaveCount(0);
+		}
+		for (const path of [
+			'/orgs/helio/settings',
+			'/manage/catalog?org=helio',
+			'/manage/access?org=helio',
+			'/manage/schema?org=helio',
+			`${catalog}/settings`,
+			'/manage/access?catalog=heliophysics',
+			'/manage/assign?catalog=heliophysics',
+			'/manage/namespace?catalog=heliophysics',
+			`/manage/policy?catalog=heliophysics&path=${namespace}`,
+			`/manage/collection?catalog=heliophysics&path=${namespace}`,
+			`${record}/metadata/edit`,
+			`/manage/activate?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/metadata?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/pin?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/override?catalog=heliophysics&identifier=${identifier}`
+		]) {
+			expect((await page.request.get(path, { maxRedirects: 0 })).status(), path).toBe(403);
+		}
+	});
 });
 
 test.describe('namespaces', () => {
+	test('Settings offers contributors only the actions they can perform', async ({ page }) => {
+		const catalog = '/catalogs/heliophysics';
+		const settings = settingsToggle(page);
+		await signIn(page, 'dave', { returnTo: '/orgs/helio' });
+		await expect(settings).toHaveCount(0);
+		await page.goto(catalog + '/namespaces/solar-wind');
+		await expect(settings).toHaveCount(0);
+		await page.goto(catalog + '/namespaces/solar-wind.ace');
+		const create = page.getByRole('link', { name: 'New collection' });
+		await expect(create).toBeHidden();
+		await openSettings(page);
+		await expect(create).toBeVisible();
+		await expect(page.getByRole('link', { name: 'New namespace' })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Namespace settings' })).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(create).toBeHidden();
+		await expect(settings).toBeFocused();
+	});
+
 	test('lead down a deep tree, with the way back in mobile breadcrumbs', async ({ page }) => {
 		await page.setViewportSize(VIEWPORTS.tablet);
 		await signIn(page, 'erin');
@@ -323,6 +380,7 @@ test.describe('namespaces', () => {
 		await signIn(page, 'erin');
 		await page.goto('/catalogs/heliophysics/namespaces/empty');
 		await expect(main.getByText('No collections yet.')).toBeVisible();
+		await expect(settingsToggle(page)).toHaveCount(0);
 		await expect(main.getByRole('region', { name: /^Create a/ })).toHaveCount(0);
 	});
 });

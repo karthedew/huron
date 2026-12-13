@@ -184,6 +184,8 @@ describe("a collection's overview", () => {
 			roles: [catalogRole('contributor')]
 		});
 		expect(screen.queryByRole('link', { name: 'metadata.json' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Edit metadata' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Activate collection' })).toBeNull();
 		screen.getByText('Record details').click();
 		await tick();
 		expect(detail('Activated')).toHaveTextContent('Not yet');

@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { schemaView } from '$lib/schema-view';
 import { catalogPageData } from '$lib/testing/catalog-data';
 import type { SchemaDraft, PublicationReview } from '$lib/management';
+import ManagementForm, { type ManagementData } from '$design/components/ManagementForm.svelte';
 import Page from './+page.svelte';
 
 const latest = {
@@ -25,32 +26,38 @@ const review: PublicationReview = {
 	resolved: schemaView({ properties: { inherited: { type: 'string' }, speed: { type: 'number' } } })
 };
 
+function pageData(overrides: Partial<ManagementData>) {
+	const data: ManagementData = {
+		organization: 'helio',
+		task: 'schema',
+		org: 'helio',
+		catalog: '',
+		path: '',
+		identifier: '',
+		id: 'org',
+		tag: 'revision',
+		roles: [],
+		sources: [],
+		csrf: 'token',
+		collections: 0,
+		children: 0,
+		allowed: false,
+		override: '',
+		currentSchema: '',
+		problems: 0,
+		latest: null,
+		options: [{ id: latest.parent, label: 'weather v1 · organization' }],
+		more: false,
+		query: 'org=helio&series=wind',
+		...overrides
+	};
+	return { ...catalogPageData(), ...data };
+}
+
 function show(source: SchemaDraft | null, proposal?: PublicationReview) {
 	render(Page, {
 		props: {
-			data: {
-				...catalogPageData(),
-				task: 'schema',
-				org: 'helio',
-				catalog: '',
-				path: '',
-				identifier: '',
-				id: 'org',
-				tag: 'revision',
-				roles: [],
-				sources: [],
-				csrf: 'token',
-				collections: 0,
-				children: 0,
-				allowed: false,
-				override: '',
-				currentSchema: '',
-				problems: 0,
-				latest: source,
-				options: [{ id: latest.parent, label: 'weather v1 · organization' }],
-				more: false,
-				query: 'org=helio&series=wind'
-			},
+			data: pageData({ latest: source }),
 			params: { task: 'schema' },
 			form: proposal
 				? {
@@ -70,14 +77,118 @@ function show(source: SchemaDraft | null, proposal?: PublicationReview) {
 	});
 }
 
+describe('management forms', () => {
+	it.each([
+		{ task: 'catalog', org: 'helio', catalog: '', path: '', back: '/orgs/helio' },
+		{ task: 'organization', org: '', catalog: '', path: '', back: '/orgs' },
+		{ task: 'access', org: '', catalog: '', path: '', back: '/admin' },
+		{
+			task: 'policy',
+			org: 'helio',
+			catalog: 'heliophysics',
+			path: 'solar.wind',
+			back: '/catalogs/heliophysics/namespaces/solar.wind'
+		}
+	] as const)('returns to $back on cancel for $task', ({ task, org, catalog, path, back }) => {
+		const data = pageData({ task, org, catalog, path, query: '' });
+		render(Page, { props: { data, params: { task }, form: null } });
+		expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute('href', back);
+	});
+
+	it.each(['namespace', 'policy'] as const)(
+		'only locks the existing namespace policy for %s',
+		(task) => {
+			const data = pageData({
+				task,
+				catalog: 'heliophysics',
+				path: 'solar.wind',
+				collections: 1,
+				allowed: true
+			});
+			render(Page, { props: { data, params: { task }, form: null } });
+			const allowed = screen.getByRole('checkbox', { name: /Allow collections/ });
+			if (task === 'namespace') {
+				expect(allowed).toBeEnabled();
+				expect(allowed).not.toBeChecked();
+			} else {
+				expect(allowed).toBeDisabled();
+				expect(allowed).toBeChecked();
+				expect(
+					screen.getByText('This namespace contains 0 child namespaces and 1 collection.')
+				).toBeVisible();
+			}
+		}
+	);
+
+	it('posts the dialog to the scoped action and cancels without navigation', async () => {
+		const data = pageData({ task: 'catalog', query: 'org=helio' });
+		let closed = false;
+		const props = {
+			data,
+			form: null,
+			back: '/orgs/helio',
+			oncancel: () => {
+				closed = true;
+			}
+		};
+		const { rerender } = render(ManagementForm, { props });
+		const submit = screen.getByRole('button', { name: 'Create catalog' });
+		expect(submit.closest('form')).toHaveAttribute('action', '/manage/catalog?/save&org=helio');
+		const cancel = screen.getByRole('button', { name: 'Cancel' });
+		expect(cancel).toHaveAttribute('type', 'button');
+		await fireEvent.click(cancel);
+		expect(closed).toBe(true);
+		await rerender({ ...props, saving: true });
+		expect(submit).toBeDisabled();
+		expect(cancel).toBeDisabled();
+	});
+});
+
 describe('schema publication form', () => {
+	it('explains required fields and offers a separate validation step', async () => {
+		show(null);
+		const validate = screen.getByRole('button', { name: 'Validate schema' });
+		expect(validate).toHaveAttribute('name', 'validate');
+		expect(validate).toHaveValue('yes');
+		await fireEvent.click(screen.getByText('JSON Schema 2020-12 rules and example'));
+		expect(screen.getByText(/"required": \["approved"\]/)).toBeVisible();
+		expect(screen.getByRole('link', { name: /All supported rules/ })).toHaveAttribute(
+			'href',
+			'/docs/concepts/metadata-and-schemas/#the-allowed-subset-of-json-schema'
+		);
+	});
+
+	it('clears a previous validation result as soon as the author edits the document', async () => {
+		render(ManagementForm, {
+			props: {
+				data: pageData({}),
+				back: '/schemas',
+				form: {
+					validated: true,
+					message: '',
+					values: { document: '{"type":"object"}' },
+					review: null,
+					preview: null,
+					confirmation: ''
+				}
+			}
+		});
+		expect(screen.getByRole('status')).toHaveTextContent('Schema is valid.');
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Schema document (JSON)' }), {
+			target: { value: '{}' }
+		});
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
 	it('starts a new series without a parent and offers an exact version as an alternative', () => {
 		show(null);
 		expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('New schema');
 		expect(screen.getByRole('textbox', { name: 'Schema name' })).toHaveValue('');
 		expect(screen.getByRole('radio', { name: 'Start from scratch' })).toBeChecked();
 		expect(screen.getByRole('radio', { name: 'Extend an existing version' })).not.toBeChecked();
-		expect(screen.getByRole('button', { name: 'Review version' })).toBeVisible();
+		const submit = screen.getByRole('button', { name: 'Review version' });
+		expect(submit).toBeVisible();
+		expect(submit.closest('form')).toHaveAttribute('action', '?/save&org=helio&series=wind');
 		expect(screen.queryByRole('button', { name: 'Publish version' })).toBeNull();
 	});
 

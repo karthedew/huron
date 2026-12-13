@@ -1,19 +1,20 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, resetAppState } from '$lib/testing/app-state.svelte';
-import { catalogPageData } from '$lib/testing/catalog-data';
+import { catalogPageData, catalogRole } from '$lib/testing/catalog-data';
 import Layout from './+layout.svelte';
 vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => undefined }));
 afterEach(() => {
 	resetAppState();
 	Reflect.deleteProperty(navigator, 'clipboard');
 });
-async function show(route = '/(app)/catalogs/[catalog=segment]/(overview)') {
+async function show(route = '/(app)/catalogs/[catalog=segment]/(overview)', role = 'reader') {
 	page.route = { id: route };
 	render(Layout, {
 		props: {
-			data: catalogPageData(),
+			data: catalogPageData({ roles: [catalogRole(role)] }),
 			params: { catalog: 'heliophysics' },
 			children: createRawSnippet(() => ({ render: () => '<p>The tab</p>' }))
 		}
@@ -33,6 +34,23 @@ describe('Catalog header', () => {
 		expect(writeText).toHaveBeenCalledWith('heliophysics');
 		expect(within(header).queryByText('Share path')).toBeNull();
 		expect(screen.getByText('The tab')).toBeInTheDocument();
+	});
+	it.each(['reader', 'contributor'])('hides catalog settings from a %s', async (role) => {
+		await show(undefined, role);
+		expect(screen.queryByText('Settings')).toBeNull();
+	});
+	it('offers namespace creation and catalog editing in the header on any tab', async () => {
+		await show('/(app)/catalogs/[catalog=segment]/(overview)/schema', 'catalog_admin');
+		const header = within(screen.getByRole('banner'));
+		await fireEvent.click(header.getByText('Settings'));
+		expect(header.getByRole('link', { name: 'New namespace' })).toHaveAttribute(
+			'href',
+			'/manage/namespace?catalog=heliophysics'
+		);
+		expect(header.getByRole('link', { name: 'Edit catalog' })).toHaveAttribute(
+			'href',
+			'/catalogs/heliophysics/settings'
+		);
 	});
 	it('links every section and marks CLI as the current page', async () => {
 		await show('/(app)/catalogs/[catalog=segment]/(overview)/cli');

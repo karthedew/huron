@@ -18,6 +18,7 @@ const GROUPS: OrganizationGroups = {
 };
 
 interface ShowOptions {
+	authorizationMode?: string;
 	roles?: RoleGrant[];
 	mine?: string[];
 	organization?: Organization;
@@ -25,8 +26,14 @@ interface ShowOptions {
 }
 
 async function show(
-	groups: OrganizationGroups | null,
-	{ roles = [], mine = ['helio-readers'], organization = HELIO, users = [] }: ShowOptions = {}
+	groups: OrganizationGroups,
+	{
+		roles = [],
+		mine = ['helio-readers'],
+		organization = HELIO,
+		users = [],
+		authorizationMode
+	}: ShowOptions = {}
 ) {
 	render(Page, {
 		props: {
@@ -39,7 +46,9 @@ async function show(
 				rememberedOrganization: null,
 				organization: organization.name,
 				organizationDetails: organization,
-				...(groups === null ? { groups: null, users: [] } : { groups, users })
+				groups,
+				users,
+				authorizationMode
 			},
 			params: { org: organization.name },
 			form: undefined
@@ -88,6 +97,7 @@ describe('the organization access tab', () => {
 			roles: [{ scope: 'organization', scope_id: HELIO.id, role: 'reader' }]
 		});
 		expect(screen.queryByRole('region', { name: HINT })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
 	});
 
 	it('lists direct user IDs with their role and granting scope alongside groups', async () => {
@@ -108,9 +118,17 @@ describe('the organization access tab', () => {
 		);
 	});
 
-	it("says so when the API refuses the organization's groups", async () => {
-		await show(null);
-		expect(screen.getByText("You don't have permission to see this.")).toBeInTheDocument();
-		expect(screen.queryByRole('list', { name: 'Roles' })).toBeNull();
-	});
+	it.each(['directory', 'internal', 'oidc_groups'])(
+		'limits changes to editable grants in %s',
+		async (authorizationMode) => {
+			await show(GROUPS, {
+				roles: [ORG_ADMIN],
+				organization: organizationFixture({ declared: true }),
+				authorizationMode
+			});
+			const edit = screen.queryByRole('link', { name: 'Change access' });
+			if (authorizationMode === 'oidc_groups') expect(edit).toBeNull();
+			else expect(edit).toHaveAttribute('href', '/manage/access?org=helio');
+		}
+	);
 });

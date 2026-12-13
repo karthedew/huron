@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoleGrant } from '$api/types';
-import { capabilities } from './capabilities';
+import { canReadOrganizationGrants, capabilities } from './capabilities';
 
 const CATALOG = 'catalog-1';
 const ORGANIZATION = 'organization-1';
@@ -87,8 +87,38 @@ describe('capabilities', () => {
 			grant('reader', 'organization', ORGANIZATION),
 			grant('contributor', 'catalog', 'other'),
 			grant('org_admin', 'catalog', CATALOG),
+			grant('platform_admin', 'platform', ORGANIZATION),
 			grant('platform_admin', 'organization', ORGANIZATION)
 		];
 		expect(capabilities(roles, { catalogId: CATALOG, organizationId: ORGANIZATION })).toEqual(NONE);
+	});
+});
+
+describe('organization grant visibility', () => {
+	it.each(['reader', 'contributor', 'catalog_admin', 'org_admin'])(
+		'shows the matching organization to an organization-wide %s',
+		(role) => {
+			const roles = [grant(role, 'organization', ORGANIZATION)];
+			expect(canReadOrganizationGrants(roles, ORGANIZATION)).toBe(true);
+			expect(canReadOrganizationGrants(roles, 'other')).toBe(false);
+			expect(canReadOrganizationGrants(roles, undefined)).toBe(false);
+		}
+	);
+
+	it('lets a platform administrator inspect every organization', () => {
+		const roles = [grant('platform_admin', 'platform', null)];
+		expect(canReadOrganizationGrants(roles, ORGANIZATION)).toBe(true);
+		expect(canReadOrganizationGrants(roles, undefined)).toBe(true);
+	});
+
+	it('hides organization grants for missing, catalog-only or malformed roles', () => {
+		expect(canReadOrganizationGrants([], ORGANIZATION)).toBe(false);
+		const roles = [
+			grant('catalog_admin', 'catalog', CATALOG),
+			grant('platform_admin', 'platform', CATALOG),
+			grant('platform_admin', 'organization', ORGANIZATION),
+			grant('unknown', 'organization', ORGANIZATION)
+		];
+		expect(canReadOrganizationGrants(roles, ORGANIZATION)).toBe(false);
 	});
 });

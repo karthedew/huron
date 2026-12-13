@@ -63,7 +63,9 @@ describe('the catalog access tab', () => {
 	});
 
 	it('says where each group was granted, linking the organization', async () => {
-		await show(ACCESS);
+		await show(ACCESS, {
+			roles: [{ role: 'reader', scope: 'organization', scope_id: organizationFixture().id }]
+		});
 		const inherited = within(role('Reader')).getByRole('list', {
 			name: 'Inherited from Heliophysics Division'
 		});
@@ -123,13 +125,19 @@ describe('the catalog access tab', () => {
 		expect(role('Contributor')).toHaveTextContent('No groups.');
 	});
 
-	it('shows contributors and readers no hint', async () => {
+	it('names the owner without linking its grants for a catalog-only contributor', async () => {
 		await show(ACCESS, { roles: [catalogRole('contributor')] });
+		expect(
+			within(role('Reader')).getByRole('list', { name: 'Inherited from Heliophysics Division' })
+		).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Heliophysics Division' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
 		expect(screen.queryByRole('region', { name: /Grant a role/ })).toBeNull();
 	});
 
 	it("says so when the API refuses the catalog's groups", async () => {
-		await show(null);
+		await show(null, { roles: [catalogRole('catalog_admin')] });
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
 		expect(screen.getByText("You don't have permission to see this.")).toBeInTheDocument();
 		expect(screen.queryByRole('list', { name: 'Roles' })).toBeNull();
 	});

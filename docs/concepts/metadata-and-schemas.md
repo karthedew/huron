@@ -97,6 +97,28 @@ A property can also have these keywords:
 The subset has no `$ref`, no conditionals and no `patternProperties`. The service refuses a
 document outside the subset with `SCHEMA_INVALID`, and `context.problems` lists each problem.
 
+### Required fields and boolean values
+
+Use `required` on the object that contains the fields. Give it an array of unique field names.
+Each field in this list must be present. To make a field optional, omit it from the list.
+The example requires a boolean field named `approved`.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "approved": { "type": "boolean" }
+  },
+  "required": ["approved"]
+}
+```
+
+Both `{"approved":true}` and `{"approved":false}` pass. An empty object fails because the field is missing.
+The value `"false"` fails because it is text. The schema rule `"required": true` is invalid.
+
+A metadata field can itself have the name `required`. In that case, put its definition under
+`properties` and include `"required"` in the list to make the field mandatory.
+
 ## How extends composes schemas
 
 An organization schema can start without a parent or extend one version in the same organization.

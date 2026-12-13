@@ -3,12 +3,14 @@
 	import NamespaceHint from '$design/components/NamespaceHint.svelte';
 	import { catalogCapabilities } from '$lib/capabilities';
 	import { cliCommand } from '$lib/cli';
+	import { grantOptions } from '$lib/management';
 	import { displayName } from '$lib/names';
 	import { pageTitle } from '$lib/title';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	const catalog = $derived(data.catalog);
 	const can = $derived(catalogCapabilities(data.roles, catalog, data.organizations));
+	const grants = $derived(grantOptions(can, data.authorizationMode, 'catalog'));
 </script>
 
 <svelte:head><title>{pageTitle('CLI', displayName(catalog))}</title></svelte:head>
@@ -21,10 +23,14 @@
 		/>
 		{#if can.administerCatalog}
 			<NamespaceHint catalog={catalog.name} parent={catalog.name} />
+		{/if}
+		{#if grants.sources.includes('group')}
 			<CliHint
 				title="Grant a catalog role"
 				command={cliCommand({ verb: 'adm grant', catalog: catalog.name, grantee: 'group' })}
 			/>
+		{/if}
+		{#if grants.sources.includes('user')}
 			<CliHint
 				title="Grant a user access to this catalog"
 				command={cliCommand({ verb: 'adm grant', catalog: catalog.name, grantee: 'user' })}

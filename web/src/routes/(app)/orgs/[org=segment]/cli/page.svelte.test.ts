@@ -6,11 +6,12 @@ import { organizationFixture } from '$lib/testing/api-fixtures';
 import { catalogPageData } from '$lib/testing/catalog-data';
 import Page from './+page.svelte';
 const organization = organizationFixture();
-async function show(roles: RoleGrant[], declared = false) {
+async function show(roles: RoleGrant[], declared = false, authorizationMode?: string) {
 	render(Page, {
 		props: {
 			data: {
 				...catalogPageData({ roles }),
+				authorizationMode,
 				organizationDetails: { ...organization, declared }
 			},
 			params: { org: 'helio' }
@@ -56,4 +57,28 @@ describe('organization CLI', () => {
 		expect(screen.queryByRole('region', { name: /Create|Grant/ })).toBeNull();
 		expect(screen.getByText(/Open a catalog or collection/)).toBeInTheDocument();
 	});
+	it.each([
+		{ mode: 'oidc_groups', declared: false, group: 1, user: 0 },
+		{ mode: 'oidc_groups', declared: true, group: 0, user: 0 },
+		{ mode: 'internal', declared: false, group: 0, user: 1 },
+		{ mode: 'unknown', declared: false, group: 0, user: 0 }
+	])(
+		'shows applicable grants in $mode (declared $declared)',
+		async ({ mode, declared, group, user }) => {
+			await show(
+				[{ scope: 'organization', scope_id: organization.id, role: 'org_admin' }],
+				declared,
+				mode
+			);
+			expect(
+				screen.queryAllByRole('region', { name: 'Grant a role on the organization' })
+			).toHaveLength(group);
+			expect(
+				screen.queryAllByRole('region', { name: 'Grant a role to a user in this organization' })
+			).toHaveLength(user);
+			expect(
+				screen.getByRole('region', { name: 'Create a catalog in this organization' })
+			).toBeInTheDocument();
+		}
+	);
 });

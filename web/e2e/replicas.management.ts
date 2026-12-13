@@ -7,6 +7,7 @@ import {
 	COOKIES,
 	chooseUser,
 	loginPath,
+	openSettingsDialog,
 	SIGN_IN_LINK,
 	stack,
 	test,
@@ -98,11 +99,11 @@ test('sign-in, edits and logout survive rolling web restarts', async ({
 		const cookie = await webCookie(context, COOKIES.session);
 		if (!cookie) throw Error('The browser did not receive its session cookie.');
 		expect(cookie.httpOnly).toBe(true);
-		await page.getByRole('link', { name: 'Edit catalog', exact: true }).click();
-		await page.getByLabel('Display name').fill('Solar wind');
+		const dialog = await openSettingsDialog(page, 'Edit catalog');
+		await dialog.getByLabel('Display name').fill('Solar wind');
 		current = b;
 		await stop(a.child);
-		await page.getByRole('button', { name: 'Save changes' }).click();
+		await dialog.getByRole('button', { name: 'Save changes' }).click();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Solar wind');
 		a = await start();
 		current = a;

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import ManageLink from '$design/components/ManageLink.svelte';
 	import { catalogCapabilities } from '$lib/capabilities';
 
 	import { page } from '$app/state';
@@ -36,21 +35,9 @@
 		>
 	</p>
 </div>
-{#if catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
-	<div class="mb-5 flex flex-wrap gap-2">
-		{#if namespace.collections_allowed}<ManageLink
-				task="collection"
-				catalog={data.catalog.name}
-				path={namespace.path}
-			/>{/if}
-		{#if catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
-			<ManageLink task="namespace" catalog={data.catalog.name} path={namespace.path} />
-			<ManageLink task="policy" catalog={data.catalog.name} path={namespace.path} />
-			{#if data.catalog.storage}<a
-					class="action"
-					href={resolve('/(app)/storage/[id=uuid]', { id: namespace.id })}>Storage</a
-				>{/if}
-		{/if}
+{#if data.catalog.storage && catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
+	<div class="mb-5">
+		<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: namespace.id })}>Storage</a>
 	</div>
 {/if}
 {#if showNamespaces}

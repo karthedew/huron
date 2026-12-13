@@ -1,4 +1,6 @@
 <script lang="ts">
+	import type { SubmitFunction } from '@sveltejs/kit';
+	import { modalForm } from './modal-form';
 	import { beforeNavigate } from '$app/navigation';
 	import { Check, TriangleAlert } from '@lucide/svelte';
 	import Field from './ui/Field.svelte';
@@ -30,6 +32,10 @@
 		back,
 		metadata = false,
 		action,
+		endpoint = '',
+		oncancel,
+		onsave,
+		saving = false,
 		identifier
 	}: {
 		record: Snapshot;
@@ -37,6 +43,10 @@
 		back: string;
 		metadata?: boolean;
 		action: string;
+		endpoint?: string;
+		oncancel?: () => void;
+		onsave?: SubmitFunction;
+		saving?: boolean;
 		identifier: string;
 	} = $props();
 	const nameLabel = $derived(metadata ? 'Title' : 'Display name');
@@ -51,6 +61,7 @@
 		if (
 			leaving ||
 			submitting ||
+			saving ||
 			(name === (record.name ?? '') && description === (record.description ?? ''))
 		)
 			return;
@@ -58,14 +69,15 @@
 	});
 </script>
 
-<section class="max-w-3xl" aria-labelledby="edit-heading">
-	<h2 id="edit-heading" class="m-0 text-lg font-semibold">
-		{metadata
-			? 'Edit metadata'
-			: action === 'saveOrganization'
-				? 'Organization settings'
-				: 'Catalog settings'}
-	</h2>
+<section class="max-w-3xl" aria-labelledby={oncancel ? undefined : 'edit-heading'}>
+	{#if !oncancel}
+		<h2 id="edit-heading" class="m-0 text-lg font-semibold">
+			{metadata
+				? 'Edit metadata'
+				: action === 'saveOrganization'
+					? 'Organization settings'
+					: 'Catalog settings'}
+		</h2>{/if}
 	<p class="mt-1 mb-5 text-sm text-app-muted wrap-anywhere">
 		{#if metadata}
 			{record.draft
@@ -75,19 +87,27 @@
 	</p>
 	{#if attempt && record.id !== attempt.id}
 		<p role="alert">The original record no longer exists. Return to the previous page.</p>
-		<a href={back} class="action">Close</a>
+		{#if oncancel}<button type="button" onclick={oncancel} class="action">Close</button>{:else}<a
+				href={back}
+				class="action">Close</a
+			>{/if}
 	{:else if record.name === null || record.description === null}
 		<p role="alert">
 			This record contains a value that the text editor cannot display in full. Use the CLI to edit
 			it.
 		</p>
-		<a href={back} class="action">Close</a>
+		{#if oncancel}<button type="button" onclick={oncancel} class="action">Close</button>{:else}<a
+				href={back}
+				class="action">Close</a
+			>{/if}
 	{:else}
 		<form
 			method="post"
-			action={'?/' + action}
+			action={endpoint + '?/' + action}
+			use:modalForm={onsave}
 			class="space-y-5"
 			onsubmit={(event) => {
+				if (onsave) return;
 				if (submitting) event.preventDefault();
 				submitting = true;
 			}}
@@ -145,13 +165,16 @@
 					/>
 				</div>
 			</div>
-			{#if compare}<label class="flex items-center gap-2 text-sm"
-					><input type="checkbox" required name="review" />I reviewed the current values</label
-				>{/if}
+			{#if compare}{#key record.tag}<label class="flex items-center gap-2 text-sm"
+						><input type="checkbox" required name="review" />I reviewed the current values</label
+					>{/key}{/if}
 			<div class="flex flex-wrap items-center justify-end gap-2 border-t border-app-line pt-4">
-				<a class="action" href={back} onclick={() => (leaving = true)}>Cancel</a>
-				<button type="submit" class="action-primary" disabled={submitting}
-					><Check size={16} />{submitting ? 'Saving…' : 'Save changes'}</button
+				{#if oncancel}<button type="button" disabled={saving} onclick={oncancel} class="action"
+						>Cancel</button
+					>
+				{:else}<a class="action" href={back} onclick={() => (leaving = true)}>Cancel</a>{/if}
+				<button type="submit" class="action-primary" disabled={submitting || saving}
+					><Check size={16} />{submitting || saving ? 'Saving…' : 'Save changes'}</button
 				>
 			</div>
 		</form>

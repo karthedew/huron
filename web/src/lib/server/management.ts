@@ -5,7 +5,7 @@ import { isRole, type Role, type RecomputeOut } from '$api/types';
 import { schemaView } from '$lib/schema-view';
 import { capabilities } from '$lib/capabilities';
 import { exactJson, isJsonDocument } from '$lib/json';
-import { grantRoles, tasks, type Task, type PublicationReview } from '$lib/management';
+import { grantOptions, tasks, type Task, type PublicationReview } from '$lib/management';
 import { match as segment } from '../../params/segment';
 import { match as dotted } from '../../params/dotted';
 import { match as uuid } from '../../params/uuid';
@@ -15,6 +15,7 @@ import { requestCookies } from './cookies';
 import { HuronApiError, type GrantTarget, type HuronApi } from './huron-api';
 import { parseJsonExactly } from './json';
 import { authoredVersion, versionOptions } from './schema-editor';
+import { schemaProblems } from './schema-problems';
 
 const details = ['name', 'display', 'description'];
 const fields: Record<Task, string[]> = {
@@ -26,7 +27,16 @@ const fields: Record<Task, string[]> = {
 	activate: [],
 	metadata: ['document'],
 	override: ['document'],
-	schema: ['name', 'document', 'inheritance', 'parent', 'versionId', 'confirmation', 'edit'],
+	schema: [
+		'name',
+		'document',
+		'inheritance',
+		'parent',
+		'versionId',
+		'confirmation',
+		'edit',
+		'validate'
+	],
 	assign: ['schema', 'versionId', 'confirmation'],
 	pin: ['schema', 'versionId'],
 	access: ['role', 'source', 'subject', 'change']
@@ -97,10 +107,12 @@ async function context(event: RequestEvent, selection: Selection) {
 		: org
 			? ['organizations', org]
 			: ['platform'];
-	const roles = grantRoles(allowed, mode, catalog ? 'catalog' : org ? 'organization' : 'platform');
-	const sources: string[] = [];
-	if (mode !== 'oidc_groups') sources.push('user');
-	if (mode !== 'internal' && !(org && organization?.value.declared)) sources.push('group');
+	const { roles, sources } = grantOptions(
+		allowed,
+		mode,
+		catalog ? 'catalog' : org ? 'organization' : 'platform',
+		organization?.value.declared
+	);
 	const permitted: Record<Task, boolean> = {
 		organization: allowed.platformAdmin && !account.organizations_managed,
 		catalog: allowed.administerOrganization,
@@ -113,7 +125,7 @@ async function context(event: RequestEvent, selection: Selection) {
 		override: allowed.contribute,
 		schema: org ? allowed.administerOrganization : allowed.platformAdmin,
 		assign: allowed.administerCatalog,
-		access: !!roles.length && !!sources.length
+		access: !!roles.length
 	};
 	if (!permitted[task]) error(403);
 	const latest = series ? await authoredVersion(client, org, series) : null;
@@ -186,6 +198,8 @@ class Invalid extends Error {}
 
 function document(text: string) {
 	const value = parseJsonExactly(text);
+	if (value === undefined)
+		throw new Invalid('Enter valid JSON. Use double quotes around keys and text.');
 	try {
 		if (isJsonDocument(value)) {
 			exactJson(value);
@@ -203,7 +217,7 @@ async function changeAccess(client: HuronApi, ctx: Context, form: Values) {
 	if (
 		!isRole(role) ||
 		!data.roles.includes(role) ||
-		!data.sources.includes(source) ||
+		!data.sources.some((option) => option === source) ||
 		!['grant', 'revoke'].includes(change)
 	)
 		error(400);
@@ -248,6 +262,11 @@ async function publish(event: RequestEvent, ctx: Context, form: Values) {
 		extends_id: parent || null,
 		expected_version: latest?.version ?? 0
 	};
+	if (form.validate !== undefined) {
+		if (form.validate !== 'yes' || form.confirmation || form.edit) error(400);
+		await api(event).validateSchema(org, body);
+		return { validated: true, review: null, preview: null, confirmation: '' };
+	}
 	const confirmation = formToken(
 		event,
 		'publish',
@@ -362,11 +381,7 @@ async function execute(event: RequestEvent, ctx: Context, form: Values) {
 			await changeAccess(client, ctx, form);
 			redirect(
 				303,
-				catalog
-					? catalogUrl + '/access'
-					: org
-						? base + '/orgs/' + org + '/access'
-						: base + '/account'
+				catalog ? catalogUrl + '/access' : org ? base + '/orgs/' + org + '/access' : base + '/admin'
 			);
 	}
 }
@@ -383,11 +398,14 @@ export async function applyManagement(event: RequestEvent) {
 	const ctx = await guarded(event, context(event, selected));
 	if (ctx.data.id !== form.id) error(409);
 	const values: Values = Object.fromEntries(
-		keys.filter((k) => k !== 'confirmation' && form[k] !== undefined).map((k) => [k, form[k]])
+		keys
+			.filter((k) => k !== 'confirmation' && k !== 'validate' && form[k] !== undefined)
+			.map((k) => [k, form[k]])
 	);
-	const issue = (status: number, message: string) =>
+	const issue = (status: number, message: string, problems?: ReturnType<typeof schemaProblems>) =>
 		fail(status, {
 			message,
+			...(problems?.length ? { problems } : {}),
 			values,
 			review: null,
 			preview: null as RecomputeOut | null,
@@ -408,6 +426,10 @@ export async function applyManagement(event: RequestEvent) {
 		if (!(failure instanceof HuronApiError)) throw failure;
 		if (failure.status === 412 || failure.status === 428) return issue(412, conflict);
 		if (selected.task === 'schema') {
+			if (failure.status === 422 && failure.code === 'SCHEMA_INVALID') {
+				const problems = schemaProblems(failure.context, form.document);
+				return issue(422, 'Check the schema against Huron’s JSON Schema rules.', problems);
+			}
 			if (failure.status === 409) return issue(409, conflict);
 			if (failure.code === 'SCHEMA_SCOPE')
 				return issue(422, 'Choose a version with all its parents in this organization.');
