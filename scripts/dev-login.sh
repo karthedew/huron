@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sign the CLI in to the development stack without a browser: the Keycloak password grant of the
 # development realm (enabled there only), then POST /api/v1/auth/exchange, whose Huron token is
-# written to $XDG_STATE_HOME/huron/tokens.json as `huron login` would.
+# written to $XDG_STATE_HOME/huron/tokens.json as `datalake login` would.
 #
 #   source scripts/dev-login.sh; dev_login USER PASSWORD [API_URL]
 #   scripts/dev-login.sh USER PASSWORD [API_URL]

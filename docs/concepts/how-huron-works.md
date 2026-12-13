@@ -10,17 +10,12 @@ in any storage system. A catalog entry has its own revision and an audit history
 
 ## Organizations, catalogs, namespaces and collections
 
-Huron has four levels:
+An organization contains catalogs. Each catalog can have several levels of namespaces.
 
-```text
-organization  helio
-└─ catalog    heliophysics          one metadata schema
-   └─ namespace  solar-wind
-      └─ namespace  ace             allows collections
-         └─ collection  run7
-
-identifier:  heliophysics.solar-wind.ace.run7
-```
+<figure class="architecture-components flow">
+  <img src="../../web/docs-site/public/diagrams/collection-path.svg" width="448" height="366" alt="The organization helio contains the heliophysics catalog. Inside solar-wind, the ace namespace holds the mag-l2-2024 collection." />
+  <figcaption>The full identifier starts at the catalog. Each dot separates two levels.</figcaption>
+</figure>
 
 - An **organization** is the top-level scope for catalogs and grants.
 - A **catalog** is a tree of namespaces and collections in one organization. It has one metadata
@@ -45,20 +40,37 @@ identifier. Huron does not move or rename organizations, catalogs, namespaces or
 collections.
 
 The CLI reads an identifier relative to the current catalog first. When that identifier names
-nothing in the current catalog, the CLI reads it as written. Thus `solar-wind.ace.run7` and
-`heliophysics.solar-wind.ace.run7` name the same collection while `heliophysics` is current.
+nothing in the current catalog, the CLI reads it as written. Thus `solar-wind.ace.mag-l2-2024` and
+`heliophysics.solar-wind.ace.mag-l2-2024` name the same collection while `heliophysics` is current.
 [Finding your way](../user-guide.md#finding-your-way) shows how to select the current catalog.
 
-## The three parts
+## Where metadata and files live
 
-Both the CLI and the web send metadata changes to the API. Huron applies the same permissions to both.
-The API uses PostgreSQL for the catalog and its history. Neither client needs a data mount.
-See [Architecture](../architecture.md) for the request and sign-in paths.
+The CLI and web app send metadata changes to the same API. The API checks your permissions
+and saves the catalog record and its history in PostgreSQL. The measurement files stay on the storage system.
+
+An organization can use Huron for metadata alone. With **managed storage**, Huron also builds a directory tree on NFS.
+The API saves a directory request with each new catalog, namespace or collection.
+A separate worker, the **directory owner**, creates the directory on a writable NFS mount.
+
+<figure class="architecture-components flow">
+  <img src="../../web/docs-site/public/diagrams/managed-storage.svg" width="448" height="452" alt="The API saves a record and a pending directory request in PostgreSQL. A directory owner creates the directory on a writable NFS mount and reports Ready or Blocked." />
+  <figcaption>Wait for Ready before you add a child or activate a collection. If you see Blocked, contact your administrator.</figcaption>
+</figure>
+
+The catalog identifier starts with the catalog name. The NFS path also includes the organization name, here `helio`.
+
+- **Catalog identifier** — `heliophysics.solar-wind.ace.mag-l2-2024`
+- **Directory relative to the NFS mount** — `helio/heliophysics/solar-wind/ace/mag-l2-2024`
+
+To copy files into a draft, you need a writable mount and membership in the NFS writer group.
+For downloads through [Files](../user-guide.md#files-on-managed-storage), a private reader uses a read-only mount.
+See [how the backend creates directories](../architecture.md#managed-nfs-directories) and [how clients sign in](../architecture.md#sign-in-and-the-token-exchange).
 
 ## Who does what
 
-Operators run the service and the web. The role table describes the default directory mode. They can declare the organizations in the service
-configuration (see [Configuration](../operator.md#configuration)). Five roles govern catalog operations:
+Operators run the service and the web app. They can [declare organizations in the service configuration](../operator.md#configuration).
+The table shows what each role can do when Huron uses the company directory for group membership.
 
 | Role | Can do |
 | --- | --- |
@@ -68,7 +80,7 @@ configuration (see [Configuration](../operator.md#configuration)). Five roles go
 | Contributor | Creates collections, publishes metadata and deletes collections they created. |
 | Reader | Browses, searches and reads the audit log. |
 
-In the other two modes, administrators grant Catalog Admin on a catalog. They grant Reader and Contributor on an organization.
+For direct grants and OIDC group claims, administrators grant Catalog Admin on a catalog. They grant Reader and Contributor on an organization.
 No role can delete a resource with a reserved directory.
 [Access and roles](access-and-roles.md) describes the scopes and delegation rules.
 
@@ -80,16 +92,6 @@ A valid metadata change makes it active again.
 For managed storage, Huron requests a writable directory at draft creation. Activation waits for the directory.
 Readers use [Files](../user-guide.md#files-on-managed-storage) after activation. Deletion of an unbound record preserves its audit history.
 
-```bash
-huron login
-huron org helio
-huron catalog heliophysics
-huron search -q parker
-huron checkout solar-wind.ace.run7
-huron edit meta
-huron validate meta
-huron publish meta
-```
-
-See the [user guide](../user-guide.md) for the commands and [Metadata and schemas](metadata-and-schemas.md)
+[Find a collection with the CLI](../cli-quickstart.md) or [create a draft](../cli-recipes.md#create-a-draft-collection).
+See [Metadata and schemas](metadata-and-schemas.md)
 for validation and schema pins.

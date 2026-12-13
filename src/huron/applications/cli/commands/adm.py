@@ -1,4 +1,4 @@
-"""``huron adm``: roles and schemas."""
+"""``datalake adm``: roles and schemas."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ Role = Literal["platform_admin", "org_admin", "catalog_admin", "contributor", "r
 RoleArgument = Annotated[Role, typer.Argument(help="The role to grant or revoke.")]
 GroupArgument = Annotated[str | None, typer.Argument(help="An LDAP group. Omit it with --user.")]
 UserOption = Annotated[
-    UUID | None, typer.Option("--user", help="The account ID from `huron whoami`.")
+    UUID | None, typer.Option("--user", help="The account ID from `datalake whoami`.")
 ]
 OrgOption = Annotated[
     str | None,
@@ -56,7 +56,7 @@ CatalogOption = Annotated[
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron adm`` under the help panel ``panel``."""
+    """Add ``datalake adm`` under the help panel ``panel``."""
     app.add_typer(adm_app, name="adm", rich_help_panel=panel)
 
 
@@ -297,7 +297,7 @@ def _inherited(ctx: typer.Context, role: str, group: str, target: _GrantTarget) 
         " not through a grant on the catalog",
         hint=(
             "to revoke it on the organization,"
-            f" run `huron adm revoke {role} {group} --org {organization}`"
+            f" run `datalake adm revoke {role} {group} --org {organization}`"
         ),
     )
 

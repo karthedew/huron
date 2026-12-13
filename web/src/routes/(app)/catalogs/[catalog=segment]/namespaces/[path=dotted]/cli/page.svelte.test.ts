@@ -23,7 +23,9 @@ describe('namespace CLI', () => {
 		await show('contributor', true);
 		expect(
 			within(screen.getByRole('region', { name: 'Create a collection here' })).getByRole('textbox')
-		).toHaveValue('huron --catalog heliophysics create collection heliophysics.solar-wind.<name>');
+		).toHaveValue(
+			'datalake --catalog heliophysics create collection heliophysics.solar-wind.<name>'
+		);
 		expect(screen.queryByRole('region', { name: 'Create a namespace here' })).toBeNull();
 	});
 	it('gives catalog administrators namespace creation in a structural namespace', async () => {
@@ -31,7 +33,7 @@ describe('namespace CLI', () => {
 		expect(
 			within(screen.getByRole('region', { name: 'Create a namespace here' })).getByRole('textbox')
 		).toHaveValue(
-			'huron --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
+			'datalake --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
 		);
 		expect(screen.queryByRole('region', { name: 'Create a collection here' })).toBeNull();
 	});

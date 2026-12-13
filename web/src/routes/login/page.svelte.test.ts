@@ -49,6 +49,9 @@ describe('login page', () => {
 		expect(document.title).toBe('Sign in · Oceans & Ice');
 		expect(screen.getByRole('heading', { name: 'Sign in to Oceans & Ice' })).toBeInTheDocument();
 		expect(screen.getByRole('alert')).toHaveTextContent("Oceans & Ice didn't accept this sign-in.");
+		expect(screen.getByRole('link', { name: 'Docs' }).parentElement).toHaveTextContent(
+			'datalake CLI'
+		);
 		expect(screen.getAllByText('Oceans & Ice')).toHaveLength(2);
 	});
 

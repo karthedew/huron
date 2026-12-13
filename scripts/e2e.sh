@@ -49,8 +49,8 @@ export HURON_DEV_CONFIG="$root/huron.dev.yaml"
 api="http://127.0.0.1:8080"
 
 # Only the CLI uses these directories. The container engine needs its own configuration at cleanup.
-huron() { XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" uv run huron "$@"; }
-huron config set api_url "$api"
+run_datalake() { XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state" uv run datalake "$@"; }
+run_datalake config set api_url "$api"
 
 # The development users' password grant and token exchange (scripts/dev-login.sh).
 source "$root/scripts/dev-login.sh"
@@ -58,30 +58,30 @@ login_as() { XDG_STATE_HOME="$work/state" dev_login "$1" password "$api"; }
 
 login_as alice
 # The declared organizations exist from the start, with their org admins; none can be created.
-if huron create org astro; then
+if run_datalake create org astro; then
   echo "e2e: create org succeeded although the organizations are declared" >&2
   exit 1
 fi
-huron get orgs
+run_datalake get orgs
 login_as bob
-huron create catalog heliophysics --org helio
-huron adm grant catalog_admin helio-catalog-admins --catalog heliophysics
+run_datalake create catalog heliophysics --org helio
+run_datalake adm grant catalog_admin helio-catalog-admins --catalog heliophysics
 login_as carol
-huron adm grant contributor helio-contributors --catalog heliophysics
-huron adm grant reader helio-readers --catalog heliophysics
-huron create namespace heliophysics.solar-wind --allow-collections
+run_datalake adm grant contributor helio-contributors --catalog heliophysics
+run_datalake adm grant reader helio-readers --catalog heliophysics
+run_datalake create namespace heliophysics.solar-wind --allow-collections
 login_as dave
-huron catalog heliophysics
+run_datalake catalog heliophysics
 printf '{"title": "Run 7", "description": "End-to-end check"}\n' > "$work/meta.json"
-huron create collection solar-wind.run7 --metadata "$work/meta.json"
+run_datalake create collection solar-wind.run7 --metadata "$work/meta.json"
 printf '{"title":"Run 7","description":"Reviewed metadata"}\n' > "$work/meta.json"
-huron edit meta solar-wind.run7 --file "$work/meta.json"
-huron validate meta solar-wind.run7
-huron publish meta solar-wind.run7
+run_datalake edit meta solar-wind.run7 --file "$work/meta.json"
+run_datalake validate meta solar-wind.run7
+run_datalake publish meta solar-wind.run7
 login_as erin
-huron get meta solar-wind.run7
-huron search -q run
-huron get log solar-wind.run7
+run_datalake get meta solar-wind.run7
+run_datalake search -q run
+run_datalake get log solar-wind.run7
 login_as dave
-huron delete collection solar-wind.run7 --yes
+run_datalake delete collection solar-wind.run7 --yes
 echo "e2e: ok"

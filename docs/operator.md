@@ -4,9 +4,9 @@
 
 - **Identity.** Use a company OIDC provider. You can [select a group claim](#choose-one-assignment-source) or use direct grants.
   For directory mode with LDAP, configure a service that answers `GET /users/{username}/groups` with `{"groups": [...]}`.
-- **An OIDC client** `huron-cli`: public, with the device grant and `http://127.0.0.1` loopback
-  redirects enabled. The loopback flow sends PKCE (S256). With Keycloak 26, do not set PKCE as
-  required on `huron-cli`. If you do, Keycloak requires PKCE at the device endpoint, and the device
+- **A public OIDC client.** The CLI uses `huron-cli` by default.
+  Enable the device grant and `http://127.0.0.1` loopback redirects. The loopback flow sends PKCE (S256).
+  With Keycloak 26, do not set PKCE as required on this client. If you do, Keycloak requires PKCE at the device endpoint, and the device
   flow of the CLI does not send PKCE yet.
 - **PostgreSQL 16.**
 
@@ -27,6 +27,8 @@ over the file, and the file wins over the defaults.
 Keep `HURON_DATABASE_URL` in the environment (a Secret). The file accepts it, but the file is not a
 secret store. Unknown top-level keys stop the service at startup, and so do two organizations with
 the same name. Thus a typo such as `organisations:` cannot go unnoticed.
+
+Use your site's URLs, account groups, client ID and instance UUID in place of the example values.
 
 ```yaml
 instance_id: 0192b6a0-0000-7000-8000-000000000001
@@ -57,6 +59,8 @@ Leave `raw_profiles` empty for a metadata catalog. Migration `0005_raw_directori
 It changes no files. The API checks every saved binding at startup. Keep the original profile name and volume identity.
 Rollback stops if the queue has any entries, including completed operations.
 
+The API queues each directory request in PostgreSQL. The owner creates the directory on NFS and reports the result.
+Use your site's profile name, volume, paths, service IDs and writer group in place of the examples.
 Add the profile to the common configuration file for the API, owner and reader.
 Give the owner and reader only their own profile and the required common identity settings.
 
@@ -91,9 +95,9 @@ raw_profiles:
    Proxy the private HTTPS address to `127.0.0.1:8091`. Allow only the API to reach this proxy.
    Disable proxy caching, compression and logging of credentials.
 6. Set `HURON_READER_HELIO` on the reader and API only. Use a unique random secret of 32 to 256 base64url characters without padding.
-   The API and web require no mount. Set `HURON_CONFIG_FILE` for each Python service.
+   Set `HURON_CONFIG_FILE` for each Python service. Keep the NFS mounts on the owner and reader.
 7. As a Platform Admin, open **Storage** on an empty organization and select **Bind profile**.
-   The CLI equivalent is `huron adm bind-storage helio helio-nfs`. This binding is permanent.
+   The CLI equivalent is `datalake adm bind-storage helio helio-nfs`. This binding is permanent.
    Existing catalogs require a separate migration. Huron never adopts existing directories.
 
 In group mode, grant the contributor role to `helio-contributors` in `helio`. In internal mode, assign Huron accounts separately.
@@ -102,13 +106,13 @@ Remove both grants and LDAP membership when access ends. Check cached credential
 
 #### Check a directory
 
-Run `huron get storage UUID` with the resource ID. Wait for **Ready** before creating a child or activating a collection.
+Run `datalake get storage UUID` with the resource ID. Wait for **Ready** before creating a child or activating a collection.
 The owner sets mode `2750` on structural directories and `2770` on collection roots, including drafts.
 The API records the operation in the same transaction as the new resource.
 
 For **Blocked**, check the export, mount options, service identities, ownership and protected receipts at the volume root.
 Keep each `.huron-UUID` receipt with the filesystem backup. Never fabricate a receipt or recursively change permissions.
-After review, an administrator can run `huron adm retry-storage UUID`.
+After review, an administrator can run `datalake adm retry-storage UUID`.
 An interrupted operation can resume only if the directory and receipt agree or neither exists.
 Huron blocks deletion of all reserved resources. There is no automatic retirement or periodic permission repair.
 
@@ -151,24 +155,24 @@ To retire an organization, do these steps:
 1. Empty the organization while it is still declared: delete its collections, namespaces and
    catalogs.
 2. Delete its entry from the configuration.
-3. Restart the service. Run `huron delete org <name>`.
+3. Restart the service. Run `datalake delete org <name>`.
 
 In managed mode, the API refuses these requests:
 
 - To create an organization (`ORGANIZATIONS_MANAGED`).
 - To delete a declared organization (`ORGANIZATION_DECLARED`).
 - To change one of the organization-wide role groups of a declared organization
-  (`ORGANIZATION_DECLARED`). `huron adm grant … --org` then names the `groups.<role>` key to edit.
+  (`ORGANIZATION_DECLARED`). `datalake adm grant … --org` then names the `groups.<role>` key to edit.
 
 The CLI still grants roles on a single catalog. A rename is a deletion and an addition. The old
 organization stays until you empty it and delete it.
 
 Without an `organizations` key, the service is in unmanaged mode:
 
-- Platform admins create organizations with `huron create org`.
-- Platform admins grant Org Admins with `huron adm grant org_admin <group> --org <org>`.
+- Platform admins create organizations with `datalake create org`.
+- Platform admins grant Org Admins with `datalake adm grant org_admin <group> --org <org>`.
 - Org Admins grant the organization-wide catalog roles with
-  `huron adm grant <role> <group> --org <org>`.
+  `datalake adm grant <role> <group> --org <org>`.
 
 ### LDAP groups and roles
 
@@ -185,8 +189,8 @@ key `admin_groups`.
 
 Every catalog inherits these roles without a grant of its own. This applies to the catalogs that
 exist and to the catalogs that people create later. A grant on one catalog
-(`huron adm grant reader <group> --catalog <catalog>`) adds a group to that catalog. It cannot
-exclude an inherited group. `huron get grants --catalog <catalog>` shows each group with its source:
+(`datalake adm grant reader <group> --catalog <catalog>`) adds a group to that catalog. It cannot
+exclude an inherited group. `datalake get grants --catalog <catalog>` shows each group with its source:
 `platform`, `organization <org>` or `catalog`.
 
 The recommended set is one group for each role and organization, plus the group of the platform:
@@ -214,7 +218,7 @@ organizations:
   flattened, as the effective groups of the user. Huron matches the group names that it gets
   literally. It does not expand a group in a group.
 - **Membership changes** take effect at the next login of a user. Huron reads the groups
-  from the group directory at sign-in (`huron login` in the CLI, the sign-in of the web). The groups
+  from the group directory at sign-in (`datalake login` in the CLI, the sign-in of the web). The groups
   then travel in the Huron token. Thus a user who is no longer in a group keeps the role of that
   group until their next sign-in.
 - **Restricted catalogs.** An organization-wide reader sees, and can read, every catalog of the
@@ -223,14 +227,14 @@ organizations:
   `groups` of its organization to people who may see every catalog. Or put the restricted catalog
   in an organization of its own.
 
-In unmanaged mode, `huron adm grant <role> <group> --org <org>` grants the same four roles on the
+In unmanaged mode, `datalake adm grant <role> <group> --org <org>` grants the same four roles on the
 organization. A Platform Admin grants `org_admin`. An Org Admin or a Platform Admin grants the three
 catalog roles. An organization-wide Catalog Admin administers each catalog of the organization,
 together with its member grants. But that Catalog Admin does not grant organization-wide roles.
 
 ### Check enabled features
 
-Use `huron get capabilities` or the authenticated `GET /api/v1/capabilities` endpoint.
+Use `datalake get capabilities` or the authenticated `GET /api/v1/capabilities` endpoint.
 The response lists available modules and assignment sources. It contains no profile names, service addresses or credentials.
 The `collection_files` field indicates that you configured storage. Check the operation for each directory separately.
 
@@ -276,20 +280,20 @@ change. A new account with the same username cannot inherit its direct grants.
 To bootstrap a deployment without LDAP:
 
 1. Leave `group_directory_url` and `platform_admin_group` empty.
-2. Ask the intended administrator to sign in and run `huron whoami`.
+2. Ask the intended administrator to sign in and run `datalake whoami`.
 3. Verify the account ID with that person. Set `platform_admin_user_id` to that ID and restart the API.
 
 The configured administrator can now grant roles. Without this setting or an explicit grant,
 sign-in alone gives no role. Changing a declared organization's groups at startup preserves its direct grants.
 
 ```bash
-huron adm grant org_admin --user <account-id> --org helio
-huron get user-grants --org helio
-huron adm revoke org_admin --user <account-id> --org helio
+datalake adm grant org_admin --user <account-id> --org helio
+datalake get user-grants --org helio
+datalake adm revoke org_admin --user <account-id> --org helio
 ```
 
 Use `--catalog <name>` for a catalog grant. A platform administrator can grant `platform_admin`
-without a scope flag. `huron get user-grants --platform` lists platform assignments.
+without a scope flag. `datalake get user-grants --platform` lists platform assignments.
 
 ### Adding an organization
 
@@ -361,7 +365,8 @@ You can also [use Argo CD](../deploy/argocd/README.md) to manage PostgreSQL and 
 - The Helm chart and standalone bundles use the same site file. The API configuration is in `config`.
 - The Kustomize base is `deploy/openshift`. The configuration is in `huron.yaml`.
 
-The API mounts no share. On the first start, the service does these steps:
+For [managed storage](#optional-nfs-directories-and-downloads), deploy the directory owner and file reader with their NFS mounts.
+On the first start, the API does these steps:
 
 1. It seeds the `huron-base` schema.
 2. It seeds the configured Platform Admin group, if present.
@@ -412,19 +417,19 @@ example, from the repository root:
 ## First steps after deployment
 
 ```bash
-huron config set api_url https://huron.apps.example.org
-huron config set issuer https://login.example.org/realms/company
-huron login
-huron whoami
-huron get orgs
+datalake config set api_url https://huron.apps.example.org
+datalake config set issuer https://login.example.org/realms/company
+datalake login
+datalake whoami
+datalake get orgs
 ```
 
 In unmanaged mode, create organizations and their Org Admins instead:
 
 ```bash
-huron create org helio
-huron adm grant org_admin huron-helio-admins --org helio
-huron adm grant reader huron-helio-readers --org helio     # as an Org Admin: every helio catalog
+datalake create org helio
+datalake adm grant org_admin huron-helio-admins --org helio
+datalake adm grant reader huron-helio-readers --org helio     # as an Org Admin: every helio catalog
 ```
 
 ## Backups and recovery

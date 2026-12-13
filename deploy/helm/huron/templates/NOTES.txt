@@ -20,5 +20,5 @@ It manages the declared organizations{{ range $i, $o := .Values.config.organizat
 It is in managed mode with no organization declared: none can be created until config.organizations lists them.
 {{- end }}
 {{- else }}
-Platform admins can create organizations with `huron create org`.
+Platform admins can create organizations with `datalake create org`.
 {{- end }}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { BookOpen, Copy, Terminal } from '@lucide/svelte';
-	import { cliReferences } from '$lib/cli';
+	import { CLI_NAME, cliReferences } from '$lib/cli';
 	import { Clipboard } from './clipboard.svelte';
 
 	interface Props {
@@ -95,7 +95,9 @@
 	<p role="status" class="m-0 text-xs font-semibold text-brand-strong not-empty:mt-2">
 		{clipboard.status}
 	</p>
-	<p class="mt-2 mb-0 text-xs text-app-muted">Run this command in a terminal with the huron CLI.</p>
+	<p class="mt-2 mb-0 text-xs text-app-muted">
+		Run this command in a terminal with the {CLI_NAME} CLI.
+	</p>
 	<!-- The documentation is no route of this app: its links load the page afresh. -->
 	{#if references.length > 0}
 		<p class="mt-1 mb-0 flex flex-wrap items-center gap-x-1.5 text-xs text-app-muted">
@@ -106,7 +108,7 @@
 					href={reference.href}
 					data-sveltekit-reload
 					class="mono font-semibold text-brand-strong underline underline-offset-2"
-					>huron {reference.verb}</a
+					>{CLI_NAME} {reference.verb}</a
 				>{/each}
 		</p>
 	{/if}

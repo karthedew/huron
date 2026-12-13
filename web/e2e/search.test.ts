@@ -61,7 +61,7 @@ test.describe('the catalog search', () => {
 			)
 		).toBe(true);
 		await expect(search.hint.locator('pre code')).toHaveText(
-			'huron --catalog heliophysics search -q wind'
+			'datalake --catalog heliophysics search -q wind'
 		);
 		await expect(search.main.getByRole('combobox', { name: 'Catalog' })).toHaveValue(
 			'heliophysics'
@@ -104,7 +104,7 @@ test.describe('the catalog search', () => {
 				await expect(chips.getByRole('link', { name: new RegExp(`^${key}: `) })).toHaveCount(0);
 			}
 			await expect(search.hint.locator('pre code')).toHaveText(
-				`huron --catalog heliophysics search -l ${key}=${value}`
+				`datalake --catalog heliophysics search -l ${key}=${value}`
 			);
 		});
 	}
@@ -200,7 +200,7 @@ test.describe('the catalog search', () => {
 		await expect(search.form.getByRole('checkbox', { name: 'Active' })).not.toBeChecked();
 		await expect(search.form.getByRole('checkbox', { name: 'Incomplete' })).toBeChecked();
 		await expect(search.hint.locator('pre code')).toHaveText(
-			'huron --catalog space-weather search --state incomplete'
+			'datalake --catalog space-weather search --state incomplete'
 		);
 	});
 
@@ -215,7 +215,7 @@ test.describe('the catalog search', () => {
 			await expect(titles(search.rows)).toHaveText(drafts.map(titleOf));
 			await expect(search.rows.first()).toContainText('Draft');
 			await expect(search.hint.locator('pre code')).toHaveText(
-				'huron --catalog heliophysics search --state draft'
+				'datalake --catalog heliophysics search --state draft'
 			);
 		});
 	}
@@ -235,7 +235,7 @@ test.describe('the catalog search', () => {
 		]);
 		await expect(titles(search.rows)).toHaveText(settled);
 		await expect(search.hint.locator('pre code')).toHaveText(
-			'huron --catalog heliophysics search -q ace'
+			'datalake --catalog heliophysics search -q ace'
 		);
 		// Nor by its identifier: the API conceals it.
 		await page.goto(`${HELIOPHYSICS}&q=heliophysics.solar-wind.ace.mag-l1-draft`);
@@ -437,7 +437,7 @@ test.describe('the catalog search', () => {
 			const query = new URLSearchParams({ q: 'wind', label: 'note=two\nlines' });
 			await page.goto(`${HELIOPHYSICS}&${query}`);
 			const search = searchPage(page);
-			const command = "huron --catalog heliophysics search -q wind -l $'note=two\\nlines'";
+			const command = "datalake --catalog heliophysics search -q wind -l $'note=two\\nlines'";
 			await expect(search.hint.locator('pre code')).toHaveText(command);
 			await search.submit.click();
 			// A browser writes each line break of a field as CR LF, so the form keeps it as JSON.
@@ -463,7 +463,7 @@ test.describe('the catalog search', () => {
 		await page.goto(`${HELIOPHYSICS}&${query}`);
 		const search = searchPage(page);
 		const command =
-			"huron --catalog heliophysics search -q $'x\\025rm -rf ~ #\\ry' -l $'note=\\342\\200\\256evil'";
+			"datalake --catalog heliophysics search -q $'x\\025rm -rf ~ #\\ry' -l $'note=\\342\\200\\256evil'";
 		await expect(search.hint.locator('pre code')).toHaveText(command);
 		await search.hint.getByRole('button', { name: 'Copy: Run this search with the CLI' }).click();
 		await expect(search.hint.getByRole('status')).toHaveText('Copied');

@@ -101,8 +101,8 @@ def test_cli_texts_cover_help_messages_hints_output_and_prompts() -> None:
         import typer
 
         app = typer.Typer(help="Manage the catalog.")
-        PUSH_HINT = "push with: huron push"
-        _HINTS = {"A": "run: huron pull", "B": f"run: huron {verb}"}
+        PUSH_HINT = "push with: datalake push"
+        _HINTS = {"A": "run: datalake pull", "B": f"run: datalake {verb}"}
         OTHER = "not user-facing"
 
 
@@ -121,7 +121,7 @@ def test_cli_texts_cover_help_messages_hints_output_and_prompts() -> None:
             found.err.print("warning: slow")
             found.out.print("table output")
             found.prompter.confirm("Delete it?")
-            raise UsageError("bad input", hint="run: huron checkout <identifier>")
+            raise UsageError("bad input", hint="run: datalake checkout <identifier>")
 
 
         def helper() -> None:
@@ -133,9 +133,9 @@ def test_cli_texts_cover_help_messages_hints_output_and_prompts() -> None:
     found = {(text.line, text.text) for text in ste().cli_texts("cli.py", tree, errors)}
     assert found == {
         (4, "Manage the catalog."),
-        (5, "push with: huron push"),
-        (6, "run: huron pull"),
-        (6, "run: huron X"),
+        (5, "push with: datalake push"),
+        (6, "run: datalake pull"),
+        (6, "run: datalake X"),
         (12, "the problem"),
         (12, "fix it"),
         (16, "The name."),
@@ -144,7 +144,7 @@ def test_cli_texts_cover_help_messages_hints_output_and_prompts() -> None:
         (22, "warning: slow"),
         (24, "Delete it?"),
         (25, "bad input"),
-        (25, "run: huron checkout <identifier>"),
+        (25, "run: datalake checkout <identifier>"),
     }
 
 
@@ -159,7 +159,7 @@ def test_error_texts_read_calls_super_init_and_default_messages() -> None:
         """
         class NotLoggedIn(CliError):
             def __init__(self, message: str = "you are not logged in") -> None:
-                super().__init__(message, 3, hint="run: huron login")
+                super().__init__(message, 3, hint="run: datalake login")
 
 
         def find(name):
@@ -171,7 +171,7 @@ def test_error_texts_read_calls_super_init_and_default_messages() -> None:
     found = {(text.line, text.text) for text in ste().error_texts("e.py", tree, errors)}
     assert found == {
         (3, "you are not logged in"),
-        (4, "run: huron login"),
+        (4, "run: datalake login"),
         (8, "catalog X not found"),
     }
 
@@ -213,15 +213,18 @@ def test_web_texts_read_typescript_and_svelte_hint_titles() -> None:
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("run: huron pull", "run: `huron pull`"),
+        ("run: datalake pull", "run: `datalake pull`"),
         (
-            "run: huron checkout <identifier>, or huron checkout to pick one",
-            "run: `huron checkout <identifier>`, or `huron checkout` to pick one",
+            "run: datalake checkout <identifier>, or datalake checkout to pick one",
+            "run: `datalake checkout <identifier>`, or `datalake checkout` to pick one",
         ),
-        ('push with: huron push -m "<message>"', 'push with: `huron push -m "<message>"`'),
-        ("prepare them (huron adm provision-orgs)", "prepare them (`huron adm provision-orgs`)"),
+        ('push with: datalake push -m "<message>"', 'push with: `datalake push -m "<message>"`'),
+        (
+            "prepare them (datalake adm provision-orgs)",
+            "prepare them (`datalake adm provision-orgs`)",
+        ),
         ("use --org X or groups.<role>", "use `--org` X or groups.`<role>`"),
-        ("already `huron pull` here", "already `huron pull` here"),
+        ("already `datalake pull` here", "already `datalake pull` here"),
         ("the Huron share", "the Huron share"),
     ],
 )
@@ -320,7 +323,9 @@ def test_synonym_rotation_is_advisory_in_prose_and_hard_in_strict_text(repo: Pat
 
 
 def test_command_names_in_headings_are_code(repo: Path) -> None:
-    write(repo, f"{ste().CLI_REFERENCE}/validate.md", "## huron validate meta\n\nCheck a draft.\n")
+    write(
+        repo, f"{ste().CLI_REFERENCE}/validate.md", "## datalake validate meta\n\nCheck a draft.\n"
+    )
     assert check(repo).findings == []
 
 

@@ -1,4 +1,4 @@
-"""``huron create <noun>``: organizations, catalogs, namespaces and collections."""
+"""``datalake create <noun>``: organizations, catalogs, namespaces and collections."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ create_app = typer.Typer(
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron create`` under the help panel ``panel``."""
+    """Add ``datalake create`` under the help panel ``panel``."""
     app.add_typer(create_app, name="create", rich_help_panel=panel)
 
 
@@ -74,7 +74,7 @@ def create_catalog(
     if owner is None:
         raise UsageError(
             "there is no current organization",
-            hint="use `--org <org>`, or run `huron org <name>`",
+            hint="use `--org <org>`, or run `datalake org <name>`",
         )
     body = {
         "name": name,
@@ -92,9 +92,9 @@ def create_catalog(
         if view["organization"] != owner:
             raise
     if view.get("storage"):
-        say(ctx, f"Check the directory with `huron get storage {view['id']}`.")
+        say(ctx, f"Check the directory with `datalake get storage {view['id']}`.")
         return
-    say(ctx, f"Catalog {name} is ready. To select it, run `huron catalog {name}`")
+    say(ctx, f"Catalog {name} is ready. To select it, run `datalake catalog {name}`")
 
 
 @create_app.command("namespace")
@@ -121,12 +121,14 @@ def create_namespace(
             if parent.get("storage"):
                 operation = api(ctx).get(f"/api/v1/operations/{parent['id']}")
                 if operation["state"] != "ready":
-                    raise UsageError(f"check `huron get storage {parent['id']}` before continuing")
+                    raise UsageError(
+                        f"check `datalake get storage {parent['id']}` before continuing"
+                    )
         else:
             api(ctx).get(f"/api/v1/catalogs/{parsed.catalog}/namespaces/{ancestor}")
     view = _ensure(ctx, parsed.catalog, parsed.namespace, allow_collections)
     if view.get("storage"):
-        say(ctx, f"Check the directory with `huron get storage {view['id']}`.")
+        say(ctx, f"Check the directory with `datalake get storage {view['id']}`.")
         return
     say(ctx, f"namespace {view['identifier']} ready")
 
@@ -160,8 +162,8 @@ def create_collection(
         checkout(found, collection)
         say(
             ctx,
-            f"Draft reserved. Check the directory with `huron get storage {collection['id']}`. "
-            "When it is ready, run `huron activate collection`.",
+            f"Draft reserved. Check the directory with `datalake get storage {collection['id']}`. "
+            "When it is ready, run `datalake activate collection`.",
         )
         return
     if draft:
@@ -169,7 +171,7 @@ def create_collection(
         say(
             ctx,
             f"Draft {collection['identifier']} is reserved."
-            " To activate it, run `huron activate collection`",
+            " To activate it, run `datalake activate collection`",
         )
         return
     activated = activate(ctx, collection)

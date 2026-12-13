@@ -31,12 +31,12 @@ describe('organization CLI', () => {
 				within(
 					screen.getByRole('region', { name: 'Create a catalog in this organization' })
 				).getByRole('textbox')
-			).toHaveValue('huron create catalog <name> --org helio');
+			).toHaveValue('datalake create catalog <name> --org helio');
 			expect(
 				within(screen.getByRole('region', { name: 'Grant a role on the organization' })).getByRole(
 					'textbox'
 				)
-			).toHaveValue('huron adm grant <role> <ldap-group> --org helio');
+			).toHaveValue('datalake adm grant <role> <ldap-group> --org helio');
 		}
 	);
 	it('keeps declared groups in service configuration, while permitting catalog creation', async () => {
@@ -46,7 +46,7 @@ describe('organization CLI', () => {
 			within(
 				screen.getByRole('region', { name: 'Grant a role to a user in this organization' })
 			).getByRole('textbox')
-		).toHaveValue('huron adm grant <role> --user <user-id> --org helio');
+		).toHaveValue('datalake adm grant <role> --user <user-id> --org helio');
 		expect(
 			screen.getByRole('region', { name: 'Create a catalog in this organization' })
 		).toBeInTheDocument();

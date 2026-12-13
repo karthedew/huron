@@ -37,7 +37,7 @@ def resolve_collection(text: str, catalog: str | None) -> Identifier:
     except NamingError as error:
         raise UsageError(
             f"{text!r} is not a collection identifier ({error.rule})",
-            hint="use `catalog.namespace.name`, or select a catalog with `huron catalog <name>`",
+            hint="use `catalog.namespace.name`, or select a catalog with `datalake catalog <name>`",
         ) from error
 
 
@@ -48,14 +48,14 @@ def resolve_namespace(text: str, catalog: str | None) -> Identifier:
     except NamingError as error:
         raise UsageError(
             f"{text!r} is not a namespace identifier ({error.rule})",
-            hint="use `catalog.namespace`, or select a catalog with `huron catalog <name>`",
+            hint="use `catalog.namespace`, or select a catalog with `datalake catalog <name>`",
         ) from error
 
 
 def collection_candidates(text: str, catalog: str | None) -> tuple[Identifier, ...]:
     """The collections ``text`` may name: relative to the current catalog first, then as written.
 
-    A full identifier copied from another catalog (``huron --catalog other tree``) is found too,
+    A full identifier copied from another catalog (``datalake --catalog other tree``) is found too,
     while a relative one still wins when both exist.
     """
     return _candidates(resolve_collection(text, catalog), text, collection_identifier)

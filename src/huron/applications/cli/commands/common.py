@@ -71,7 +71,7 @@ COLLECTION_COLUMNS = [
     Column("TITLE", lambda c: c["metadata"].get("title")),
 ]
 
-LIST_CATALOGS = "To list the catalogs, run `huron get catalogs -A`"
+LIST_CATALOGS = "To list the catalogs, run `datalake get catalogs -A`"
 
 NAMESPACE_COLUMNS = [
     Column("NAMESPACE", lambda n: n["identifier"]),
@@ -120,7 +120,7 @@ def explain_missing_organization(
     if error.exit_code is ExitCode.NOT_FOUND and organization is not None and organization == saved:
         error.hint = (
             f"the current organization {organization} no longer exists, or you cannot see it."
-            " To select an organization, run `huron org <name>`"
+            " To select an organization, run `datalake org <name>`"
         )
 
 
@@ -128,7 +128,7 @@ def empty_organization(organization: str) -> str:
     """The line saying ``organization`` holds no catalogs the user can see."""
     return (
         f"Organization {organization} has no catalogs that you can see."
-        " To see the catalogs of all organizations, run `huron get catalogs -A`"
+        " To see the catalogs of all organizations, run `datalake get catalogs -A`"
     )
 
 
@@ -165,7 +165,7 @@ def fetch_collection(ctx: typer.Context, identifier: str | None) -> dict[str, An
         if current is None:
             raise UsageError(
                 "there is no current collection",
-                hint="run `huron checkout <identifier>`, or run `huron checkout` to choose one",
+                hint="run `datalake checkout <identifier>` or `datalake checkout` to choose one",
             )
         collection: dict[str, Any] = api(ctx).get(f"/api/v1/collections/{current}")
         return collection
@@ -222,14 +222,14 @@ def locate(
 def tree_command(ctx: typer.Context, catalog: str | None = None) -> str:
     """The command that shows the tree of ``catalog``. The default is the catalog in view.
 
-    ``huron tree`` shows only the saved current catalog. A different catalog, such as a
+    ``datalake tree`` shows only the saved current catalog. A different catalog, such as a
     ``--catalog`` override or the catalog of a full identifier, needs ``--catalog``.
     """
     found = services(ctx)
     target = catalog or found.catalog()
     if target is None or target == found.config.current_catalog:
-        return "huron tree"
-    return f"huron --catalog {target} tree"
+        return "datalake tree"
+    return f"datalake --catalog {target} tree"
 
 
 def fetch_catalog(ctx: typer.Context, name: str) -> dict[str, Any]:

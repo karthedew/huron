@@ -167,7 +167,7 @@ describe('serveDocs', () => {
 	it("answers a directory's index page", async () => {
 		const response = await get('/docs/reference/cli/checkout/');
 		expect(response.status).toBe(200);
-		expect(await response.text()).toContain('<h1>huron checkout</h1>');
+		expect(await response.text()).toContain('<h1>datalake checkout</h1>');
 		// A module script loaded from a file: 'self' allows it, no hash needed.
 		expect(response.headers.get('content-security-policy')).toBe(docsPolicy());
 	});

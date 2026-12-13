@@ -115,7 +115,7 @@ def test_expired_sessions_without_renewal_must_log_in_again(cli: Cli) -> None:
     assert cli.run("whoami").exit_code == 0
     cli.clock.advance(timedelta(hours=1))
     result = cli.run("whoami")
-    assert result.exit_code == 3 and "huron login" in result.stderr
+    assert result.exit_code == 3 and "datalake login" in result.stderr
 
 
 def test_logout_and_missing_login(cli: Cli) -> None:

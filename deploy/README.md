@@ -43,7 +43,7 @@ The API and web use the display name **Datalake** until you change `config.datal
    Generate `config.instance_id` with `uuidgen` once. Keep it stable across upgrades.
    Set `config.datalake_name` to 1–80 characters. Avoid blank names, angle brackets and control characters.
    The name changes the web, its documentation header and the API title.
-   The `huron` command, client IDs, token audience and existing schema documents keep their identifiers.
+   The CLI command stays `datalake`. The client IDs, token audience and existing schema documents stay the same.
 4. Register the [OIDC clients](../docs/operator.md#deploying-the-web).
    Set the web redirect URI to `<web.origin>/auth/callback` and the post-logout URI to `<web.origin>/login?status=signed-out`.
    Use a confidential web client and a public CLI client. Include `config.company_audience` in both clients' ID tokens.
@@ -104,7 +104,7 @@ The API then refuses to create other organizations, to delete a declared one and
 a declared one's organization-wide role groups (409). Grants on a single catalog stay with the API
 and add to the inherited ones. An organization you remove from the list is logged as a
 warning and stays usable through the API, CLI and web. You can delete it after you empty it.
-Without the `organizations` key, platform admins create organizations with `huron create org`.
+Without the `organizations` key, platform admins create organizations with `datalake create org`.
 
 Each entry has these fields:
 

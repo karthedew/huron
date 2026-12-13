@@ -1,19 +1,23 @@
 /**
- * `huron` commands shown as hints, in the CLI's `huron <verb> <noun>` form (IMPLEMENTATION_PLAN.md
+ * `datalake` commands shown as hints, in the CLI's `datalake <verb> <noun>` form (IMPLEMENTATION_PLAN.md
  * §9). Verbs and flags follow `src/huron/applications/cli/commands/*.py`; each `verb` below is the
  * command's words as typed.
  *
  * Identifiers are always written in full and the catalog is passed with `--catalog`: the CLI's
  * `qualify()` prefixes the current catalog to any identifier that does not start with it, so a
  * shortened identifier, or a namespace named like its catalog, would resolve elsewhere. Every
- * command that acts in a catalog starts `huron --catalog <catalog>`, also `adm grant`, which grants a
+ * command that acts in a catalog starts `datalake --catalog <catalog>`, also `adm grant`, which grants a
  * catalog role on that catalog, and `search`, which searches it; only `create catalog`, which makes
  * one, and `adm grant` on an organization name the organization with `--org` instead.
  */
 
 import { DOCS_PATH } from './docs';
 
+/** The installed command stays the same when an operator changes the site name. */
+export const CLI_NAME = 'datalake';
+
 export type CliCommand =
+	| { verb: 'login' | 'whoami' }
 	| { verb: 'checkout'; catalog: string; collection: string }
 	| { verb: 'activate collection'; catalog: string; collection: string }
 	| { verb: 'edit meta'; catalog: string; collection: string }
@@ -45,6 +49,9 @@ export type CliCommand =
 /** The command line for a hint. Placeholders the user replaces are written as `<name>`. */
 export function cliCommand(command: CliCommand): string {
 	switch (command.verb) {
+		case 'login':
+		case 'whoami':
+			return `${CLI_NAME} ${command.verb}`;
 		case 'checkout':
 		case 'activate collection':
 		case 'edit meta':
@@ -69,7 +76,7 @@ export function cliCommand(command: CliCommand): string {
 			const target = command.grantee === 'user' ? ['--user', '<user-id>'] : ['<ldap-group>'];
 			if ('organization' in command) {
 				return [
-					'huron',
+					CLI_NAME,
 					command.verb,
 					'<role>',
 					...target,
@@ -80,7 +87,7 @@ export function cliCommand(command: CliCommand): string {
 			return line(command.catalog, command.verb, '<role>', ...target);
 		}
 		case 'create catalog':
-			return ['huron', command.verb, '<name>', '--org', quote(command.organization)].join(' ');
+			return [CLI_NAME, command.verb, '<name>', '--org', quote(command.organization)].join(' ');
 		case 'search':
 			return line(
 				command.catalog,
@@ -93,7 +100,7 @@ export function cliCommand(command: CliCommand): string {
 }
 
 /**
- * The root verbs of the huron CLI, each of which has a reference page at
+ * The root verbs of the datalake CLI, each of which has a reference page at
  * `/docs/reference/cli/<verb>/` (written by `scripts/cli_reference.py`): `VERBS` of
  * `src/huron/applications/cli/commands/__init__.py`, which `src/lib/cli.test.ts` compares.
  */
@@ -123,7 +130,7 @@ export const CLI_VERBS: readonly string[] = [
 
 /** A command's reference page in the documentation. */
 export interface CliReference {
-	/** The root verb, e.g. `checkout` for `huron --catalog c checkout …`. */
+	/** The root verb, e.g. `checkout` for `datalake --catalog c checkout …`. */
 	verb: string;
 	href: string;
 }
@@ -135,9 +142,9 @@ export function cliReferencePath(verb: string): string | null {
 
 /**
  * The reference pages of the commands a hint runs, one per verb, in the order they first run.
- * Each line's verb is its first word after `huron` and the global options, every one of which
+ * Each line's verb is its first word after `datalake` and the global options, every one of which
  * takes a value (`--catalog <catalog>`, `--output <format>`, `--api-url <url>`). A line that is
- * no huron command, or has an option the CLI does not have before its verb, links to nothing.
+ * no datalake command, or has an option the CLI does not have before its verb, links to nothing.
  */
 export function cliReferences(command: string): CliReference[] {
 	const references = new Map<string, CliReference>();
@@ -274,11 +281,11 @@ function escaped(point: string): string {
 	);
 }
 
-/** The global options of `huron`; each takes a value. */
+/** The global options of `datalake`; each takes a value. */
 const GLOBAL_OPTIONS: ReadonlySet<string> = new Set(['--catalog', '--output', '-o', '--api-url']);
 
 function verbOf(words: readonly string[]): string | null {
-	if (words[0] !== 'huron') return null;
+	if (words[0] !== CLI_NAME) return null;
 	let index = 1;
 	while (index < words.length && words[index].startsWith('-')) {
 		const word = words[index];
@@ -290,5 +297,5 @@ function verbOf(words: readonly string[]): string | null {
 }
 
 function line(catalog: string, verb: string, ...args: string[]): string {
-	return ['huron', '--catalog', quote(catalog), verb, ...args].join(' ');
+	return [CLI_NAME, '--catalog', quote(catalog), verb, ...args].join(' ');
 }

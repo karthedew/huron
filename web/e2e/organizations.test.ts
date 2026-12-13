@@ -181,7 +181,9 @@ test.describe('an organization', () => {
 		const hint = page.getByRole('main').getByRole('region', {
 			name: 'Grant a role on the organization'
 		});
-		await expect(hint.getByText('huron adm grant <role> <ldap-group> --org helio')).toBeVisible();
+		await expect(
+			hint.getByText('datalake adm grant <role> <ldap-group> --org helio')
+		).toBeVisible();
 	});
 
 	test('without catalogs, shows administrators how to create one', async ({ page, context }) => {
@@ -196,14 +198,14 @@ test.describe('an organization', () => {
 			.getByRole('link', { name: 'CLI', exact: true })
 			.click();
 		const hint = main.getByRole('region', { name: 'Create a catalog in this organization' });
-		await expect(hint.getByText('huron create catalog <name> --org planetary')).toBeVisible();
+		await expect(hint.getByText('datalake create catalog <name> --org planetary')).toBeVisible();
 		await expect(
-			hint.getByText('Run this command in a terminal with the huron CLI.')
+			hint.getByText('Run this command in a terminal with the datalake CLI.')
 		).toBeVisible();
 		await hint.getByRole('button', { name: 'Copy: Create a catalog in this organization' }).click();
 		await expect(hint.getByRole('status')).toHaveText('Copied');
 		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-			'huron create catalog <name> --org planetary'
+			'datalake create catalog <name> --org planetary'
 		);
 	});
 
@@ -220,14 +222,16 @@ test.describe('an organization', () => {
 			await signIn(page, 'alice');
 			await page.goto('/orgs/planetary/cli');
 			const hint = page.getByRole('region', { name: 'Create a catalog in this organization' });
-			await expect(hint.locator('pre')).toHaveText('huron create catalog <name> --org planetary');
+			await expect(hint.locator('pre')).toHaveText(
+				'datalake create catalog <name> --org planetary'
+			);
 			await expect(hint.getByRole('textbox')).toHaveCount(0);
 			await expect(hint.getByRole('button')).toHaveCount(0);
 			expect(await horizontalOverflow(page)).toBe(0);
 
 			await page.setViewportSize(VIEWPORTS.desktop);
 			const field = hint.getByRole('textbox', { name: 'Create a catalog in this organization' });
-			await expect(field).toHaveValue('huron create catalog <name> --org planetary');
+			await expect(field).toHaveValue('datalake create catalog <name> --org planetary');
 			await expect(hint.locator('pre')).toBeHidden();
 			// A command keeps its one row: none is hidden.
 			expect(await field.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(
@@ -281,7 +285,9 @@ test.describe('an organization', () => {
 			await signIn(page, 'alice');
 			await page.goto('/orgs/planetary/cli');
 			const hint = page.getByRole('region', { name: 'Create a catalog in this organization' });
-			await expect(hint.locator('code')).toHaveText('huron create catalog <name> --org planetary');
+			await expect(hint.locator('code')).toHaveText(
+				'datalake create catalog <name> --org planetary'
+			);
 			await expect(hint.getByRole('button')).toHaveCount(0);
 			// The server's links are relative to the page; Catalogs marks the current section.
 			await expect(

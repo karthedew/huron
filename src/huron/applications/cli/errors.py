@@ -60,7 +60,7 @@ class NotLoggedIn(CliError):
     """No usable Huron token."""
 
     def __init__(self, message: str = "you are not logged in") -> None:
-        super().__init__(message, ExitCode.NOT_LOGGED_IN, hint="run `huron login`")
+        super().__init__(message, ExitCode.NOT_LOGGED_IN, hint="run `datalake login`")
 
 
 class ApiError(CliError):
@@ -100,8 +100,8 @@ _EXACT = {
 }
 _HINTS = {
     "VERSION_CONFLICT": "read the current record and retry the change",
-    "UNAUTHENTICATED": "run `huron login`",
-    "TOKEN_INVALID": "run `huron login`",
+    "UNAUTHENTICATED": "run `datalake login`",
+    "TOKEN_INVALID": "run `datalake login`",
     "ORGANIZATIONS_MANAGED": (
         "the service configuration declares the organizations."
         " Add the organization to that configuration and restart the service"

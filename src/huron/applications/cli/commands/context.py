@@ -1,4 +1,4 @@
-"""``huron org`` and ``huron catalog``: where you are, like ``oc project``."""
+"""``datalake org`` and ``datalake catalog``: where you are, like ``oc project``."""
 
 from __future__ import annotations
 
@@ -37,13 +37,13 @@ __all__ = [
     "register",
 ]
 
-CHOOSE_CATALOG = "To list the catalogs, run `huron catalog`. Then run `huron catalog <name>`"
-SWITCH_ORGANIZATION = "To select an organization, run `huron org <name>`"
-SWITCH_CATALOG = "To select a catalog, run `huron catalog <name>`"
+CHOOSE_CATALOG = "To list the catalogs, run `datalake catalog`. Then run `datalake catalog <name>`"
+SWITCH_ORGANIZATION = "To select an organization, run `datalake org <name>`"
+SWITCH_CATALOG = "To select a catalog, run `datalake catalog <name>`"
 
 
 def register(app: typer.Typer, panels: Mapping[str, str]) -> None:
-    """Add ``huron org`` and ``huron catalog``, each under its help panel in ``panels``."""
+    """Add ``datalake org`` and ``datalake catalog``, each under its help panel in ``panels``."""
     app.command("org", rich_help_panel=panels["org"])(organization)
     app.command("catalog", rich_help_panel=panels["catalog"])(catalog)
 
@@ -155,7 +155,7 @@ def _switch_organization(ctx: typer.Context, name: str) -> None:
         say(
             ctx,
             f"There is no current catalog now, because {reason}."
-            " To list the catalogs, run `huron catalog`",
+            " To list the catalogs, run `datalake catalog`",
         )
 
 
@@ -215,7 +215,7 @@ def _show_catalogs(
 def _report_copy(ctx: typer.Context, current: str | None, copy: WorkingCopy | None) -> None:
     if copy is None:
         if current is not None:
-            say(ctx, "There is no current collection. To choose one, run `huron checkout`")
+            say(ctx, "There is no current collection. To choose one, run `datalake checkout`")
         return
     owner = copy.identifier.split(".")[0]
     checked = f"Current collection: {copy.identifier} (version {copy.version})"
@@ -226,5 +226,5 @@ def _report_copy(ctx: typer.Context, current: str | None, copy: WorkingCopy | No
     else:
         say(
             ctx,
-            f"{checked}, in catalog {owner}. To choose one in this catalog, run `huron checkout`",
+            f"{checked}, in catalog {owner}. To choose one here, run `datalake checkout`",
         )

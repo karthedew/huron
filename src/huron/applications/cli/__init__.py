@@ -1,1 +1,3 @@
-"""The huron command-line tool."""
+"""The datalake command-line tool."""
+
+PROGRAM = "datalake"

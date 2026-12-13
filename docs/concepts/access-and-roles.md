@@ -43,19 +43,13 @@ Huron has no grants on namespaces or collections. Each collection uses the acces
 catalog. Creating a collection does not give its creator a separate role. The creator needs a
 current role to edit it or delete it.
 
-```text
-+------------------------------------------------------------+
-| platform        Platform Admin                             |
-|  +------------------------------------------------------+  |
-|  | organization  Org Admin                              |  |
-|  |               Catalog Admin, Contributor, Reader     |  |
-|  |               (in every catalog of the organization) |  |
-|  |  +------------------------------------------------+  |  |
-|  |  | catalog     Catalog Admin, Contributor, Reader |  |  |
-|  |  +------------------------------------------------+  |  |
-|  +------------------------------------------------------+  |
-+------------------------------------------------------------+
-```
+<figure class="architecture-components">
+  <picture>
+    <source media="(max-width: 89.99rem)" srcset="../../web/docs-site/public/diagrams/scopes-compact.svg" width="360" height="400" />
+    <img src="../../web/docs-site/public/diagrams/scopes.svg" width="720" height="304" alt="Both catalogs in helio inherit Reader. Only heliophysics adds Contributor." />
+  </picture>
+  <figcaption>In this directory mode example, you can read both catalogs. You can create collections only in heliophysics.</figcaption>
+</figure>
 
 Platform Admin applies only at the platform, and Org Admin only at an organization. The three
 catalog roles apply at a catalog or at an organization. A catalog role at an organization holds in
@@ -70,7 +64,7 @@ must have no organization-wide group for those people.
 
 ## Accounts and LDAP groups
 
-A direct grant names an account ID from `huron whoami`. The verified issuer and subject identify
+A direct grant names an account ID from `datalake whoami`. The verified issuer and subject identify
 that account, even if its username changes. A new person using the old username has a different account.
 A group grant names an LDAP group. Huron compares group names literally.
 
@@ -80,9 +74,20 @@ that group.
 
 ## How you get your groups
 
-In directory mode, the service gets your groups from the group directory when you log in.
+The CLI and web server use the same [token exchange](../architecture.md#sign-in-and-the-token-exchange).
+Your site's assignment source determines which grants the API checks.
 
-1. You log in to the company OIDC provider: with `huron login` in the CLI, or with the sign-in page
+<figure class="architecture-components">
+  <picture>
+    <source media="(max-width: 89.99rem)" srcset="../../web/docs-site/public/diagrams/sign-in-compact.svg" width="360" height="574" />
+    <img src="../../web/docs-site/public/diagrams/sign-in.svg" width="720" height="410" alt="The API verifies the company ID token and issues a Huron token. It checks current grants for the account, its groups or both on each catalog request." />
+  </picture>
+  <figcaption>The site uses one assignment source. Only directory mode can query a separate group directory.</figcaption>
+</figure>
+
+In directory mode, the service gets your groups from the configured directory when you log in.
+
+1. You log in to the company OIDC provider: with `datalake login` in the CLI, or with the sign-in page
    of the web.
 2. The client sends the company ID token to the service (`POST /api/v1/auth/exchange`).
 3. The service checks the token against the keys of the company issuer.
@@ -90,18 +95,7 @@ In directory mode, the service gets your groups from the group directory when yo
 5. The service signs a Huron token that holds your groups. The client sends that token with each
    request.
 
-```text
-CLI or web        company OIDC       Huron service       group directory
-    |                  |                   |                    |
-    |--- log in ------>|                   |                    |
-    |<-- ID token -----|                   |                    |
-    |--- ID token ------------------------>|                    |
-    |                  |                   |--- your groups? -->|
-    |                  |                   |<-- groups ---------|
-    |<-- Huron token (with your groups) ---|                    |
-```
-
-Without a configured directory, Huron issues a token without groups. When a configured directory
+In directory mode without a configured directory, Huron issues a token without groups. When a configured directory
 does not know you, you also get a token without groups. When the group
 directory cannot answer, the login fails with 503 `GROUP_DIRECTORY_UNAVAILABLE`.
 
@@ -109,13 +103,13 @@ The service reads groups and the account ID from your token. It reads both sets 
 request. A new grant or revocation applies at the next request. A change to membership in
 LDAP applies only when the service issues a new token:
 
-- The CLI gets a new token at `huron login`. It also gets one when it renews your token with the
+- The CLI gets a new token at `datalake login`. It also gets one when it renews your token with the
   refresh token of the company provider, less than five minutes before the token expires.
 - The web gets a new token when you sign in. After a change to your groups, sign out and sign in
   again.
 
 Until then, a person who left a group keeps the roles of that group. A Huron token is valid for
-eight hours by default. `huron whoami` shows your current roles. The
+eight hours by default. `datalake whoami` shows your current roles. The
 [user guide](../user-guide.md#logging-in) tells how to log in.
 
 ## What you can see
@@ -146,10 +140,10 @@ An organization-wide Catalog Admin grants Contributors and Readers on each catal
 organization. But it cannot grant a role on the organization itself.
 
 You grant and revoke roles with
-[`huron adm grant`](/docs/reference/cli/adm/#huron-adm-grant) and
-[`huron adm revoke`](/docs/reference/cli/adm/#huron-adm-revoke). Use `--org <org>` for an
+[`datalake adm grant`](/docs/reference/cli/adm/#datalake-adm-grant) and
+[`datalake adm revoke`](/docs/reference/cli/adm/#datalake-adm-revoke). Use `--org <org>` for an
 organization and `--catalog <catalog>` for a catalog. A group can hold a role on a catalog through
-its organization only. In that case, `huron adm revoke … --catalog` refuses, and it names the
+its organization only. In that case, `datalake adm revoke … --catalog` refuses, and it names the
 command that revokes the role with `--org`.
 
 The service configuration sets the groups for each role in a declared organization.
@@ -165,15 +159,15 @@ The configuration manages group assignments only. See [Direct user grants](../op
 
 ## Seeing grants
 
-`huron get user-grants --catalog <name>` lists the direct grants and where each applies.
-[`huron get grants`](/docs/reference/cli/get/#huron-get-grants) prints one row for each role and
+`datalake get user-grants --catalog <name>` lists the direct grants and where each applies.
+[`datalake get grants`](/docs/reference/cli/get/#datalake-get-grants) prints one row for each role and
 group of a catalog. Its `SOURCE` column tells where the grant is:
 
 - `platform`: the grant is on the platform.
 - `organization <org>`: the grant is on the organization, and every catalog of it inherits the role.
 - `catalog`: the grant is on this catalog only.
 
-A group can show two times for one role, one time for each source. `huron get grants --org <org>`
+A group can show two times for one role, one time for each source. `datalake get grants --org <org>`
 prints the organization-wide groups of each role. The
 [user guide](../user-guide.md#who-has-access) gives examples.
 
@@ -188,8 +182,8 @@ To edit an assignment, select **Change access** where available. See [Manage the
 - [User guide: Who has access](../user-guide.md#who-has-access)
 - [Operator guide: LDAP groups and roles](../operator.md#ldap-groups-and-roles)
 - [Operator guide: Declared organizations](../operator.md#declared-organizations)
-- [`huron adm` reference](/docs/reference/cli/adm/)
-- [`huron get grants` reference](/docs/reference/cli/get/#huron-get-grants)
-- [`huron whoami` reference](/docs/reference/cli/whoami/)
+- [`datalake adm` reference](/docs/reference/cli/adm/)
+- [`datalake get grants` reference](/docs/reference/cli/get/#datalake-get-grants)
+- [`datalake whoami` reference](/docs/reference/cli/whoami/)
 - [API error codes](../api-errors.md)
 - [How Huron works](how-huron-works.md#who-does-what): who does what in Huron.

@@ -7,7 +7,7 @@ The deployment controls which modules are available. The Datalake Admin controls
 
 ## Current implementation
 
-Run `huron get capabilities` or open **Account** to check the deployment.
+Run `datalake get capabilities` or open **Account** to check the deployment.
 The current module is Raw. Use [raw_profiles](../../operator.md#optional-nfs-directories-and-downloads) for optional directory management and downloads.
 Use [authorization_mode](../../operator.md#choose-one-assignment-source) for group or account assignments.
 See [OpenAPI](../../openapi.json) for the implemented routes. The module switches and Icechunk adapter below are proposals.

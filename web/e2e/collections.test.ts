@@ -263,11 +263,11 @@ test.describe('a draft', () => {
 			await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();
 			const activate = main(page).getByRole('region', { name: 'Activate this draft' });
 			await expect(activate.locator('pre')).toHaveText(
-				`huron --catalog heliophysics activate collection ${DRAFT}`
+				`datalake --catalog heliophysics activate collection ${DRAFT}`
 			);
 			await expect(
 				main(page).getByRole('region', { name: 'Assign a registry schema' }).locator('pre')
-			).toHaveText(`huron --catalog heliophysics set schema <schema-id> ${DRAFT}`);
+			).toHaveText(`datalake --catalog heliophysics set schema <schema-id> ${DRAFT}`);
 			await tabs(page).getByRole('link', { name: 'Metadata', exact: true }).click();
 			await expect(definition(metadata(page), 'Description')).toHaveText('Missing');
 		});
@@ -295,8 +295,8 @@ test.describe('an incomplete collection', () => {
 		await page.goto(collectionPath(FLARES, '/cli'));
 		const hint = main(page).getByRole('region', { name: 'Complete the metadata, then publish it' });
 		await expect(hint.locator('pre')).toHaveText(
-			`huron --catalog space-weather edit meta ${FLARES}\n` +
-				`huron --catalog space-weather publish meta ${FLARES}`
+			`datalake --catalog space-weather edit meta ${FLARES}\n` +
+				`datalake --catalog space-weather publish meta ${FLARES}`
 		);
 		await expect(
 			main(page).getByRole('region', { name: 'Assign a registry schema' })
@@ -330,7 +330,7 @@ test.describe('a collection whose schema override no longer fits', () => {
 		).toHaveCount(1);
 		await expect(
 			main(page).getByRole('region', { name: 'Select this collection' }).locator('pre')
-		).toHaveText(`huron --catalog space-weather checkout ${STORMS}`);
+		).toHaveText(`datalake --catalog space-weather checkout ${STORMS}`);
 		await tabs(page).getByRole('link', { name: 'Metadata', exact: true }).click();
 		await expect(metadata(page)).toContainText(
 			'The collection and catalog schemas conflict. The fields show by their keys.'
@@ -349,10 +349,10 @@ test.describe('a collection whose schema override no longer fits', () => {
 					name: 'Replace the schema override with one that fits the catalog schema'
 				})
 				.locator('pre')
-		).toHaveText(`huron --catalog space-weather set override <override.json> ${STORMS}`);
+		).toHaveText(`datalake --catalog space-weather set override <override.json> ${STORMS}`);
 		await expect(
 			main(page).getByRole('region', { name: 'Remove the schema override' }).locator('pre')
-		).toHaveText(`huron --catalog space-weather unset override ${STORMS}`);
+		).toHaveText(`datalake --catalog space-weather unset override ${STORMS}`);
 		await expect(
 			main(page).getByRole('region', { name: 'Complete the metadata, then publish it' })
 		).toHaveCount(0);

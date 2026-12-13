@@ -42,7 +42,7 @@
     <text x="94" y="180">Valkey</text>
     <text class="detail" x="94" y="200">Shared sessions</text>
     <rect class="card" x="24" y="246" width="140" height="62" rx="10" />
-    <text x="94" y="273">Huron CLI</text>
+    <text x="94" y="273">Datalake CLI</text>
     <text class="detail" x="94" y="293">Huron token</text>
     <rect class="primary" x="196" y="246" width="140" height="62" rx="10" />
     <text x="266" y="273">Huron API</text>

@@ -1,13 +1,25 @@
 # Huron
 
 Huron catalogs raw scientific collections. The API stores the hierarchy, metadata, schemas, grants
-and audit history in PostgreSQL. Use the web console or the `huron` CLI to search, edit metadata,
+and audit history in PostgreSQL. Use the web console or the `datalake` CLI to search, edit metadata,
 manage access and administer catalogs. Both clients support downloads through an optional private reader.
 
 Each catalog selects a registry schema version. A collection can also pin a version and add an
 inline override. Sign in through the company OIDC provider. Administrators can grant roles to LDAP
 groups or directly to a signed-in account. For direct copies into drafts, configure the
 [optional NFS services](docs/operator.md#optional-nfs-directories-and-downloads).
+
+## Start here
+
+| Goal | Guide |
+| --- | --- |
+| Find your first collection | Search by title and check the collection path in the [CLI](docs/cli-quickstart.md) or [web app](docs/web-quickstart.md). |
+| Automate a search or publish metadata | Try the [CLI recipes](docs/cli-recipes.md) and [command reference](web/docs-site/src/content/docs/reference/cli/index.md). |
+| Understand the system | Read [How Huron works](docs/concepts/how-huron-works.md), [search paths](docs/concepts/search.md#the-path-of-a-search) and [architecture](docs/architecture.md). |
+| Make a first change | [Trace a request and add a test](docs/contributing.md). |
+
+Start the [documentation site](#documentation) to explore the [system maps](http://localhost:4321/docs/maps/).
+Then try the [architecture tour](http://localhost:4321/docs/tour/) or the [rollout calculator](http://localhost:4321/docs/scaling/).
 
 ## Deploy an installation
 
@@ -34,9 +46,9 @@ uv run python scripts/devgroups.py scripts/dev-groups.yaml 8082
 make api
 
 # Terminal 3: the CLI
-uv run huron config set api_url http://127.0.0.1:8080
-uv run huron config set issuer http://127.0.0.1:8081/realms/company
-uv run huron login
+uv run datalake config set api_url http://127.0.0.1:8080
+uv run datalake config set issuer http://127.0.0.1:8081/realms/company
+uv run datalake login
 ```
 
 `make migrate` and `make api` read `dev.env`, which holds only the database URL, the API URL and
@@ -115,7 +127,7 @@ organizations:
 
 The `catalog_admin`, `contributor` and `reader` groups hold their role in every catalog of the
 organization, the seeded ones and any you create; a grant on one catalog adds groups to that catalog
-and cannot take an inherited one away. `huron get grants --catalog <catalog>` shows each group's
+and cannot take an inherited one away. `datalake get grants --catalog <catalog>` shows each group's
 source.
 
 The seed loads demo catalogs into `helio` and `geo`. The `noaa` organization starts empty
@@ -124,7 +136,7 @@ At startup the API
 creates the declared organizations that are missing, updates their display names and descriptions
 and makes each role's groups under `groups` exactly their organization-wide groups (an unknown role
 key, or the old `admin_groups`, stops the API at startup); it never deletes an organization you remove
-from the file, it only logs a warning. While the file declares organizations, `huron create org`
+from the file, it only logs a warning. While the file declares organizations, `datalake create org`
 is refused: add an entry here instead. To change the configuration, edit the file and run
 `make app` again, which recreates the API with the new file (or restart `make api`). A key the API
 does not know, such as `organisations:`, a key given twice, `organizations:` with every entry
@@ -163,23 +175,23 @@ The CLI signs in to the same Keycloak and uses the same API. Run it in the repos
 
 ```bash
 uv sync
-uv run huron config set api_url http://127.0.0.1:8080
-uv run huron config set issuer http://127.0.0.1:8081/realms/company
-uv run huron login --device    # open the printed link, sign in as admin, then grant access
-uv run huron whoami
-uv run huron get orgs
+uv run datalake config set api_url http://127.0.0.1:8080
+uv run datalake config set issuer http://127.0.0.1:8081/realms/company
+uv run datalake login --device    # open the printed link, sign in as admin, then grant access
+uv run datalake whoami
+uv run datalake get orgs
 ```
 
-`huron login --browser` uses the loopback flow instead: it opens Keycloak in a browser on this
-machine and receives the answer on `http://127.0.0.1:<random port>/callback`. Plain `huron login`
+`datalake login --browser` uses the loopback flow instead: it opens Keycloak in a browser on this
+machine and receives the answer on `http://127.0.0.1:<random port>/callback`. Plain `datalake login`
 takes the browser when `DISPLAY` is set and the device flow otherwise.
 
 Keycloak remembers who signed in last in a browser, through the web or the CLI. While that session
-lasts, `huron login` signs the CLI in as that account without showing the form, and the device
+lasts, `datalake login` signs the CLI in as that account without showing the form, and the device
 flow's **Grant Access to huron-cli** page does not say who it is. To sign in as someone else, first
 end that session: open http://127.0.0.1:8081/realms/company/protocol/openid-connect/logout and
 choose **Logout**, or sign out of the web and confirm on Keycloak's page. A private window works
-too. `uv run huron whoami` shows who the CLI is.
+too. `uv run datalake whoami` shows who the CLI is.
 
 ### The seeded data
 
@@ -196,13 +208,13 @@ Sign in as `user` and create a collection in a seeded namespace. The new record 
 http://localhost:3000/catalogs/heliophysics/collections/solar-wind.ace.my-run:
 
 ```bash
-uv run huron login --device    # sign in as user
-uv run huron whoami            # subject user
-uv run huron catalog heliophysics
+uv run datalake login --device    # sign in as user
+uv run datalake whoami            # subject user
+uv run datalake catalog heliophysics
 work="$(mktemp -d)"
 printf '{"title": "My run", "description": "Made with the CLI"}\n' > "$work/meta.json"
-uv run huron create collection solar-wind.ace.my-run --metadata "$work/meta.json"
-uv run huron search -q "My run"
+uv run datalake create collection solar-wind.ace.my-run --metadata "$work/meta.json"
+uv run datalake search -q "My run"
 ```
 
 ### The NOAA demo
@@ -330,9 +342,8 @@ has the details.
 
 ## Development
 
-`make gate` runs the full validation gate: ruff, mypy, ty, import-linter, the unit tier with coverage,
-radon, complexipy and the schema-map check. `make test-contract` and `make test-integration` run the
-PostgreSQL-backed tiers.
+`make gate` runs static checks, documentation checks, unit and contract tests with coverage, complexity checks and the schema map check.
+It needs PostgreSQL for the contract tests. `make test-integration` runs the integration tests separately.
 
 Read the [scaling report](docs/proposals/scaling.md) for measured improvements, test limits and deployment choices.
 For isolated search and capacity tests, see the [performance suite](docs/proposals/performance-tests.md#run-the-suite).

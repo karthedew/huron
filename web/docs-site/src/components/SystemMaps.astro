@@ -1,0 +1,115 @@
+---
+import ArchitectureMap from './ArchitectureMap.astro';
+const sections = {catalog: 'Catalog requests', deployment: 'Deployment', code: 'Code dependencies'};
+---
+<div class="maps not-content">
+	<nav aria-label="System maps">
+		{Object.entries(sections).map(([id, title]) => <a href={`#${id}`}>{title}</a>)}
+	</nav>
+	<section id="catalog" data-map>
+		<h2>One catalog, two clients</h2>
+		<p>Follow the green arrows from the browser or CLI. Select a component to see its role and source files.</p>
+		<ArchitectureMap name="catalog" start="web" alt="Huron clients reach the same API and lake. PostgreSQL holds the catalog. Optional services read NFS files and index collections by meaning.">
+			<a href="/docs/tour/">Follow a request step by step →</a>
+		</ArchitectureMap>
+		<p>The lake runs inside the API. Purple arrows show workers that poll PostgreSQL.
+			The <a href="/docs/concepts/architecture/">architecture guide</a> explains which services each site needs.</p>
+	</section>
+	<section id="deployment" data-map>
+		<h2>What changes when Huron scales?</h2>
+		<p>This example combines the scaled Helm configuration with Full monitoring. Select a component to see how it connects.</p>
+		<ArchitectureMap name="deployment" start="api" alt="Helm deploys the API, optional web and index workers. API pods and workers share PostgreSQL. The Collector sends telemetry to GreptimeDB.">
+			<a href="/docs/scaling/">Calculate a rollout budget →</a>
+		</ArchitectureMap>
+		<p>Web replicas share sessions. API replicas each open a connection pool.
+			Compare <a href="/docs/administration/deployment-presets/">deployment presets</a> before you choose the monitoring services.</p>
+	</section>
+	<section id="code" data-map>
+		<h2>Which modules depend on each other?</h2>
+		<p>Each arc groups files in a module. A curve takes the color of the module that imports another file.
+			Select a map to enlarge it.</p>
+		<div class="pair">
+			<figure>
+				<figcaption>Python <span>35 modules · 366 files</span></figcaption>
+				<a href="/docs/diagrams/atlas-python.png">
+					<img loading="lazy" width="1280" height="1280" src="/docs/diagrams/atlas-python.png"
+						alt="Python dependencies between the CLI, API, lake, store adapters and tests" />
+				</a>
+				<p>Start at <strong>lake</strong>. Its operations call store interfaces. The adapters implement those interfaces for memory and PostgreSQL.</p>
+			</figure>
+			<figure>
+				<figcaption>JavaScript and TypeScript <span>34 modules · 301 files</span></figcaption>
+				<a href="/docs/diagrams/atlas-web.png">
+					<img loading="lazy" width="1280" height="1280" src="/docs/diagrams/atlas-web.png"
+						alt="Web dependencies between SvelteKit routes, sign-in, the server API client and tests" />
+				</a>
+				<p>Start at <strong>Web API client</strong>. SvelteKit routes share this code to call Huron with a server-side token.</p>
+			</figure>
+		</div>
+		<p>Taller spikes indicate more complex functions. Dots mark findings to investigate.
+			The large test groups reflect how many modules the tests exercise.</p>
+		<p>These Archify snapshots include tests and generated API types. They show static imports at the time of analysis.
+			The web map omits Svelte templates and some framework imports.
+			<a href="/docs/developers/contributing/">Trace a search through the code →</a></p>
+	</section>
+	<footer><a href="/docs/">← Datalake Docs</a> <span>Diagrams by <a href="https://github.com/tt-a1i/archify">Archify</a></span></footer>
+</div>
+
+<script>
+	const sections = [...document.querySelectorAll<HTMLElement>('[data-map]')];
+	const links = [...document.querySelectorAll<HTMLAnchorElement>('.maps nav a')];
+	function showMap() {
+		const active = sections.find((panel) => '#' + panel.id === location.hash) ?? sections[0];
+		for (const section of sections) section.hidden = section !== active;
+		for (const link of links) {
+			if (link.hash === '#' + active.id) link.setAttribute('aria-current', 'location');
+			else link.removeAttribute('aria-current');
+		}
+	}
+	showMap();
+	window.addEventListener('hashchange', showMap);
+</script>
+
+<style>
+	:global(main:has(.maps)) { --sl-content-width: 98rem; }
+	:global(main:has(.maps) .content-panel) { padding-block: 1rem; }
+	.maps { color-scheme: dark; container-type: inline-size; }
+	:global(:root[data-theme='light']) .maps { color-scheme: light; }
+	section :global(a), footer a { color: var(--sl-color-text-accent); }
+	nav, footer, figcaption {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .25rem .75rem;
+		align-items: center;
+	}
+	nav { border-bottom: 1px solid var(--sl-color-gray-5); }
+	nav a {
+		display: inline-block;
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+		border-bottom: .2rem solid transparent;
+		padding: .55rem .75rem;
+		font-size: .95rem;
+		font-weight: 600;
+	}
+	nav a[aria-current], nav a:hover { color: var(--sl-color-text-accent); border-color: currentColor; }
+	section { scroll-margin-top: 11rem; }
+	h2 { margin-top: 1.25rem; font-size: clamp(1.2rem, 2.5vw, 1.6rem); line-height: 1.25; color: var(--sl-color-white); }
+	p { margin: .6rem 0 1rem; max-width: 80rem; }
+	.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr)); gap: 1rem; }
+	figure { margin: 0; overflow: hidden; border: 1px solid var(--sl-color-gray-5); border-radius: .875rem; }
+	figure a, img { display: block; width: 100%; height: auto; }
+	figure a:focus-visible { outline-offset: -4px; }
+	figure p { margin: 1rem; }
+	figcaption { justify-content: space-between; padding: .75rem 1rem; font-weight: 650; color: var(--sl-color-white); }
+	figcaption span, footer { color: var(--sl-color-gray-2); font-size: .875rem; font-weight: 450; }
+	footer { justify-content: space-between; margin-top: 1.75rem; }
+	@media(max-width: 36rem) {
+		nav { display:grid; grid-template-columns: 1fr 1fr 1fr; gap: .25rem; }
+		nav a { padding: .5rem .1rem; text-align: center; font-size: .85rem; line-height: 1.35; align-content: center; height: 100%; }
+	}
+	@media(forced-colors: active) {
+		nav a { border-color: Canvas; }
+		nav a[aria-current] { border-color: Highlight; }
+	}
+</style>

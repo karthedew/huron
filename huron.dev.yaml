@@ -10,7 +10,7 @@
 #
 # `organizations` present (even `[]`) is managed mode: the API creates and updates these
 # organizations at startup, sets each one's organization-wide role groups to exactly `groups`,
-# refuses `huron create org`, and never deletes an organization that disappears from the list.
+# refuses `datalake create org`, and never deletes an organization that disappears from the list.
 # Remove the whole key for unmanaged mode. `groups` maps the four organization-wide roles to LDAP
 # groups, each optional: org_admin, and catalog_admin, contributor and reader, which every catalog
 # of the organization inherits, existing and future; a grant on one catalog adds to them and cannot

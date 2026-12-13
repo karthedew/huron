@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+	CLI_NAME,
 	CLI_VERBS,
 	cliCommand,
 	cliReferencePath,
@@ -27,13 +28,15 @@ function layoutVerbs(): string[] {
 
 describe('cliCommand', () => {
 	it.each<[CliCommand, string]>([
+		[{ verb: 'login' }, 'datalake login'],
+		[{ verb: 'whoami' }, 'datalake whoami'],
 		[
 			{
 				verb: 'checkout',
 				catalog: 'heliophysics',
 				collection: 'heliophysics.solar-wind.ace.mag-l2-2024'
 			},
-			'huron --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
 		],
 		[
 			{
@@ -41,7 +44,7 @@ describe('cliCommand', () => {
 				catalog: 'heliophysics',
 				collection: 'heliophysics.solar-wind.ace.mag-l1-draft'
 			},
-			'huron --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l1-draft'
+			'datalake --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l1-draft'
 		],
 		[
 			{
@@ -49,7 +52,7 @@ describe('cliCommand', () => {
 				catalog: 'space-weather',
 				collection: 'space-weather.alerts.flare-list-2024'
 			},
-			'huron --catalog space-weather edit meta space-weather.alerts.flare-list-2024'
+			'datalake --catalog space-weather edit meta space-weather.alerts.flare-list-2024'
 		],
 		[
 			{
@@ -57,19 +60,19 @@ describe('cliCommand', () => {
 				catalog: 'space-weather',
 				collection: 'space-weather.alerts.flare-list-2024'
 			},
-			'huron --catalog space-weather publish meta space-weather.alerts.flare-list-2024'
+			'datalake --catalog space-weather publish meta space-weather.alerts.flare-list-2024'
 		],
 		[
 			{ verb: 'set override', catalog: 'adv-cat', collection: 'adv-cat.box.clash' },
-			'huron --catalog adv-cat set override <override.json> adv-cat.box.clash'
+			'datalake --catalog adv-cat set override <override.json> adv-cat.box.clash'
 		],
 		[
 			{ verb: 'unset override', catalog: 'adv-cat', collection: 'adv-cat.box.clash' },
-			'huron --catalog adv-cat unset override adv-cat.box.clash'
+			'datalake --catalog adv-cat unset override adv-cat.box.clash'
 		],
 		[
 			{ verb: 'create collection', catalog: 'heliophysics', namespace: 'heliophysics.fields' },
-			'huron --catalog heliophysics create collection heliophysics.fields.<name>'
+			'datalake --catalog heliophysics create collection heliophysics.fields.<name>'
 		],
 		[
 			{
@@ -78,7 +81,7 @@ describe('cliCommand', () => {
 				parent: 'heliophysics',
 				allowCollections: false
 			},
-			'huron --catalog heliophysics create namespace heliophysics.<name>'
+			'datalake --catalog heliophysics create namespace heliophysics.<name>'
 		],
 		[
 			{
@@ -87,18 +90,21 @@ describe('cliCommand', () => {
 				parent: 'heliophysics.solar-wind',
 				allowCollections: true
 			},
-			'huron --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
+			'datalake --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
 		],
 		[
 			{ verb: 'adm grant', catalog: 'heliophysics', grantee: 'group' },
-			'huron --catalog heliophysics adm grant <role> <ldap-group>'
+			'datalake --catalog heliophysics adm grant <role> <ldap-group>'
 		],
 		[
 			{ verb: 'adm grant', organization: 'helio', grantee: 'group' },
-			'huron adm grant <role> <ldap-group> --org helio'
+			'datalake adm grant <role> <ldap-group> --org helio'
 		],
-		[{ verb: 'create catalog', organization: 'helio' }, 'huron create catalog <name> --org helio'],
-		[{ verb: 'search', catalog: 'heliophysics' }, 'huron --catalog heliophysics search'],
+		[
+			{ verb: 'create catalog', organization: 'helio' },
+			'datalake create catalog <name> --org helio'
+		],
+		[{ verb: 'search', catalog: 'heliophysics' }, 'datalake --catalog heliophysics search'],
 		[
 			{
 				verb: 'search',
@@ -107,7 +113,7 @@ describe('cliCommand', () => {
 				labels: ['mission=ace', 'note=a b'],
 				states: ['active', 'draft']
 			},
-			`huron --catalog heliophysics search -q 'solar wind'\\''s' -l mission=ace -l 'note=a b' --state active --state draft`
+			`datalake --catalog heliophysics search -q 'solar wind'\\''s' -l mission=ace -l 'note=a b' --state active --state draft`
 		]
 	])('writes %o as %s', (command, line) => {
 		expect(cliCommand(command)).toBe(line);
@@ -119,14 +125,14 @@ describe('cliCommand', () => {
 			catalog: 'heliophysics',
 			collection: 'heliophysics.heliophysics.run-1'
 		});
-		expect(line).toBe('huron --catalog heliophysics checkout heliophysics.heliophysics.run-1');
+		expect(line).toBe('datalake --catalog heliophysics checkout heliophysics.heliophysics.run-1');
 		const create = cliCommand({
 			verb: 'create collection',
 			catalog: 'heliophysics',
 			namespace: 'heliophysics.heliophysics'
 		});
 		expect(create).toBe(
-			'huron --catalog heliophysics create collection heliophysics.heliophysics.<name>'
+			'datalake --catalog heliophysics create collection heliophysics.heliophysics.<name>'
 		);
 	});
 });
@@ -146,7 +152,7 @@ describe('quote', () => {
 		expect(quote('=ls')).toBe("'=ls'");
 		expect(quote('=')).toBe("'='");
 		expect(cliCommand({ verb: 'search', catalog: 'heliophysics', q: '=wind' })).toBe(
-			"huron --catalog heliophysics search -q '=wind'"
+			"datalake --catalog heliophysics search -q '=wind'"
 		);
 	});
 
@@ -178,7 +184,7 @@ describe('quote', () => {
 			labels: ['note=\u202eevil', 'line=a\nb']
 		});
 		expect(command).toBe(
-			"huron --catalog heliophysics search -q $'x\\025rm -rf ~ #\\ry' -l $'note=\\342\\200\\256evil' -l $'line=a\\nb'"
+			"datalake --catalog heliophysics search -q $'x\\025rm -rf ~ #\\ry' -l $'note=\\342\\200\\256evil' -l $'line=a\\nb'"
 		);
 		expect(command).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
 	});
@@ -199,7 +205,7 @@ describe('collectionHints', () => {
 		expect(collectionHints(ACTIVE, false)).toEqual([
 			{
 				title: 'Select this collection',
-				command: 'huron --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
+				command: 'datalake --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
 			}
 		]);
 		expect(
@@ -216,7 +222,7 @@ describe('collectionHints', () => {
 			'Assign a registry schema'
 		]);
 		expect(collectionHints(ACTIVE, true)[1].command).toBe(
-			`huron --catalog heliophysics set schema <schema-id> ${ACTIVE.identifier}`
+			`datalake --catalog heliophysics set schema <schema-id> ${ACTIVE.identifier}`
 		);
 	});
 
@@ -239,8 +245,8 @@ describe('collectionHints', () => {
 			'Assign a registry schema'
 		]);
 		expect(hints[1].command).toBe(
-			'huron --catalog space-weather edit meta space-weather.alerts.flare-list-2024\n' +
-				'huron --catalog space-weather publish meta space-weather.alerts.flare-list-2024'
+			'datalake --catalog space-weather edit meta space-weather.alerts.flare-list-2024\n' +
+				'datalake --catalog space-weather publish meta space-weather.alerts.flare-list-2024'
 		);
 	});
 
@@ -263,7 +269,7 @@ describe('collectionHints', () => {
 			'Assign a registry schema'
 		]);
 		expect(lacking[2].command).toBe(
-			'huron --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l1-draft'
+			'datalake --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l1-draft'
 		);
 	});
 
@@ -282,19 +288,19 @@ describe('collectionHints', () => {
 		expect(hints).toEqual([
 			{
 				title: 'Select this collection',
-				command: 'huron --catalog adv-cat checkout adv-cat.box.clash'
+				command: 'datalake --catalog adv-cat checkout adv-cat.box.clash'
 			},
 			{
 				title: 'Replace the schema override with one that fits the catalog schema',
-				command: 'huron --catalog adv-cat set override <override.json> adv-cat.box.clash'
+				command: 'datalake --catalog adv-cat set override <override.json> adv-cat.box.clash'
 			},
 			{
 				title: 'Remove the schema override',
-				command: 'huron --catalog adv-cat unset override adv-cat.box.clash'
+				command: 'datalake --catalog adv-cat unset override adv-cat.box.clash'
 			},
 			{
 				title: 'Assign a registry schema',
-				command: 'huron --catalog adv-cat set schema <schema-id> adv-cat.box.clash'
+				command: 'datalake --catalog adv-cat set schema <schema-id> adv-cat.box.clash'
 			}
 		]);
 		expect(collectionHints({ ...clash, state: 'draft' }, true).map(({ title }) => title)).toEqual([
@@ -341,13 +347,14 @@ describe('cliReferences', () => {
 		expect(CLI_VERBS).toEqual(layoutVerbs());
 	});
 
-	it('links only to reference pages scripts/cli_reference.py wrote', () => {
+	it('uses the same command names as the generated CLI reference', () => {
 		const reference = path.resolve(
 			path.dirname(fileURLToPath(import.meta.url)),
 			'../../docs-site/src/content/docs/reference/cli'
 		);
 		for (const verb of CLI_VERBS) {
-			expect(existsSync(path.join(reference, `${verb}.md`)), `${verb}.md`).toBe(true);
+			const guide = readFileSync(path.join(reference, `${verb}.md`), 'utf8');
+			expect(guide.split('\n')).toContain(`title: ${CLI_NAME} ${verb}`);
 		}
 	});
 
@@ -359,35 +366,36 @@ describe('cliReferences', () => {
 	});
 
 	it('finds the verb after the global options of each command, once each', () => {
-		expect(cliReferences('huron login\nhuron whoami\nhuron login').map((r) => r.verb)).toEqual([
-			'login',
-			'whoami'
-		]);
+		expect(
+			cliReferences('datalake login\ndatalake whoami\ndatalake login').map((r) => r.verb)
+		).toEqual(['login', 'whoami']);
 	});
 
 	it.each<[string, string[]]>([
-		['huron -o json --api-url http://api get orgs', ['get']],
-		['huron --catalog=heliophysics --output=yaml describe catalog x', ['describe']],
-		['huron create catalog <name> --org helio', ['create']],
-		['  huron   adm grant reader g  ', ['adm']]
+		['datalake -o json --api-url http://api get orgs', ['get']],
+		['datalake --catalog=heliophysics --output=yaml describe catalog x', ['describe']],
+		['datalake create catalog <name> --org helio', ['create']],
+		['  datalake   adm grant reader g  ', ['adm']]
 	])('reads %s', (command, verbs) => {
 		expect(cliReferences(command).map((reference) => reference.verb)).toEqual(verbs);
 	});
 
 	it.each([
 		'',
-		'huron',
-		'huron --catalog',
-		'huron --verbose get orgs',
-		'huron nonsense',
+		'datalake',
+		'datalake --catalog',
+		'datalake --verbose get orgs',
+		'datalake nonsense',
 		'ls -l',
-		'echo huron get'
+		'echo datalake get'
 	])('links nothing for %j', (command) => {
 		expect(cliReferences(command)).toEqual([]);
 	});
 
 	it('links every verb the hints use', () => {
 		const commands: CliCommand[] = [
+			{ verb: 'login' },
+			{ verb: 'whoami' },
 			{ verb: 'checkout', catalog: 'c', collection: 'c.x' },
 			{ verb: 'activate collection', catalog: 'c', collection: 'c.x' },
 			{ verb: 'edit meta', catalog: 'c', collection: 'c.x' },

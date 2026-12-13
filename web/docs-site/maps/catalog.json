@@ -1,0 +1,759 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Huron / From catalog to data",
+    "output": ".local/archify/catalog.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "git@github.com:karthedew/huron.git",
+      "revision": "12ef63f84b025ff508887599cffa3506b4a4b3d3",
+      "link_mode": "local-only"
+    },
+    "views": [
+      {
+        "id": "webpath",
+        "label": "Search in the browser",
+        "focus": [
+          "browser",
+          "web",
+          "sessions",
+          "api",
+          "lake",
+          "rules",
+          "store",
+          "db"
+        ],
+        "note": "The session stays on the web server. Huron checks grants before returning visible matches."
+      },
+      {
+        "id": "edit",
+        "label": "Publish from the CLI",
+        "focus": [
+          "cli",
+          "api",
+          "lake",
+          "rules",
+          "store",
+          "db"
+        ],
+        "note": "The CLI sends a version. The lake checks access and schema rules before it commits a revision."
+      },
+      {
+        "id": "access",
+        "label": "Sign in",
+        "focus": [
+          "cli",
+          "browser",
+          "web",
+          "sessions",
+          "api",
+          "broker",
+          "idp"
+        ],
+        "note": "The clients obtain company credentials. The broker verifies the ID token at exchange."
+      },
+      {
+        "id": "hybrid",
+        "label": "Hybrid search",
+        "focus": [
+          "api",
+          "lake",
+          "cache",
+          "model",
+          "store",
+          "db",
+          "worker"
+        ],
+        "note": "PostgreSQL updates text immediately. The worker embeds collection text separately from the search request."
+      },
+      {
+        "id": "raw",
+        "label": "Managed files",
+        "focus": [
+          "cli",
+          "api",
+          "lake",
+          "store",
+          "db",
+          "owner",
+          "reader",
+          "nfs"
+        ],
+        "note": "The owner prepares a directory first. Once access passes, the private reader streams a file through the API."
+      }
+    ],
+    "legend": {
+      "entries": {
+        "database": {
+          "label": "Data stores"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "browser",
+      "type": "frontend",
+      "label": "Browser",
+      "sublabel": "Datalake",
+      "explanation": "Start with a collection, label or keyword. The browser submits the search to SvelteKit. It holds a session ID while the server keeps the Huron token.",
+      "sources": [
+        {
+          "path": "web/src/routes/(app)/search/+page.svelte",
+          "line": 43,
+          "end_line": 55
+        },
+        {
+          "path": "web/src/hooks.server.ts",
+          "line": 44,
+          "end_line": 60
+        },
+        {
+          "path": "web/src/lib/server/oidc.ts",
+          "line": 454,
+          "end_line": 468
+        }
+      ],
+      "pos": [
+        35,
+        215
+      ]
+    },
+    {
+      "id": "web",
+      "type": "backend",
+      "label": "Web app",
+      "sublabel": "SvelteKit server",
+      "explanation": "The server exchanges the company ID token and stores the Huron token. For each protected page it creates an API client for the current session.",
+      "sources": [
+        {
+          "path": "web/src/lib/server/guard.ts",
+          "line": 38,
+          "end_line": 48
+        },
+        {
+          "path": "web/src/lib/server/huron-api.ts",
+          "line": 692,
+          "end_line": 705
+        },
+        {
+          "path": "web/src/hooks.server.ts",
+          "line": 31,
+          "end_line": 41
+        }
+      ],
+      "pos": [
+        261,
+        215
+      ]
+    },
+    {
+      "id": "sessions",
+      "type": "database",
+      "label": "Web sessions",
+      "sublabel": "Memory or Valkey",
+      "explanation": "One process can hold sessions in memory. Web replicas share a Valkey store and secret. A store failure returns a temporary error and preserves the cookie.",
+      "sources": [
+        {
+          "path": "web/src/lib/server/session-provider.ts",
+          "line": 18,
+          "end_line": 35
+        },
+        {
+          "path": "deploy/helm/huron/templates/scaling.yaml",
+          "line": 61,
+          "end_line": 70
+        },
+        {
+          "path": "web/src/hooks.server.ts",
+          "line": 48,
+          "end_line": 60
+        }
+      ],
+      "pos": [
+        32,
+        52
+      ]
+    },
+    {
+      "id": "docs",
+      "type": "frontend",
+      "label": "Public docs",
+      "sublabel": "Astro + Starlight",
+      "explanation": "SvelteKit serves the static documentation and its search index before it checks configuration or sessions. Pagefind searches these pages separately from the scientific catalog.",
+      "sources": [
+        {
+          "path": "web/src/hooks.server.ts",
+          "line": 31,
+          "end_line": 41
+        },
+        {
+          "path": "web/Containerfile",
+          "line": 10,
+          "end_line": 20
+        },
+        {
+          "path": "web/Containerfile",
+          "line": 31,
+          "end_line": 42
+        }
+      ],
+      "pos": [
+        32,
+        351
+      ]
+    },
+    {
+      "id": "cli",
+      "type": "frontend",
+      "label": "Datalake CLI",
+      "sublabel": "Typer client",
+      "explanation": "The CLI exchanges a company ID token directly with the API. It keeps a working copy locally. A version conflict preserves pending edits for review.",
+      "sources": [
+        {
+          "path": "src/huron/applications/cli/login.py",
+          "line": 160,
+          "end_line": 172
+        },
+        {
+          "path": "src/huron/applications/cli/client.py",
+          "line": 47,
+          "end_line": 55
+        },
+        {
+          "path": "src/huron/applications/cli/commands/change.py",
+          "line": 284,
+          "end_line": 300
+        }
+      ],
+      "pos": [
+        261,
+        351
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Huron API",
+      "sublabel": "FastAPI routes",
+      "explanation": "Both clients use the same HTTP contract. A protected request becomes an actor and typed input. The API dispatches to the lake in this process. For managed files it calls the reader after the lake grants access.",
+      "sources": [
+        {
+          "path": "src/huron/applications/api/authorization/actors.py",
+          "line": 16,
+          "end_line": 34
+        },
+        {
+          "path": "src/huron/applications/api/routes/v1/endpoints/collections.py",
+          "line": 111,
+          "end_line": 128
+        },
+        {
+          "path": "src/huron/applications/api/routes/v1/endpoints/storage.py",
+          "line": 66,
+          "end_line": 74
+        }
+      ],
+      "pos": [
+        492,
+        215
+      ]
+    },
+    {
+      "id": "broker",
+      "type": "security",
+      "label": "Token broker",
+      "sublabel": "OIDC exchange",
+      "explanation": "At sign-in the broker inside the API verifies a company token. It uses directory groups when configured and issues a Huron token. Later calls use this bearer token.",
+      "sources": [
+        {
+          "path": "src/huron/applications/api/routes/v1/endpoints/auth.py",
+          "line": 18,
+          "end_line": 32
+        },
+        {
+          "path": "src/huron/core/security/broker/exchange.py",
+          "line": 39,
+          "end_line": 53
+        },
+        {
+          "path": "src/huron/applications/api/runtime.py",
+          "line": 179,
+          "end_line": 196
+        }
+      ],
+      "pos": [
+        492,
+        52
+      ]
+    },
+    {
+      "id": "idp",
+      "type": "external",
+      "label": "Company IdP",
+      "sublabel": "OIDC issuer",
+      "explanation": "The web app and CLI start sign-in with the company provider. The broker obtains the public signing keys from the issuer and can refresh them for a new key ID.",
+      "sources": [
+        {
+          "path": "src/huron/core/security/broker/company.py",
+          "line": 98,
+          "end_line": 115
+        },
+        {
+          "path": "web/src/lib/server/oidc.ts",
+          "line": 454,
+          "end_line": 466
+        },
+        {
+          "path": "src/huron/applications/cli/commands/session.py",
+          "line": 33,
+          "end_line": 48
+        }
+      ],
+      "pos": [
+        260,
+        52
+      ]
+    },
+    {
+      "id": "lake",
+      "type": "backend",
+      "label": "Lake operations",
+      "sublabel": "Inside the API",
+      "explanation": "Organizations contain catalogs. Namespaces group collections. The lake applies access rules, validates a change and saves its audit event in the same transaction. For hybrid search it checks visibility before and after inference.",
+      "sources": [
+        {
+          "path": "src/huron/core/lake/bootstrap.py",
+          "line": 85,
+          "end_line": 103
+        },
+        {
+          "path": "src/huron/core/lake/collections/lifecycle.py",
+          "line": 207,
+          "end_line": 223
+        },
+        {
+          "path": "src/huron/core/lake/discovery/operations.py",
+          "line": 25,
+          "end_line": 40
+        }
+      ],
+      "pos": [
+        720,
+        215
+      ]
+    },
+    {
+      "id": "rules",
+      "type": "security",
+      "label": "Access and schemas",
+      "sublabel": "Grants + JSON Schema",
+      "explanation": "Catalog read access opens a catalog. The create privilege controls draft visibility. For collection validation Huron combines the catalog version, an optional pinned version and an inline override.",
+      "sources": [
+        {
+          "path": "src/huron/core/lake/browse.py",
+          "line": 69,
+          "end_line": 78
+        },
+        {
+          "path": "src/huron/core/security/rbac/authorize.py",
+          "line": 100,
+          "end_line": 113
+        },
+        {
+          "path": "src/huron/core/lake/schemas/registry.py",
+          "line": 83,
+          "end_line": 98
+        }
+      ],
+      "pos": [
+        720,
+        52
+      ]
+    },
+    {
+      "id": "store",
+      "type": "backend",
+      "label": "Metastore",
+      "sublabel": "Store adapters",
+      "explanation": "The lake defines the transaction interface. At startup the API selects a memory store or the PostgreSQL adapters. The adapters share a connection for each transaction.",
+      "sources": [
+        {
+          "path": "src/huron/core/lake/transaction.py",
+          "line": 116,
+          "end_line": 121
+        },
+        {
+          "path": "src/huron/applications/api/runtime.py",
+          "line": 221,
+          "end_line": 236
+        },
+        {
+          "path": "src/huron/core/metastore/postgres.py",
+          "line": 49,
+          "end_line": 63
+        }
+      ],
+      "pos": [
+        738,
+        370
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Records + search index",
+      "explanation": "A database transaction holds the catalog change, audit record and text index update together. PostgreSQL also stores work for embedding and directory workers.",
+      "sources": [
+        {
+          "path": "src/huron/core/metastore/postgres.py",
+          "line": 138,
+          "end_line": 150
+        },
+        {
+          "path": "migrations/versions/0006_indexed_discovery.py",
+          "line": 180,
+          "end_line": 198
+        },
+        {
+          "path": "src/huron/core/metastore/search/postgres.py",
+          "line": 40,
+          "end_line": 59
+        }
+      ],
+      "pos": [
+        730,
+        625
+      ]
+    },
+    {
+      "id": "cache",
+      "type": "database",
+      "label": "API cache",
+      "sublabel": "Local or Valkey",
+      "explanation": "The optional cache can reuse resolved schema documents and query vectors. The caller still checks access. Keep this disposable cache separate from web sessions.",
+      "sources": [
+        {
+          "path": "src/huron/applications/api/caching.py",
+          "line": 14,
+          "end_line": 33
+        },
+        {
+          "path": "src/huron/core/lake/schemas/registry.py",
+          "line": 244,
+          "end_line": 263
+        },
+        {
+          "path": "src/huron/applications/embeddings.py",
+          "line": 59,
+          "end_line": 68
+        }
+      ],
+      "pos": [
+        1003,
+        52
+      ]
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Embedding model",
+      "sublabel": "Hybrid search only",
+      "explanation": "When hybrid ranking needs a query vector, the application calls the configured model over HTTP. If inference fails, search can still match words.",
+      "sources": [
+        {
+          "path": "src/huron/applications/api/search.py",
+          "line": 44,
+          "end_line": 53
+        },
+        {
+          "path": "src/huron/applications/embeddings.py",
+          "line": 47,
+          "end_line": 57
+        },
+        {
+          "path": "src/huron/applications/embeddings.py",
+          "line": 81,
+          "end_line": 99
+        }
+      ],
+      "pos": [
+        1003,
+        312
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Index worker",
+      "sublabel": "Hybrid search only",
+      "explanation": "The worker claims a job from PostgreSQL, sends text for embedding and writes the result for the matching version and lease. A failed attempt can retry.",
+      "sources": [
+        {
+          "path": "src/huron/applications/indexer.py",
+          "line": 33,
+          "end_line": 49
+        },
+        {
+          "path": "src/huron/core/metastore/search/jobs.py",
+          "line": 69,
+          "end_line": 87
+        },
+        {
+          "path": "src/huron/core/metastore/search/jobs.py",
+          "line": 91,
+          "end_line": 103
+        }
+      ],
+      "pos": [
+        1003,
+        504
+      ]
+    },
+    {
+      "id": "owner",
+      "type": "backend",
+      "label": "Directory owner",
+      "sublabel": "Managed storage",
+      "explanation": "The API saves a pending directory request with each new resource on managed storage. One owner per profile polls PostgreSQL, creates the directory on its writable NFS mount and reports Ready or Blocked.",
+      "sources": [
+        {
+          "path": "src/huron/applications/storage/owner.py",
+          "line": 79,
+          "end_line": 98
+        },
+        {
+          "path": "src/huron/core/lake/storage/operations.py",
+          "line": 108,
+          "end_line": 124
+        },
+        {
+          "path": "src/huron/applications/storage/owner.py",
+          "line": 29,
+          "end_line": 47
+        }
+      ],
+      "pos": [
+        475,
+        625
+      ]
+    },
+    {
+      "id": "reader",
+      "type": "backend",
+      "label": "File reader",
+      "sublabel": "Managed storage",
+      "explanation": "The lake checks grants, the storage profile and directory readiness. After the audit record commits, the private reader verifies the directory on its read-only NFS mount. It streams the file through the API.",
+      "sources": [
+        {
+          "path": "src/huron/core/lake/storage/operations.py",
+          "line": 83,
+          "end_line": 96
+        },
+        {
+          "path": "src/huron/applications/api/routes/v1/endpoints/storage.py",
+          "line": 129,
+          "end_line": 138
+        },
+        {
+          "path": "src/huron/applications/storage/reader.py",
+          "line": 78,
+          "end_line": 91
+        }
+      ],
+      "pos": [
+        492,
+        351
+      ]
+    },
+    {
+      "id": "nfs",
+      "type": "database",
+      "label": "NFS volume",
+      "sublabel": "Raw measurements",
+      "explanation": "The directory owner prepares paths. The reader opens a regular file on its read-only mount. Measurements stay on the volume. PostgreSQL holds the corresponding catalog information.",
+      "sources": [
+        {
+          "path": "src/huron/applications/storage/volume.py",
+          "line": 1,
+          "end_line": 17
+        },
+        {
+          "path": "src/huron/applications/storage/files.py",
+          "line": 58,
+          "end_line": 69
+        },
+        {
+          "path": "src/huron/applications/storage/reader.py",
+          "line": 78,
+          "end_line": 91
+        }
+      ],
+      "pos": [
+        492,
+        488
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "browser-web",
+      "from": "browser",
+      "to": "web",
+      "label": "Page request",
+      "variant": "emphasis"
+    },
+    {
+      "id": "web-sessions",
+      "from": "web",
+      "to": "sessions",
+      "label": "Session ID"
+    },
+    {
+      "id": "web-docs",
+      "from": "web",
+      "to": "docs",
+      "label": "/docs"
+    },
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "Bearer token",
+      "variant": "emphasis"
+    },
+    {
+      "id": "cli-api",
+      "from": "cli",
+      "to": "api",
+      "label": "API request",
+      "variant": "emphasis"
+    },
+    {
+      "id": "api-broker",
+      "from": "api",
+      "to": "broker",
+      "label": "Sign-in",
+      "variant": "security"
+    },
+    {
+      "id": "broker-idp",
+      "from": "broker",
+      "to": "idp",
+      "label": "Fetch keys",
+      "variant": "security"
+    },
+    {
+      "id": "api-lake",
+      "from": "api",
+      "to": "lake",
+      "label": "Actor + input",
+      "variant": "emphasis"
+    },
+    {
+      "id": "lake-rules",
+      "from": "lake",
+      "to": "rules",
+      "label": "Validate",
+      "variant": "security"
+    },
+    {
+      "id": "lake-store",
+      "from": "lake",
+      "to": "store",
+      "label": "Transaction",
+      "variant": "emphasis"
+    },
+    {
+      "id": "store-db",
+      "from": "store",
+      "to": "db",
+      "label": "SQL",
+      "variant": "emphasis"
+    },
+    {
+      "id": "lake-cache",
+      "from": "lake",
+      "to": "cache",
+      "label": "If enabled"
+    },
+    {
+      "id": "lake-model",
+      "from": "lake",
+      "to": "model",
+      "label": "Hybrid query"
+    },
+    {
+      "id": "worker-model",
+      "from": "worker",
+      "to": "model",
+      "label": "Embed text"
+    },
+    {
+      "id": "worker-db",
+      "from": "worker",
+      "to": "db",
+      "label": "Lease + save",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-reader",
+      "from": "api",
+      "to": "reader",
+      "label": "If authorized",
+      "variant": "security"
+    },
+    {
+      "id": "reader-nfs",
+      "from": "reader",
+      "to": "nfs",
+      "label": "Read only"
+    },
+    {
+      "id": "owner-nfs",
+      "from": "owner",
+      "to": "nfs",
+      "label": "Create folders"
+    },
+    {
+      "id": "owner-db",
+      "from": "owner",
+      "to": "db",
+      "label": "Poll + update",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One catalog, two clients",
+      "items": [
+        "SvelteKit holds browser tokens on the server.",
+        "The CLI calls FastAPI directly. Both clients reach the same lake operations."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "What stays in PostgreSQL?",
+      "items": [
+        "Catalog records, grants, audit events and searchable text share a database.",
+        "Only managed storage needs the NFS services. File contents stay on the volume."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Explore the repository",
+      "items": [
+        "Choose a component to read its role and see the source files.",
+        "Green arrows trace catalog requests. Purple arrows show workers polling PostgreSQL."
+      ]
+    }
+  ]
+}

@@ -48,7 +48,7 @@
     <text x="270" y="189">Valkey</text>
     <text class="detail" x="270" y="209">Shared sessions</text>
     <rect class="card" x="380" y="162" width="132" height="62" rx="10" />
-    <text x="446" y="189">Huron CLI</text>
+    <text x="446" y="189">Datalake CLI</text>
     <text class="detail" x="446" y="209">Huron token</text>
     <rect class="card" x="556" y="162" width="136" height="62" rx="10" />
     <text x="624" y="189">API cache</text>

@@ -1,4 +1,4 @@
-"""The namespace tree of a catalog with its collections as leaves, for ``huron tree``."""
+"""The namespace tree of a catalog with its collections as leaves, for ``datalake tree``."""
 
 from __future__ import annotations
 

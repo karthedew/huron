@@ -1,4 +1,4 @@
-"""``huron get <noun>``: list organizations, catalogs, namespaces, collections and more."""
+"""``datalake get <noun>``: list organizations, catalogs, namespaces, collections and more."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ ORGANIZATION_ROLES = ("org_admin", "catalog_admin", "contributor", "reader")
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron get`` under the help panel ``panel``."""
+    """Add ``datalake get`` under the help panel ``panel``."""
     app.add_typer(get_app, name="get", rich_help_panel=panel)
 
 
@@ -132,14 +132,14 @@ def get_namespaces(
     if rows:
         say(
             ctx,
-            "To list the collections in a namespace, run `huron get collections <namespace>`."
+            "To list the collections in a namespace, run `datalake get collections <namespace>`."
             f" To see the full tree, run `{tree_command(ctx, target.catalog)}`",
         )
     else:
         say(
             ctx,
             "There are no namespaces here."
-            " To create one, run `huron create namespace <identifier>`",
+            " To create one, run `datalake create namespace <identifier>`",
         )
 
 
@@ -166,13 +166,13 @@ def get_collections(
     listed = list(rows)
     show_list(ctx, listed, COLLECTION_COLUMNS)
     if listed:
-        say(ctx, "To select a collection, run `huron checkout <COLLECTION>`")
+        say(ctx, "To select a collection, run `datalake checkout <COLLECTION>`")
     else:
         say(
             ctx,
             "There are no collections here."
             f" To see the full catalog, run `{tree_command(ctx, catalog)}`."
-            " To create a collection, run `huron create collection <identifier>`",
+            " To create a collection, run `datalake create collection <identifier>`",
         )
 
 

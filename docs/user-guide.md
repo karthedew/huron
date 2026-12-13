@@ -1,16 +1,19 @@
 # User guide
 
-The [glossary](#glossary) at the end defines the Huron terms that this guide uses. This guide tells
-you what to do. For the reasons, read [How Huron works](concepts/how-huron-works.md) and the other
-concept pages.
+For a first visit, use the [CLI quickstart](cli-quickstart.md) or [find a collection in the browser](web-quickstart.md).
+Try [CLI recipes](cli-recipes.md) for scripts and a publishing exercise.
+See the [glossary](#glossary) for Huron terms and [How Huron works](concepts/how-huron-works.md) for the catalog model.
 
 ## Logging in
 
+Ask your administrator for the API address, issuer and CLI client ID. Replace the example settings with these values.
+
 ```bash
-huron config set api_url https://huron.apps.example.org
-huron config set issuer https://login.example.org/realms/company
-huron login            # use --device or --browser to choose the login flow
-huron whoami           # account ID, groups and current roles
+datalake config set api_url https://huron.apps.example.org
+datalake config set issuer https://login.example.org/realms/company
+datalake config set client_id huron-cli
+datalake login            # use --device or --browser to choose the login flow
+datalake whoami           # account ID, groups and current roles
 ```
 
 The CLI keeps your tokens in `~/.local/state/huron/tokens.json` (mode 0600) and renews them
@@ -18,10 +21,9 @@ automatically.
 
 ## Finding your way
 
-Huron works like `oc`. One catalog is current, as one project is current in OpenShift.
-Identifiers are relative to the current catalog. One organization is current too. The CLI lists
-catalogs in the current organization and creates them there. `huron --help` groups the commands by
-their purpose:
+The Datalake CLI remembers your current organization and catalog.
+Identifiers are relative to the current catalog. The CLI lists catalogs in the current organization and creates them there.
+Run `datalake --help` to see the commands in each group.
 
 | Panel | Commands | Purpose |
 | --- | --- | --- |
@@ -31,43 +33,47 @@ their purpose:
 | Administration | `adm` | manage grants and registry schemas |
 | Settings | `login`, `logout`, `whoami`, `config` | who you are and the configuration of the CLI |
 
+Choose an organization from `datalake org`, then a catalog from `datalake catalog`.
+Use their names in place of `helio` and `heliophysics`. Run `datalake tree` to find the paths in your catalog.
+
 ```bash
-huron org                          # the organizations you can see; * marks the current one
-                                   # (deleting it with huron delete org clears it)
-huron org helio                    # make helio current (clears a current catalog of another org)
-huron catalog                      # the current organization's catalogs, * on the current one,
-                                   # and the current collection
-huron catalog heliophysics         # make heliophysics current, and its organization too
-huron get catalogs                 # the current organization's catalogs, as a plain listing
-huron get catalogs -A              # every organization's catalogs (--org <name> for another one)
-huron tree                         # its namespaces, with every collection as a leaf
-huron get collections              # every collection in the catalog
-huron get collections solar-wind   # only those directly in solar-wind
-huron checkout                     # choose a collection namespace by namespace
-huron get meta                     # published metadata and your local draft
+datalake org                             # visible organizations, with * beside the current one
+datalake org helio                       # select helio and clear a catalog from another organization
+datalake catalog                         # catalogs in this organization and the current collection
+datalake catalog heliophysics            # select heliophysics and its organization
+datalake get catalogs                    # list catalogs in the current organization
+datalake get catalogs -A                 # list catalogs in all visible organizations
+datalake tree                            # show namespaces and collections in the current catalog
+datalake get collections                 # every collection in the catalog
+datalake get collections solar-wind.ace  # only those directly in ace
+datalake checkout                        # choose a collection namespace by namespace
+datalake get meta                        # published metadata and your local draft
 ```
 
-`huron tree` prints the full identifier of each collection. You can copy that identifier into
-`huron checkout <identifier>`, also while another catalog is current. When an identifier names
+Use `datalake get catalogs --org <name>` for a single organization.
+If you delete the current organization with `datalake delete org`, the CLI clears that selection.
+
+`datalake tree` prints the full identifier of each collection. You can copy that identifier into
+`datalake checkout <identifier>`, also while another catalog is current. When an identifier names
 nothing in the current catalog, the CLI resolves it as written.
 
-Without an identifier, `huron checkout` asks you to choose, one level at a time: a namespace
+Without an identifier, `datalake checkout` asks you to choose, one level at a time: a namespace
 (shown as `name/`), a collection in it, or `..` for the level above. This prompt needs a terminal.
 In a script, name the collection.
 
 ## Finding things
 
 ```bash
-huron get namespaces                    # the top level of the current catalog
-huron get namespaces solar-wind         # its children
-huron find "solar wind" --org helio    # ranks all visible object types
-huron search -q "parker" -l site=a      # searches the current catalog
-huron describe collection solar-wind.run7
-huron get log solar-wind.run7
+datalake get namespaces                   # the top level of the current catalog
+datalake get namespaces solar-wind        # its children
+datalake find "solar wind" --org helio    # ranks all visible object types
+datalake search -q "MAG" -l mission=ace      # searches the current catalog
+datalake describe collection solar-wind.ace.mag-l2-2024
+datalake get log solar-wind.ace.mag-l2-2024
 ```
 
 To work in another catalog and keep the current one, put `--catalog <name>` before the command, as
-in `huron --catalog <name> get collections`. `huron catalog` shows the
+in `datalake --catalog <name> get collections`. `datalake catalog` shows the
 organization of that catalog. The saved catalog does not change.
 
 [How search works](concepts/search.md) tells what a search matches and which collections it finds.
@@ -119,17 +125,26 @@ Organization and platform administrators can publish a schema for the selected o
 Select **Version history** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
 **Used by** shows visible catalog assignments and direct collection pins within one organization.
 
-For example, to revise an independent base at v1, copy its ID from the listing.
-Edit the exported file before you preview it. Publish only after you check the preview.
+To revise an independent base at v1, replace `OLD_VERSION_ID` with its ID from the listing.
 
 ```sh
-huron get schemas helio --name measurements --latest
-huron -o json describe schema VERSION_ID --authored > schema.json
-huron adm publish schema helio measurements schema.json --expected-version 1 --preview
-huron adm publish schema helio measurements schema.json --expected-version 1
-huron describe schema VERSION_ID --changes
-huron describe schema VERSION_ID --previous OTHER_VERSION_ID
-huron find "" --org helio --schema-id VERSION_ID --drafts
+datalake get schemas helio --name measurements --latest
+datalake -o json describe schema OLD_VERSION_ID --authored > schema.json
+```
+
+Edit `schema.json`, preview the version and check the changes before publishing.
+
+```sh
+datalake adm publish schema helio measurements schema.json --expected-version 1 --preview
+datalake adm publish schema helio measurements schema.json --expected-version 1
+```
+
+Replace `NEW_VERSION_ID` with the ID of v2. The final command finds assignments to the old version.
+
+```sh
+datalake describe schema NEW_VERSION_ID --changes
+datalake describe schema NEW_VERSION_ID --previous OLD_VERSION_ID
+datalake find "" --org helio --schema-id OLD_VERSION_ID --drafts
 ```
 
 To retain a parent, pass `--extends PARENT_ID` on both commands. Omit it for an independent base.
@@ -146,22 +161,26 @@ Choose a role and enter the exact group name or Huron account ID. Get the ID fro
 
 ## Service features
 
-Open **Account** or run `huron get capabilities` to check how your service assigns roles and whether it supports file downloads.
-These settings apply to the service. Run `huron whoami` to see your own account ID and roles.
+Open **Account** or run `datalake get capabilities` to check how your service assigns roles and whether it supports file downloads.
+These settings apply to the service. Run `datalake whoami` to see your own account ID and roles.
 With internal assignments, copy the ID from **Account** and give it to your organization administrator.
 For OIDC group assignments, ask the administrator for the correct group. Sign in again after the group changes.
 
 ## Who has access
 
-Huron grants roles to groups and accounts. `huron whoami` shows your account ID, groups and effective
-roles. These commands show the assignments by scope:
+Run `datalake whoami` to check your account ID, groups and roles.
+In directory mode, administrators can grant roles to groups and accounts.
+In `oidc_groups` mode, use group grants only.
+In `internal` mode, use account grants. Users without management access can see only their own assignments.
+
+Choose the commands that match your [assignment source](concepts/access-and-roles.md).
 
 ```bash
-huron get grants                        # the current catalog
-huron get grants --catalog geoscience   # another one
-huron get grants --org helio            # the organization-wide groups of each role
-huron get user-grants --catalog geoscience
-huron get user-grants --org helio
+datalake get grants                        # the current catalog
+datalake get grants --catalog heliophysics   # a named catalog
+datalake get grants --org helio            # the organization-wide groups of each role
+datalake get user-grants --catalog heliophysics
+datalake get user-grants --org helio
 ```
 
 For a catalog, the command prints one row for each role and group, with the `SOURCE` of the group:
@@ -175,12 +194,12 @@ A group can show two times for one role, one time for each source. The grants of
 groups. They cannot exclude a group that the catalog inherits from its organization. Thus a catalog
 that must stay restricted has its own groups and no organization-wide readers.
 
-`huron -o json get grants` (or `-o yaml`) gives the same rows with the fields `role`, `group` and
+`datalake -o json get grants` (or `-o yaml`) gives the same rows with the fields `role`, `group` and
 `scope`. `--org` prints the groups of the organization for `org_admin`, `catalog_admin`,
 `contributor` and `reader`.
 
-To request a direct grant, sign in and give your `user_id` from `huron whoami` to an administrator.
-For example, an Org Admin can run `huron adm grant reader --user <user-id> --org helio`.
+To request a direct grant, sign in and give your `user_id` from `datalake whoami` to an administrator.
+For example, an Org Admin can run `datalake adm grant reader --user <user-id> --org helio`.
 The next request uses this grant. LDAP membership changes take effect at the next exchange.
 
 [Access and roles](concepts/access-and-roles.md) explains which roles each administrator can grant.
@@ -206,22 +225,26 @@ After a change to your groups, sign out and sign in again.
 The editor shows the latest values beside your changes. Review both before saving.
 The CLI keeps your draft when its version no longer matches. Older drafts without a version also need review.
 
-1. Run `huron -o json get meta` to compare your draft with the published fields.
-2. Run `huron describe collection` to check the revision. Confirm it matches the version in the conflict message.
+1. Run `datalake -o json get meta` to compare your draft with the published fields.
+2. Run `datalake describe collection` to check the revision. Confirm it matches the version in the conflict message.
 3. Save the complete merged metadata object in `reviewed.json`. Keep the other person's changes.
-4. Run `huron edit meta --file reviewed.json --reviewed-version 4`. Replace `4` with the version you reviewed.
-5. Run `huron validate meta` and then `huron publish meta`.
+4. Run `datalake edit meta --file reviewed.json --reviewed-version 4`. Replace `4` with the version you reviewed.
+5. Run `datalake validate meta` and then `datalake publish meta`.
 
 ## Creating a collection
 
+Select a catalog where you have Contributor access. Choose a namespace that allows collections and an unused name.
+In this example, `solar-wind.ace` is the namespace and `run7` is the new name.
+
 ```bash
-huron create collection solar-wind.run7
+datalake create collection solar-wind.ace.run7
 ```
 
 Huron reserves the name and prompts for metadata. It validates the metadata before activation
 and selects the new collection. Use `--metadata file.json` to supply metadata without a prompt.
 Use `--schema <id>` to pin a registry version. Use `--draft` to defer activation.
-When the draft satisfies the schema, run `huron activate collection`.
+For managed storage, pending or blocked directories also defer activation.
+When the metadata is valid and any required directory is ready, run `datalake activate collection`.
 
 [The collection lifecycle](concepts/how-huron-works.md#the-collection-lifecycle) explains the
 states of a collection.
@@ -233,16 +256,19 @@ Compare your local draft with the published metadata before you retry.
 
 ## Editing metadata
 
+Check your draft before changing schema rules.
+`datalake set override`, `datalake set schema` and `datalake unset schema` also publish any local metadata draft.
+
 ```bash
-huron get meta           # the published metadata and your draft
-huron edit meta          # walk through the fields again (--from-scratch starts empty)
-huron edit meta --file metadata.json   # take the draft from a JSON document, nothing asked
-huron validate meta
-huron publish meta       # updates the catalog
-huron set override extra-fields.json   # add fields required for this collection only
-huron unset override
-huron set schema <id>    # pin an exact registry version
-huron unset schema       # clear the pin and keep the inline override
+datalake get meta           # the published metadata and your draft
+datalake edit meta          # walk through the fields again (--from-scratch starts empty)
+datalake edit meta --file metadata.json   # take the draft from a JSON document, nothing asked
+datalake validate meta
+datalake publish meta       # updates the catalog
+datalake set override extra-fields.json   # add fields required for this collection only
+datalake unset override
+datalake set schema <id>    # pin an exact registry version
+datalake unset schema       # clear the pin and keep the inline override
 ```
 
 [Metadata and schemas](concepts/metadata-and-schemas.md) explains the schemas, the overrides and
@@ -250,31 +276,38 @@ what Huron does when metadata does not match its schema.
 
 ## Files on managed storage
 
-Open **Files** on a collection to check its directory. **Pending** means that the owner is preparing the directory.
-For **Blocked**, give the operation ID to your administrator. Collections without a storage binding have no Files action.
+When you create a draft on managed storage, the API requests a directory.
+The [directory owner](architecture.md#managed-nfs-directories) creates it on a writable NFS mount.
+Check the directory status on **Overview**.
 
-When the directory is **Ready**, contributors in the writer group can copy data to the relative path on their NFS mount.
-This includes drafts. A Huron role alone gives no direct write access.
+- **Pending** — Open **Storage** and select **Refresh status** to check again.
+- **Blocked** — Open **Storage** and give the operation ID to your storage administrator.
+- **Ready** — Open **Files** to list the contents. Contributors can also copy the relative path under **Contributor access**.
+
+If neither action appears, the collection has no managed directory.
+To copy data into a ready directory, use the relative path on your writable NFS mount.
+You must belong to the writer group. You can copy data while the collection is still a draft.
 Use group-readable files and traversable directories. Ask the file owner to correct a private file.
 Copying can preserve private permissions. Huron leaves your files unchanged.
 
 Readers can list and download files from active and incomplete collections. Contributors and administrators can also open drafts.
-Use **Files** or select the catalog in the CLI and run these commands.
+Use **Files** or select the catalog in the CLI. Replace `sun` and `psp.fields.run042` with your catalog and collection.
+List the files first. Use a directory and filename from the results for `--path`.
 
 ```sh
-huron catalog sun
-huron get files psp.fields.run042
-huron get files psp.fields.run042 --path measurements
-huron get files psp.fields.run042 --path measurements/run.csv --save-to run.csv
+datalake catalog sun
+datalake get files psp.fields.run042
+datalake get files psp.fields.run042 --path measurements
+datalake get files psp.fields.run042 --path measurements/run.csv --save-to run.csv
 ```
 
-Choose a new local filename. Downloads use the reader service. You need no NFS mount.
+Choose a new local filename. The reader service opens the file on a read-only NFS mount. The API sends the bytes to your client.
 The directory is live. Activation does not freeze the files. Check with the contributor before using a file during a copy.
 
 ## Deleting
 
 Huron blocks deletion of resources with reserved directories. For a collection without a storage binding,
-`huron delete collection solar-wind.run7` removes the catalog record. Raw data, storage permissions
+`datalake delete collection solar-wind.ace.run7` removes the catalog record. Raw data, storage permissions
 and audit history survive. A Contributor can delete a collection they created with their account.
 A Catalog Admin can also delete records created before Huron recorded account IDs.
 
@@ -303,7 +336,7 @@ An error prints `error: <message> [<code>]` and often a `hint:` line.
 | catalog | A tree of namespaces and collections in one organization, with one metadata schema. One catalog is current in the CLI, and identifiers are relative to it. |
 | namespace | A level in a catalog. A namespace holds other namespaces. It can hold collections when it allows them (`--allow-collections`). |
 | collection | A record that describes raw data. Each collection belongs to one namespace. |
-| identifier | The full name of a namespace or a collection: the catalog, the namespaces and the name, with dots between them, as in `heliophysics.solar-wind.run7`. |
-| current collection | The collection selected with `huron checkout`. Metadata commands use it when you omit an identifier. |
+| identifier | The full name of a namespace or a collection: the catalog, the namespaces and the name, with dots between them, as in `heliophysics.solar-wind.ace.run7`. |
+| current collection | The collection selected with `datalake checkout`. Metadata commands use it when you omit an identifier. |
 | metadata draft | A local document that you can edit and validate before you publish it. |
 | schema pin | The exact registry version selected for one collection, in addition to its catalog requirements. |

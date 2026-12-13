@@ -43,7 +43,7 @@ planetary                                    catalog (org noaa), "Planetary K-in
 Nobody is granted a role on the catalog itself. `huron.dev.yaml` declares `noaa` with
 `groups.reader: [noaa-readers]` (and `groups.org_admin: [noaa-org-admins]`), and every catalog of
 `noaa` inherits those groups, so `noaa-readers` reads `planetary` as soon as it exists.
-`huron get grants --catalog planetary` lists the group with the source `organization noaa`. On
+`datalake get grants --catalog planetary` lists the group with the source `organization noaa`. On
 the dev stack the user `user` (password `user`) is in that group.
 
 The catalog's `huron-base` schema validates each collection's metadata:
@@ -75,9 +75,9 @@ JSON snapshot are downloaded again on every run. Keep the raw directory outside 
 in `noaa`, which means a platform admin or a member of `noaa-org-admins`:
 
 ```bash
-huron config set api_url http://127.0.0.1:8080
-huron config set issuer http://127.0.0.1:8081/realms/company
-huron login                 # browser; or: huron login --device
+datalake config set api_url http://127.0.0.1:8080
+datalake config set issuer http://127.0.0.1:8081/realms/company
+datalake login                 # browser; or: datalake login --device
 ```
 
 On the dev stack (`make app`) you can log in without a browser with `scripts/dev-login.sh`: it
@@ -99,26 +99,26 @@ examples/noaa/load.sh /path/to/raw
 The loader reads product URLs and coverage from `manifest.json`. It does not open the data files.
 It creates missing catalogs, namespaces and collections. For existing collections, it compares
 the published metadata with the product description. It publishes changed descriptions through
-`huron edit meta`, `huron validate meta` and `huron publish meta`.
+`datalake edit meta`, `datalake validate meta` and `datalake publish meta`.
 
 With the same manifest, a second run leaves the revisions unchanged.
 
 You can change the defaults with `ORG` (`noaa`) and `CATALOG` (`planetary`), set `HURON` to the
-command that runs the CLI (default `uv run --quiet --project <repo> huron`), and set `TREE=0` to
-skip the closing `huron tree`.
+command that runs the CLI (default `uv run --quiet --project <repo> datalake`), and set `TREE=0` to
+skip the closing `datalake tree`.
 
 ## Browse
 
 ```bash
-huron org noaa
-huron catalog planetary                 # make it current; `huron catalog` lists noaa's catalogs
-huron describe catalog
-huron tree
-huron get collections
-huron get collections k-index.quarterly
-huron describe collection k-index.snapshots.3-hour
-huron get meta k-index.quarterly.2025-q4    # the published metadata
-huron search -l product=daily-geomagnetic-data -l status=complete
+datalake org noaa
+datalake catalog planetary                 # make it current; `datalake catalog` lists noaa's catalogs
+datalake describe catalog
+datalake tree
+datalake get collections
+datalake get collections k-index.quarterly
+datalake describe collection k-index.snapshots.3-hour
+datalake get meta k-index.quarterly.2025-q4    # the published metadata
+datalake search -l product=daily-geomagnetic-data -l status=complete
 ```
 
 The storage provider keeps the bytes and controls access. The optional local NOAA download stays

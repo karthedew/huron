@@ -50,6 +50,7 @@ def test_get_lists_plural_nouns_and_hides_singular_aliases(
     browsable: Cli, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = help_text(browsable, capsys, "get")
+    assert "Usage: datalake get [OPTIONS]" in text
     for noun in ("orgs", "catalogs", "namespaces", "collections", "user-grants", "log", "schemas"):
         assert re.search(rf"^│ {noun}\s", text, re.MULTILINE), noun
     for alias in ("org", "catalog", "namespace", "collection", "file", "schema", "grant"):
@@ -80,7 +81,7 @@ def test_get_namespaces_hints_at_the_next_step(browsable: Cli) -> None:
     browsable.ok("catalog", "heliophysics")
     listing = browsable.ok("get", "namespaces").stdout
     assert "heliophysics.archive" in listing and "heliophysics.solar-wind" in listing
-    assert "huron get collections <namespace>" in listing and "huron tree" in listing
+    assert "datalake get collections <namespace>" in listing and "datalake tree" in listing
     rows = json.loads(browsable.ok("-o", "json", "get", "namespaces", "solar-wind").stdout)
     assert [row["identifier"] for row in rows] == ["heliophysics.solar-wind.l0"]
 
@@ -89,7 +90,7 @@ def test_get_collections_in_a_namespace_or_the_whole_catalog(browsable: Cli) -> 
     browsable.ok("catalog", "heliophysics")
     direct = browsable.ok("get", "collections", "solar-wind").stdout
     assert RUN7 in direct and DAILY not in direct
-    assert "To select a collection, run `huron checkout <COLLECTION>`" in direct
+    assert "To select a collection, run `datalake checkout <COLLECTION>`" in direct
     everything = browsable.ok("get", "collections").stdout
     assert RUN7 in everything and DAILY in everything and "draft" in everything
     rows = json.loads(browsable.ok("-o", "json", "get", "collections").stdout)
@@ -102,13 +103,13 @@ def test_get_hints_fit_an_empty_listing(browsable: Cli) -> None:
     browsable.login_as("bob")
     browsable.ok("catalog", "spare")
     namespaces = browsable.ok("get", "namespaces").stdout
-    assert "huron create namespace <identifier>" in namespaces
-    assert "huron get collections <namespace>" not in namespaces
+    assert "datalake create namespace <identifier>" in namespaces
+    assert "datalake get collections <namespace>" not in namespaces
     collections = browsable.ok("get", "collections").stdout
-    assert "huron create collection <identifier>" in collections
-    assert "huron checkout" not in collections
+    assert "datalake create collection <identifier>" in collections
+    assert "datalake checkout" not in collections
     archive = browsable.ok("get", "collections", "heliophysics.archive").stdout
-    assert "huron checkout" not in archive and "huron --catalog heliophysics tree" in archive
+    assert "datalake checkout" not in archive and "datalake --catalog heliophysics tree" in archive
 
 
 def test_full_identifiers_of_another_catalog_are_found(browsable: Cli) -> None:
@@ -138,7 +139,7 @@ def test_a_missing_identifier_names_what_was_tried(browsable: Cli) -> None:
     assert "relative to the current catalog spare" in missing.stderr
     nowhere = browsable.run("get", "namespaces", "nowhere")
     assert nowhere.exit_code == 5 and "spare.nowhere or nowhere" in nowhere.stderr
-    assert "huron --catalog heliophysics tree" in missing.stderr
+    assert "datalake --catalog heliophysics tree" in missing.stderr
     assert "no catalog nowhere" not in nowhere.stderr
 
 
@@ -153,27 +154,27 @@ def test_a_missing_relative_identifier_hints_at_a_tree_command_that_works(
     assert override.exit_code == 5
     hint = hint_of(override.stderr)
     assert "catalog heliophysics, which `--catalog` selects" in hint
-    assert "run `huron --catalog heliophysics tree`" in hint
+    assert "run `datalake --catalog heliophysics tree`" in hint
     browsable.ok("catalog", "heliophysics")
     saved = hint_of(browsable.run("checkout", "solar-wind.nope").stderr)
-    assert "the current catalog heliophysics" in saved and "run `huron tree`" in saved
+    assert "the current catalog heliophysics" in saved and "run `datalake tree`" in saved
     same = hint_of(browsable.run("--catalog", "heliophysics", "checkout", "x.nope").stderr)
-    assert "run `huron tree`" in same and "--catalog" not in same
+    assert "run `datalake tree`" in same and "--catalog" not in same
 
 
 def test_a_missing_full_identifier_hints_at_its_catalog(browsable: Cli) -> None:
     unknown = browsable.run("checkout", "nope.x.y")
     assert unknown.exit_code == 5
     assert hint_of(unknown.stderr) == (
-        "hint: the API found no catalog nope. To list the catalogs, run `huron get catalogs -A`"
+        "hint: the API found no catalog nope. To list the catalogs, run `datalake get catalogs -A`"
     )
     known = browsable.run("describe", "collection", "heliophysics.solar-wind.nope")
     assert known.exit_code == 5
     assert hint_of(known.stderr) == (
-        "hint: to see catalog heliophysics, run `huron --catalog heliophysics tree`"
+        "hint: to see catalog heliophysics, run `datalake --catalog heliophysics tree`"
     )
     parent = browsable.run("get", "namespaces", "nope")
-    assert hint_of(parent.stderr) == "hint: to list the catalogs, run `huron get catalogs -A`"
+    assert hint_of(parent.stderr) == "hint: to list the catalogs, run `datalake get catalogs -A`"
 
 
 def test_a_failed_catalog_lookup_keeps_the_not_found_error(
@@ -197,7 +198,7 @@ def test_a_failed_catalog_lookup_keeps_the_not_found_error(
 def test_a_missing_catalog_hints_at_the_catalog_list(browsable: Cli, argv: tuple[str, ...]) -> None:
     missing = browsable.run(*argv, "nope")
     assert missing.exit_code == 5
-    assert hint_of(missing.stderr) == "hint: to list the catalogs, run `huron get catalogs -A`"
+    assert hint_of(missing.stderr) == "hint: to list the catalogs, run `datalake get catalogs -A`"
 
 
 @pytest.mark.parametrize("argv", [(), ("get",), ("describe",), ("create",), ("adm",), ("set",)])
@@ -228,7 +229,7 @@ def test_tree_shows_namespaces_and_collections(browsable: Cli) -> None:
     assert "archive/  (no collections)" in text
     assert "solar-wind/  (collections allowed)" in text and "l0/" in text
     assert f"{RUN7}  active" in text and f"{DAILY}  draft" in text
-    assert "huron checkout <COLLECTION>" in text
+    assert "datalake checkout <COLLECTION>" in text
     assert text.index("solar-wind/") < text.index("l0/") < text.index(DAILY)
 
 
@@ -260,7 +261,7 @@ def test_tree_of_a_subtree(browsable: Cli) -> None:
 def test_tree_of_an_empty_catalog(browsable: Cli) -> None:
     browsable.login_as("bob")
     table = browsable.ok("--catalog", "spare", "tree").stdout
-    assert table.splitlines()[0] == "spare" and "huron create namespace" in table
+    assert table.splitlines()[0] == "spare" and "datalake create namespace" in table
     tree = json.loads(browsable.ok("--catalog", "spare", "-o", "json", "tree").stdout)
     assert tree == {"catalog": "spare", "namespace": None, "collections": [], "namespaces": []}
 
@@ -281,7 +282,7 @@ def test_describe_namespace(browsable: Cli) -> None:
 def test_catalog_without_a_selection_says_how_to_choose(browsable: Cli) -> None:
     shown = browsable.ok("catalog").stdout
     assert "There is no current catalog" in shown
-    assert "heliophysics" in shown and "To select a catalog, run `huron catalog <name>`" in shown
+    assert "heliophysics" in shown and "To select a catalog, run `datalake catalog <name>`" in shown
     context = json.loads(browsable.ok("-o", "json", "catalog").stdout)
     assert [row["name"] for row in context.pop("catalogs")] == ["heliophysics"]
     assert context == {
@@ -299,7 +300,7 @@ def test_catalog_without_a_selection_still_reports_the_checked_out_collection(
     browsable.ok("checkout", "solar-wind.run7")
     browsable.configure(current_catalog=None)
     shown = browsable.ok("catalog").stdout
-    assert "There is no current catalog" in shown and "huron catalog <name>" in shown
+    assert "There is no current catalog" in shown and "datalake catalog <name>" in shown
     assert f"Current collection: {RUN7}" in shown and "in catalog heliophysics" in shown
 
 
@@ -369,10 +370,10 @@ def test_checkout_without_an_identifier_needs_a_terminal_and_a_catalog(browsable
     browsable.prompter.interactive = False
     refused = browsable.run("checkout")
     assert refused.exit_code == 2
-    assert "huron tree" in refused.stderr and "huron checkout <identifier>" in refused.stderr
+    assert "datalake tree" in refused.stderr and "datalake checkout <identifier>" in refused.stderr
     browsable.prompter.interactive = True
     as_json = browsable.run("-o", "json", "checkout")
-    assert as_json.exit_code == 2 and "huron tree" in as_json.stderr
+    assert as_json.exit_code == 2 and "datalake tree" in as_json.stderr
     assert browsable.prompter.asked == []
 
 
@@ -421,7 +422,7 @@ def test_old_spellings_are_usage_errors(browsable: Cli, argv: tuple[str, ...]) -
 def test_hints_name_only_current_spellings() -> None:
     root = Path(__file__).resolve().parents[3] / "src" / "huron" / "applications" / "cli"
     old = re.compile(
-        r"huron (catalog use|catalog list|namespace |collection |meta |acl |platform |"
+        r"datalake (catalog use|catalog list|namespace |collection |meta |acl |platform |"
         r"org (list|create|delete|describe|grants?|revoke)\b|schema |check\b|files\b|log\b)"
     )
     offenders = [

@@ -1,4 +1,4 @@
-"""``huron describe <noun>``: one organization, catalog, namespace, collection or schema."""
+"""``datalake describe <noun>``: one organization, catalog, namespace, collection or schema."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ describe_app = typer.Typer(
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron describe`` under the help panel ``panel``."""
+    """Add ``datalake describe`` under the help panel ``panel``."""
     app.add_typer(describe_app, name="describe", rich_help_panel=panel)
 
 
@@ -82,7 +82,7 @@ def describe_schema(
     """Show a schema version, its document or its changes.
 
     To start a new version, save the authored document with
-    `huron -o json describe schema ID --authored > schema.json`.
+    `datalake -o json describe schema ID --authored > schema.json`.
     """
     compare = changes or previous is not None
     if authored and (resolved or compare):

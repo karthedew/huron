@@ -43,7 +43,7 @@ class Oidc:
             raise CliError(
                 "the configuration has no identity provider (`issuer`)",
                 ExitCode.USAGE,
-                hint="run `huron config set issuer <url>`",
+                hint="run `datalake config set issuer <url>`",
             )
         self._http = http
         self._issuer = issuer.rstrip("/")

@@ -108,8 +108,8 @@ def test_every_verb_of_the_layout_has_a_page_and_every_panel_an_index() -> None:
 def test_the_real_reference_omits_hidden_aliases() -> None:
     cli_reference = generator()
     page = cli_reference.pages(cli_reference.tree())["get.md"]
-    assert "## `huron get orgs`\n" in page
-    assert "## `huron get org`\n" not in page
+    assert "## `datalake get orgs`\n" in page
+    assert "## `datalake get org`\n" not in page
     assert "`--all-orgs`, `-A`" in page
 
 
@@ -220,6 +220,6 @@ def test_check_fails_on_stale_pages_with_a_hint_and_passes_once_written(
 
 def test_slug_matches_heading_anchors() -> None:
     cli_reference = generator()
-    assert cli_reference.slug("huron adm apply-acl") == "huron-adm-apply-acl"
-    assert cli_reference.slug("Reading `huron adm check`") == "reading-huron-adm-check"
+    assert cli_reference.slug("datalake adm apply-acl") == "datalake-adm-apply-acl"
+    assert cli_reference.slug("Reading `datalake adm check`") == "reading-datalake-adm-check"
     assert cli_reference.slug("Administration") == "administration"

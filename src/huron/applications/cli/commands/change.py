@@ -105,7 +105,7 @@ def edit_meta(
     problems = review(schema, draft)
     say(
         ctx,
-        f"Draft saved with {len(problems)} problems. To publish it, run `huron publish meta`",
+        f"Draft saved with {len(problems)} problems. To publish it, run `datalake publish meta`",
     )
 
 
@@ -284,7 +284,7 @@ def _patch_with_draft(
     draft = state.read_edit(collection["id"])
     if draft is None:
         if not body:
-            raise UsageError("there is no draft", hint="run `huron edit meta`")
+            raise UsageError("there is no draft", hint="run `datalake edit meta`")
         return _patch(ctx, collection, body)
     if draft.version != collection["version"]:
         raise CliError(
@@ -292,8 +292,8 @@ def _patch_with_draft(
             ExitCode.CONFLICT,
             code="VERSION_CONFLICT",
             hint=(
-                "compare both documents with `huron -o json get meta`. "
-                "Run `huron edit meta --file reviewed.json "
+                "compare both documents with `datalake -o json get meta`. "
+                "Run `datalake edit meta --file reviewed.json "
                 f"--reviewed-version {collection['version']}`"
             ),
         )

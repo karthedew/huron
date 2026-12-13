@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="366" viewBox="0 0 448 366" role="img" aria-labelledby="title desc">
+  <title id="title">The path of an ACE collection</title>
+  <desc id="desc">The helio organization contains the heliophysics catalog. Its solar-wind namespace contains ace, which holds the mag-l2-2024 collection.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+    .mono { fill: var(--ink); font: 600 17px ui-monospace, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="362" rx="16" />
+  <g class="glyph">
+    <path d="M38 55V90Q38 98 46 98H66M80 124V158Q80 166 88 166H108M122 192V226Q122 234 130 234H150M164 260V294Q164 302 172 302H192"/>
+  </g>
+  <g transform="translate(18 14)">
+    <rect class="card" width="412" height="57" rx="9"/>
+    <path class="glyph" d="M10 19h9l4 4h11v15H10zM10 26h24"/>
+    <text class="detail" x="46" y="22">Organization</text>
+    <text class="mono" x="46" y="44">helio</text>
+  </g>
+  <g transform="translate(60 82)">
+    <rect class="card" width="370" height="57" rx="9"/>
+    <path class="glyph" d="M10 19h9l4 4h11v15H10zM10 26h24"/>
+    <text class="detail" x="46" y="22">Catalog</text>
+    <text class="mono" x="46" y="44">heliophysics</text>
+  </g>
+  <g transform="translate(102 150)">
+    <rect class="card" width="328" height="57" rx="9"/>
+    <path class="glyph" d="M10 19h9l4 4h11v15H10zM10 26h24"/>
+    <text class="detail" x="46" y="22">Namespace</text>
+    <text class="mono" x="46" y="44">solar-wind</text>
+  </g>
+  <g transform="translate(144 218)">
+    <rect class="card" width="286" height="57" rx="9"/>
+    <path class="glyph" d="M10 19h9l4 4h11v15H10zM10 26h24"/>
+    <text class="detail" x="46" y="22">Namespace</text>
+    <text class="mono" x="46" y="44">ace</text>
+  </g>
+  <g transform="translate(186 286)">
+    <rect class="primary" width="244" height="57" rx="9"/>
+    <path class="glyph" d="M12 17h14l6 6v17H12zM26 17v7h6M17 29h10m-10 5h10"/>
+    <text class="detail" x="46" y="22">Collection</text>
+    <text class="mono" x="46" y="44">mag-l2-2024</text>
+  </g>
+</svg>

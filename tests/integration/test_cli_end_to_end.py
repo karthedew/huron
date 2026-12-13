@@ -106,7 +106,7 @@ class Stack:
             open_browser=lambda _: None,
         )
         code = run(services, list(argv))
-        assert code == expect, f"huron {' '.join(argv)} → {code}\n{err.getvalue()}"
+        assert code == expect, f"datalake {' '.join(argv)} → {code}\n{err.getvalue()}"
         return out.getvalue()
 
     def close(self) -> None:

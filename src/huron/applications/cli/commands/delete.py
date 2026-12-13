@@ -1,4 +1,4 @@
-"""``huron delete <noun>``: organizations, catalogs, namespaces and collections."""
+"""``datalake delete <noun>``: organizations, catalogs, namespaces and collections."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ delete_app = typer.Typer(
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron delete`` under the help panel ``panel``."""
+    """Add ``datalake delete`` under the help panel ``panel``."""
     app.add_typer(delete_app, name="delete", rich_help_panel=panel)
 
 
@@ -51,7 +51,7 @@ def delete_org(ctx: typer.Context, name: str) -> None:
         found.save_config(replace(found.config, current_organization=None))
         say(
             ctx,
-            "There is no current organization now. To select one, run `huron org <name>`",
+            "There is no current organization now. To select one, run `datalake org <name>`",
         )
 
 

@@ -69,7 +69,10 @@ class Services:
         if catalog is None:
             raise UsageError(
                 "there is no current catalog",
-                hint="to list the catalogs, run `huron catalog`. Then run `huron catalog <name>`",
+                hint=(
+                    "to list the catalogs, run `datalake catalog`. "
+                    "Then run `datalake catalog <name>`"
+                ),
             )
         return catalog
 

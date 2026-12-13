@@ -50,10 +50,10 @@ def _pick(ctx: typer.Context) -> str:
     found = services(ctx)
     if not table_mode(ctx) or not found.prompter.interactive:
         raise UsageError(
-            "`huron checkout` needs a collection identifier when it cannot ask you to choose one",
+            "`datalake checkout` needs a collection identifier when it cannot prompt you",
             hint=(
                 f"to see the collections, run `{tree_command(ctx)}`."
-                " Then run `huron checkout <identifier>`"
+                " Then run `datalake checkout <identifier>`"
             ),
         )
     return CollectionPicker(api(ctx), found.prompter).pick(found.require_catalog())

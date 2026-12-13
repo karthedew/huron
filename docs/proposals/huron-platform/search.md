@@ -3,7 +3,7 @@
 [Design proposal](README.md) · [Console](console.md) · [Deployment](deployment.md)
 
 The [implemented search](../../concepts/search.md) ranks authorized results for one organization.
-Use `huron find` or **Search all object types**. The toolbar suggests up to five matches.
+Use `datalake find` or **Search all object types**. The toolbar suggests up to five matches.
 The existing collection search remains available. Huron uses no external search engine.
 
 **Decision, 12 December 2026.** Keep one search experience across the CLI and web.

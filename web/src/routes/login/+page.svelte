@@ -14,6 +14,7 @@
 		Users
 	} from '@lucide/svelte';
 	import AuthShell from '$design/components/AuthShell.svelte';
+	import { CLI_NAME } from '$lib/cli';
 	import { DOCS_PATH } from '$lib/docs';
 	import type { PageData, PageProps } from './$types';
 
@@ -106,7 +107,8 @@
 				href={DOCS_PATH}
 				data-sveltekit-reload
 				class="font-semibold text-app-fg underline underline-offset-2">Docs</a
-			> for the huron CLI and the website, no sign-in needed.</span
+			>
+			for the {CLI_NAME} CLI and the website, no sign-in needed.</span
 		>
 	</p>
 

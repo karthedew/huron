@@ -27,12 +27,37 @@
 	height: auto;
 }
 
+.architecture-components.compact {
+	max-width: 27rem;
+	margin-inline: auto;
+}
+
+.deployment-guide .architecture-components img,
+.architecture-components.flow img {
+	max-width: 32rem;
+	margin-inline: auto;
+}
+
 /* Below the wide layout, sidebars leave too little space for the horizontal diagram. */
 @media (max-width: 89.99rem) {
 	.architecture-components img {
 		max-width: 24rem;
 		margin-inline: auto;
 	}
+}
+
+.architecture-components.system-map img {
+	max-width: 100%;
+	border-radius: .75rem;
+}
+
+.architecture-components.system-map > a {
+	display: block;
+	border-radius: .75rem;
+}
+
+.architecture-components.system-map > a:hover {
+	outline: 2px solid var(--sl-color-text-accent);
 }
 
 .architecture-components figcaption {
@@ -104,6 +129,79 @@ header .right-group {
 	overflow-wrap: anywhere;
 }
 
+.hero {
+	padding-block: clamp(1rem, 4vw, 3.5rem);
+}
+
+.hero .hero-html {
+	width: min(100%, 27rem);
+	order: 2;
+}
+
+@media (min-width: 50rem) {
+	.hero {
+		grid-template-columns: 1.25fr minmax(21rem, 1fr);
+	}
+}
+
+.sl-markdown-content :not(pre) > code {
+	overflow-wrap: anywhere;
+}
+
+.sample-record {
+	margin: 0;
+	width: 100%;
+	overflow-wrap: anywhere;
+	font-size: 0.875rem;
+	border: 1px solid var(--sl-color-gray-5);
+	border-radius: 0.875rem;
+	background: var(--sl-color-bg-nav);
+	color: var(--sl-color-white);
+}
+
+.sample-record figcaption {
+	display: flex;
+	justify-content: space-between;
+	padding: 0.75rem 1.125rem;
+	font-weight: 600;
+}
+
+.sample-record code {
+	display: block;
+	padding: 1.125rem;
+	background: #112534;
+	color: #f8fafc;
+	font-size: clamp(0.8125rem, 1.45vw, 0.9375rem);
+}
+
+.sample-record code::before {
+	content: '$ ';
+	color: #8ff0e2;
+}
+
+.sample-record div {
+	padding: 1.125rem;
+}
+
+.sample-record strong {
+	font-size: 1.0625rem;
+}
+
+.sample-record samp {
+	display: block;
+	margin-block: 0.25rem 0.75rem;
+	font-size: 0.92em;
+}
+
+.sample-record div span {
+	display: inline-block;
+	background: var(--sl-color-accent-low);
+	color: var(--sl-color-accent-high);
+	border: 1px solid transparent;
+	border-radius: 0.375rem;
+	padding-inline: 0.4rem;
+}
+
 /* Keep the field, default and explanation together, even with long YAML keys. */
 .deployment-guide {
 	container-type: inline-size;
@@ -139,11 +237,5 @@ header .right-group {
 	.deployment-guide :is(th, td) code {
 		font-size: 0.875em;
 		padding-inline: 0;
-	}
-
-	/* Preserve the alignment of the text diagrams while the page narrows. */
-	.deployment-guide pre[data-language='text'] {
-		--ec-codeFontSize: clamp(0.625rem, 2.8cqw, var(--sl-text-code));
-		--ec-codePadInl: 0.5rem;
 	}
 }

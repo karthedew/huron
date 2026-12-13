@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The CLI command changed from `huron` to `datalake`. Refresh the [CLI installation](docs/cli-quickstart.md#get-the-cli)
+  and update scripts to use `datalake`. The CLI keeps your settings, sign-in and local edits.
 - Huron now manages raw collection metadata without a data mount. The CLI and API no longer
   track or transfer individual files, write sidecars, provision directories or change filesystem
   permissions. The `metadata.json` API export remains available. The upgrade archives existing file
@@ -20,7 +22,7 @@
   calls. People switch between the organizations they can see, browse catalogs, their nested
   namespaces and their collections (metadata, state, validation problems, activity and schema),
   and search a catalog, or an organization across its
-  catalogs. Where the signed-in user could change something, the page shows the `huron` command
+  catalogs. Where the signed-in user could change something, the page shows the `datalake` command
   for it. The design is `docs/web-design.md`.
 - The web's shell has a sidebar, an organization switcher, a search box scoped to the page's
   catalog or organization, an account menu, light and dark themes and a bottom navigation on

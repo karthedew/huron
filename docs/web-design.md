@@ -176,8 +176,8 @@ variable; `/login` shows `error=config`.
     and the tab then says "You don't have permission to see this." For a declared organization the
     tab says the groups are declared as `groups.<role>` in the service configuration; for an
     undeclared one, `administerOrganization` shows the hint "Grant a role on the organization":
-    `huron adm grant <role> <ldap-group> --org <org>` (`cliCommand({ verb: 'adm grant',
-organization })`; the CLI then names the `apply-acl` runs of every catalog of it).
+    `datalake adm grant <role> <ldap-group> --org <org>`
+    (`cliCommand({ verb: 'adm grant', organization })`).
   - The catalog's Access tab (`…/access`) reads `GET /catalogs/{c}/grants/sources`
     (`HuronApi.catalogGrantSources`) instead of the effective groups, and its load returns
     `catalogAccess()` (`src/lib/access.ts`): every role, strongest first, with its groups under
@@ -466,11 +466,11 @@ IdP; record as follow-up). The theme script in `app.html` gets `nonce="%svelteki
     Starlight's inline styles need too. `src/lib/server/docs.test.ts` fails when the docs policy
     differs from `kit.csp` anywhere but `script-src`.
   - **Navigation.** The shell's sidebar (above Account) and bottom navigation gain a Docs link
-    (`/docs/`), and the login page a "Docs" link below the sign-in button ("for the huron CLI and
+    (`/docs/`), and the login page a "Docs" link below the sign-in button ("for the datalake CLI and
     the website, no sign-in needed"). No route holds `/docs`, so these links carry
     `data-sveltekit-reload`, and Docs is never `aria-current`. Each `CliHint` lists a reference
-    link per root verb its command lines run ("Reference: huron checkout · huron add · huron
-    push"), from `cliReferences()` in `src/lib/cli.ts`: the first word after `huron` and the
+    link per root verb its command lines run ("Reference: datalake checkout · datalake edit · datalake
+    publish"), from `cliReferences()` in `src/lib/cli.ts`: the first word after `datalake` and the
     global options (`--catalog`, `--output`/`-o`, `--api-url`), when it is one of `CLI_VERBS`,
     which `src/lib/cli.test.ts` compares with the CLI's `LAYOUT` and with the reference pages
     `scripts/cli_reference.py` wrote.
@@ -573,7 +573,7 @@ against the visible list. `(app)/+layout.svelte` writes `huron_org` in `afterNav
 | `/orgs`                               | Cards: `display_name \|\| name` (name as secondary only when different), description, "N catalogs", paged.                                                                                                                                                                                                                                                                                                          |
 | `/orgs/[org]`                         | Org header (display name, name, description); catalogs list: display name, name, description, schema `name vN` (links to the catalog's Schema tab), "N namespaces in total", paged; empty state with the org-admin hint (4.6).                                                                                                                                                                                      |
 | `/catalogs/[catalog]` (Overview)      | Header: display name, name, organization link, description, schema link, "N namespaces in total". Root namespaces (rows with _Holds collections_ / _Structure only_, child and collection counts), paged; admin hint for creating namespaces.                                                                                                                                                                       |
-| `…/access`                            | Effective groups per role (`platform_admin`, `org_admin`, `catalog_admin`, `contributor`, `reader`) with human role names and what each can do; groups the signed-in user belongs to are marked "You"; admin hint `huron --catalog <c> adm grant …` + `huron --catalog <c> adm apply-acl <c> --recursive`.                                                                                                          |
+| `…/access`                            | Effective groups per role (`platform_admin`, `org_admin`, `catalog_admin`, `contributor`, `reader`) with human role names and what each can do. The page marks the user's groups with "You". The CLI tab shows `datalake --catalog <c> adm grant …` for administrators. |
 | `…/activity`                          | Catalog audit log (4.4), paged by `next_cursor` only.                                                                                                                                                                                                                                                                                                                                                               |
 | `…/schema`                            | Resolved schema as a field table (4.3) plus raw JSON in a disclosure.                                                                                                                                                                                                                                                                                                                                               |
 | `namespaces/[path]`                   | Header: name, identifier, badge, counts, share path with copy; child namespaces (`?namespaces_cursor=`) and collections (`?collections_cursor=`) as two-line rows; empty copy depends on `collections_allowed`; hints (4.6).                                                                                                                                                                                        |
@@ -584,7 +584,7 @@ against the visible list. `(app)/+layout.svelte` writes `huron_org` in `afterNav
 | `…/schema`                            | Resolved schema for the collection; schema override shown separately when present.                                                                                                                                                                                                                                                                                                                                  |
 | `…/metadata.json`                     | `+server.ts`: `new Response(body, { headers: { 'content-type': 'application/json', 'content-disposition': 'inline', 'content-security-policy': "default-src 'none'; sandbox" } })` (never the upstream Response). 409/404 → 404 copy.                                                                                                                                                                               |
 | `collections/[id]`                    | `GET /collections/{id}` → 303 to `/catalogs/<catalog>/collections/<identifier minus catalog>`; 404 copy "Not found, deleted, or you do not have access".                                                                                                                                                                                                                                                            |
-| `/account`                            | Name, subject, groups "as of sign-in at <UTC time>" (+ re-sign-in hint), roles as sentences with scope names resolved through the visible organizations and catalogs (`GET /catalogs?limit=500`), session expiry, sign-out button, a short CLI setup block (`huron login`, `huron whoami`) without server URLs.                                                                                                     |
+| `/account`                            | Name, subject, groups "as of sign-in at <UTC time>" (+ re-sign-in hint), roles as sentences with scope names resolved through the visible organizations and catalogs (`GET /catalogs?limit=500`), session expiry, sign-out button, a short CLI setup block (`datalake login`, `datalake whoami`) without server URLs.                                                                                                     |
 | `/healthz`                            | Public `{"status":"ok"}`.                                                                                                                                                                                                                                                                                                                                                                                           |
 
 - **Accepted amendment (2026-10-30, S3b review).** `collections/[id]` answers the 404 copy ("Not
@@ -606,7 +606,7 @@ shows "That page link expired; showing the first page." Page size 50 (lists), 25
 
 Keep today's look (sidebar rail + top bar + mobile bottom nav, `app-*` tokens, Lucide icons, theme toggle,
 skip link). Sidebar: **Catalogs** (current org overview, else `/orgs`), **Search** (current scope),
-footer **Account** and a one-line read-only note ("Read-only · changes are made with the huron CLI")
+footer **Account** and a one-line read-only note ("Read-only · changes are made with the Datalake CLI")
 replacing "Generic · Iceberg · Icechunk". Top bar: search box (added in the search slice), organization
 switcher, theme toggle, account menu (name, subject, Account link, **Log out** = plain POST form, no
 dialog). Global loading: a thin top bar after ~200 ms of `navigating`, `aria-busy` on main, polite
@@ -996,12 +996,12 @@ Raw detail JSON in a disclosure. Timestamps fixed UTC.
   visible organizations); `catalog_admin` (administer + contribute) and `contributor` count when
   `scope_id` is the catalog id. Hints only — the API enforces everything.
 - `cliCommand(...)` (`src/lib/cli.ts`, unit-tested, including a namespace named like its catalog) always
-  emits `huron --catalog <catalog> <verb> <full identifier> …` (the CLI's `qualify()` prefixes the
+  emits `datalake --catalog <catalog> <verb> <full identifier> …` (the CLI's `qualify()` prefixes the
   current catalog to bare identifiers). Verify every verb and flag against
   `src/huron/applications/cli/commands/*.py`.
 - `CliHint` component: the command in a code block, a copy button (rendered only after mount when
   `navigator.clipboard` exists; otherwise a select-on-focus read-only field), polite "Copied", and
-  "This website is read-only; changes are made with the huron CLI on a machine that mounts the share."
+  "This website is read-only; changes are made with the Datalake CLI on a machine that mounts the share."
 - Placement: collection (everyone): `checkout`; (contribute) `add` + `push -m`; draft (contribute)
   `collection activate`; incomplete (contribute) `meta edit` + `meta publish`; namespace that holds
   collections (contribute) `collection create <ns>.<name>`; structure-only namespace and catalog root
@@ -1049,35 +1049,39 @@ Raw detail JSON in a disclosure. Timestamps fixed UTC.
   `src/lib/design/components/CliHint.svelte.test.ts`, `e2e/catalogs.test.ts` ("without a clipboard,
   shows each command whole on a phone, and as a field with room") and `e2e/organizations.test.ts`.
   S5 records this in the AGENTS.md "Frontend: `web/`" section.
-- **Accepted amendment (2026-10-31, the oc-style CLI surface).** The CLI is now `huron <verb> <noun>`
+- **Accepted amendment (2026-10-31, the oc-style CLI surface).** The CLI is now `datalake <verb> <noun>`
   (IMPLEMENTATION_PLAN.md §9, "Amendment (2026-10-31): the oc-style CLI surface"), and the old
   spellings are gone without aliases, so every hint follows the new ones. This replaces the command
   spellings in this section, its amendments above, the `…/access` row of §4 and the search hints of
   §5 (catalog search and organization search), which now read the new spellings; placement, titles
   and `quote()` are unchanged. `cliCommand()` writes, with `<c>` the catalog:
-  - `huron --catalog <c> checkout <identifier>`, `… add <file>…` and `… push -m "<message>"`
-    (unchanged);
-  - `huron --catalog <c> activate collection <identifier>` (was `collection activate`);
-  - `huron --catalog <c> edit meta <identifier>` then `… publish meta <identifier>` (was `meta edit`
+  - `datalake --catalog <c> checkout <identifier>` (unchanged);
+  - `datalake --catalog <c> activate collection <identifier>` (was `collection activate`);
+  - `datalake --catalog <c> edit meta <identifier>` then `… publish meta <identifier>` (was `meta edit`
     and `meta publish`);
-  - `huron --catalog <c> set override <override.json> <identifier>` and
+  - `datalake --catalog <c> set override <override.json> <identifier>` and
     `… unset override <identifier>` (was `meta override set` and `meta override clear`);
-  - `huron --catalog <c> create collection <namespace>.<name>` and
+  - `datalake --catalog <c> create collection <namespace>.<name>` and
     `… create namespace <parent>.<name> [--allow-collections]` (was `collection create` and
     `namespace create`);
-  - on the access tab, `huron --catalog <c> adm grant <role> <ldap-group>` then
-    `… adm apply-acl <c> --recursive` (was `catalog grant <c> <role> <ldap-group>` and
-    `acl apply <c> --recursive`). `adm grant` takes a catalog role's catalog from its own
+  - `datalake --catalog <c> adm grant <role> <ldap-group>` (was `catalog grant <c> <role> <ldap-group>`).
+    `adm grant` takes a catalog role's catalog from its own
     `--catalog`, else the global one; the hint passes it once, as the global `--catalog` every other
     catalog hint starts with, rather than twice;
-  - `huron create catalog <name> --org <org>` for an organization without catalogs (was
+  - `datalake create catalog <name> --org <org>` for an organization without catalogs (was
     `catalog create <org> <name>`; `--org` is now a required option);
-  - `huron --catalog <c> search [-q …] [-l k=v]… [--state …]…` (was `huron search <c> …`: the
+  - `datalake --catalog <c> search [-q …] [-l k=v]… [--state …]…` (was `search <c> …`: the
     catalog positional is gone, and `search` searches the global `--catalog`, else the current one).
 
   The `verb` of each `CliCommand` is the command's words as typed (`'activate collection'`,
-  `'adm apply-acl'`, …). Covered by `src/lib/cli.test.ts`, the component tests of the routes that
+  `'adm grant'`, …). Covered by `src/lib/cli.test.ts`, the component tests of the routes that
   show hints and the e2e tests that read them.
+
+- **Accepted amendment (2026-12-13, CLI name).** Use `datalake` as the command name in every CLI hint,
+  copied command and reference label. Use the same name on the sign-in and account pages.
+  Keep the verbs, flags, shell escaping and reference page URLs. A site's display name never changes the executable.
+  The OIDC client ID stays independent of the command name. Earlier examples of `add`, `push` and `apply-acl` are historical.
+  Use the current [CLI reference](../web/docs-site/src/content/docs/reference/cli/index.md) to check the supported commands.
 
 ### 4.7 Copy
 
@@ -1110,7 +1114,7 @@ Raw detail JSON in a disclosure. Timestamps fixed UTC.
 
 Login: title "Sign in to Huron", lead "The catalog of raw scientific data on the Huron share.", bullets:
 browse catalogs, namespaces and collections; search metadata across your organization; see who can read
-each catalog; "Read-only — use the huron CLI to create collections and push files." Meta description:
+each catalog; "Read-only — use the Datalake CLI to create collections and push files." Meta description:
 "Huron catalog of raw scientific data." No Polaris/Icechunk/Lakehouse/NASA copy anywhere.
 
 ## 5. Search
@@ -1129,7 +1133,7 @@ each catalog; "Read-only — use the huron CLI to create collections and push fi
   filters as removable links; when `q` has spaces, offer one link per word; offer "Search all of <org>".
   Exact match (first page only, not repeated in the list): trim+lowercase `q`; when it parses as
   `<catalog>.<rest>` or `<rest>` within this catalog, try `collectionByIdentifier` (403/404 ignored).
-  Also show the equivalent `huron --catalog <catalog> search -q … -l k=v --state …` hint.
+  Also show the equivalent `datalake --catalog <catalog> search -q … -l k=v --state …` hint.
 - Organization search (`/orgs/[org]/search`): same form; fans out over the org's catalogs (all pages of
   `GET /catalogs?organization=`, capped at 50 catalogs, concurrency 4, 5 results each, overall deadline
   8 s → partial results with "N catalogs did not answer in time"), grouped by catalog with "See all
@@ -1260,7 +1264,7 @@ each catalog; "Read-only — use the huron CLI to create collections and push fi
     links inside the organization and no wider search; where some catalogs failed or were late it
     says "No collections match in the catalogs that answered.", and where none answered, only the
     notes show.
-  - No CLI hint: the CLI searches one catalog at a time (`huron --catalog <c> search`); each catalog's
+  - No CLI hint: the CLI searches one catalog at a time (`datalake --catalog <c> search`); each catalog's
     own search, a link away, shows its command.
   - Document title: "“<q>” · Search · <org> · Huron", "Search · <org> · Huron", "Error: Search ·
     <org> · Huron".

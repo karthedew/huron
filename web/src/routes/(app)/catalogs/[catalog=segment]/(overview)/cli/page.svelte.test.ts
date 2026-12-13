@@ -19,7 +19,7 @@ describe('catalog CLI', () => {
 		await show(catalogRole('reader'));
 		expect(
 			within(screen.getByRole('region', { name: 'Search this catalog' })).getByRole('textbox')
-		).toHaveValue('huron --catalog heliophysics search');
+		).toHaveValue('datalake --catalog heliophysics search');
 		expect(screen.queryByRole('region', { name: 'Create a namespace here' })).toBeNull();
 		expect(screen.queryByRole('region', { name: 'Grant a catalog role' })).toBeNull();
 	});
@@ -28,16 +28,16 @@ describe('catalog CLI', () => {
 		expect(
 			within(screen.getByRole('region', { name: 'Create a namespace here' })).getByRole('textbox')
 		).toHaveValue(
-			'huron --catalog heliophysics create namespace heliophysics.<name> --allow-collections'
+			'datalake --catalog heliophysics create namespace heliophysics.<name> --allow-collections'
 		);
 		expect(
 			within(screen.getByRole('region', { name: 'Grant a catalog role' })).getByRole('textbox')
-		).toHaveValue('huron --catalog heliophysics adm grant <role> <ldap-group>');
+		).toHaveValue('datalake --catalog heliophysics adm grant <role> <ldap-group>');
 		expect(
 			within(screen.getByRole('region', { name: 'Grant a user access to this catalog' })).getByRole(
 				'textbox'
 			)
-		).toHaveValue('huron --catalog heliophysics adm grant <role> --user <user-id>');
+		).toHaveValue('datalake --catalog heliophysics adm grant <role> --user <user-id>');
 	});
 	it.each(['internal', 'oidc_groups', 'unknown'])(
 		'keeps namespace creation without grant commands for a catalog admin in %s',

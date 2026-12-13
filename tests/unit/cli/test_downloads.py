@@ -69,15 +69,15 @@ def test_cli_reports_pending_storage_and_downloads_a_draft(
             cli.ok("adm", "retry-storage", binding["id"])
             cli.loop.call(worker.step())
             catalog = cli.ok("create", "catalog", "sun", "--org", "helio")
-            assert "huron get storage" in catalog.stdout
+            assert "datalake get storage" in catalog.stdout
             cli.loop.call(worker.step())
             ns = cli.ok("create", "namespace", "sun.fields", "--allow-collections")
-            assert "huron get storage" in ns.stdout
+            assert "datalake get storage" in ns.stdout
             cli.loop.call(worker.step())
             document = tmp_path / "metadata.json"
             document.write_text(json.dumps(VALID_METADATA))
             made = cli.ok("create", "collection", "sun.fields.run", "--metadata", str(document))
-            assert "huron get storage" in made.stdout
+            assert "datalake get storage" in made.stdout
             ready = cli.loop.call(worker.step())
             assert ready and ready.state == "ready"
             sample = root / ready.path / "example.dat"

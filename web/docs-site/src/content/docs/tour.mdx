@@ -1,0 +1,29 @@
+---
+title: Architecture tour
+description: Trace a web search, a CLI metadata edit and a managed download from the client to storage.
+tableOfContents: false
+---
+
+import RequestMap from '../../components/RequestMap.astro'
+
+The browser goes through the web server. The CLI calls the API directly.
+Both clients use the same catalog rules. Select a request to follow it through Huron.
+Select a component to see its source files.
+
+<RequestMap />
+
+## What can stop a request?
+
+- **Search.** The API checks visibility before ranking. A Reader who asks for drafts sees no draft results.
+  Compare [ranked and exact searches](/docs/concepts/search/#the-path-of-a-search).
+- **Publish.** If another writer saves first, [review the conflict](/docs/guides/user-guide/#if-another-person-saves-first).
+  Publishing edits to a draft does not make it visible to readers.
+- **Download.** Only a collection on [managed storage](/docs/guides/user-guide/#files-on-managed-storage) has a directory to read.
+  The [directory owner](/docs/concepts/how-huron-works/#where-metadata-and-files-live) creates it on a writable NFS mount. The file reader uses a separate read-only mount.
+
+## Explore the system
+
+The arrows show calls. The lake runs inside the API. The map starts after [sign-in](/docs/concepts/architecture/#sign-in-and-the-token-exchange).
+The [system maps](/docs/maps/) also cover the optional indexer, cache and directory owner.
+
+[Calculate a rollout budget](/docs/scaling/) or [trace a search in the source code](/docs/developers/contributing/).

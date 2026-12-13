@@ -1,0 +1,480 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Huron / Deployment and scale",
+    "output": ".local/archify/deployment.html",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "feedback_links": false,
+    "repository": {
+      "url": "git@github.com:karthedew/huron.git",
+      "revision": "12ef63f84b025ff508887599cffa3506b4a4b3d3",
+      "link_mode": "local-only"
+    },
+    "views": [
+      {
+        "id": "deploy",
+        "label": "Deploy",
+        "focus": [
+          "helm",
+          "migration",
+          "postgres",
+          "api",
+          "web"
+        ],
+        "note": "Helm can migrate first, then roll the API and web pods. Both versions can run during the upgrade."
+      },
+      {
+        "id": "budget",
+        "label": "Count connections",
+        "focus": [
+          "api",
+          "postgres",
+          "migration",
+          "worker"
+        ],
+        "note": "The example allows 120 connections. Its rollout needs 104 for API pods, 3 for workers, 1 for migration and 10 in reserve."
+      },
+      {
+        "id": "sessions",
+        "label": "Scale the web",
+        "focus": [
+          "web",
+          "shared",
+          "api"
+        ],
+        "note": "Shared sessions let replicas handle the next request from an existing browser."
+      },
+      {
+        "id": "hybrid",
+        "label": "Enable hybrid search",
+        "focus": [
+          "worker",
+          "postgres",
+          "model",
+          "api"
+        ],
+        "note": "Enable the worker only with hybrid ranking. API queries and indexing jobs use the same model."
+      },
+      {
+        "id": "signals",
+        "label": "Follow telemetry",
+        "focus": [
+          "collector",
+          "api",
+          "web",
+          "worker",
+          "greptime",
+          "grafana"
+        ],
+        "note": "The Full preset adds telemetry settings. Deploy the Collector, GreptimeDB and any dashboards separately."
+      }
+    ],
+    "legend": {
+      "entries": {
+        "database": {
+          "label": "Storage"
+        }
+      }
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "helm",
+      "type": "cloud",
+      "label": "Helm release",
+      "sublabel": "Site values + chart",
+      "explanation": "The release renders configuration for the API and the enabled workloads. Configure the database and identity provider separately. The Full preset also expects a separate monitoring stack.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/configmap.yaml",
+          "line": 22,
+          "end_line": 30
+        },
+        {
+          "path": "deploy/helm/huron/templates/deployment.yaml",
+          "line": 31,
+          "end_line": 47
+        },
+        {
+          "path": "deploy/presets/full.yaml",
+          "line": 1,
+          "end_line": 17
+        }
+      ]
+    },
+    {
+      "id": "migration",
+      "type": "backend",
+      "label": "Alembic",
+      "sublabel": "Optional pre-hook",
+      "explanation": "With migrations enabled, a Job runs before installation or upgrade. It needs database credentials before the release starts.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/migrate-job.yaml",
+          "line": 1,
+          "end_line": 14
+        },
+        {
+          "path": "deploy/helm/huron/templates/migrate-job.yaml",
+          "line": 28,
+          "end_line": 38
+        },
+        {
+          "path": "migrations/env.py",
+          "line": 38,
+          "end_line": 49
+        }
+      ]
+    },
+    {
+      "id": "web",
+      "type": "frontend",
+      "label": "Web replicas",
+      "sublabel": "Optional SvelteKit",
+      "explanation": "Each instance serves the browser application and public documentation. It sends catalog requests to the configured API. The example scales between two and eight pods.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/web.yaml",
+          "line": 1,
+          "end_line": 19
+        },
+        {
+          "path": "deploy/helm/huron/templates/web.yaml",
+          "line": 42,
+          "end_line": 56
+        },
+        {
+          "path": "deploy/helm/huron/ci/scaled-values.yaml",
+          "line": 21,
+          "end_line": 29
+        }
+      ]
+    },
+    {
+      "id": "shared",
+      "type": "database",
+      "label": "Shared Valkey",
+      "sublabel": "Web sessions",
+      "explanation": "Every web replica needs the same session primary and key. Keep session storage separate from the API cache. A new pod can then continue a session from another replica.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/web.yaml",
+          "line": 73,
+          "end_line": 88
+        },
+        {
+          "path": "deploy/helm/huron/templates/scaling.yaml",
+          "line": 61,
+          "end_line": 71
+        },
+        {
+          "path": "web/src/lib/server/session-provider.ts",
+          "line": 18,
+          "end_line": 35
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API replicas",
+      "sublabel": "FastAPI + lake",
+      "explanation": "Each API pod runs the lake and owns a pool. In the scaled example the maximum of six replicas with eight connections each can use 104 connections during rollout.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/deployment.yaml",
+          "line": 44,
+          "end_line": 58
+        },
+        {
+          "path": "src/huron/applications/api/runtime.py",
+          "line": 152,
+          "end_line": 170
+        },
+        {
+          "path": "deploy/helm/huron/ci/scaled-values.yaml",
+          "line": 1,
+          "end_line": 19
+        }
+      ]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "One shared catalog",
+      "explanation": "The chart checks peak connections before deployment. It counts old pods, new pods, a surge pod, a migration and a reserve. A worker uses its own connection.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/scaling.yaml",
+          "line": 74,
+          "end_line": 91
+        },
+        {
+          "path": "src/huron/core/metastore/postgres.py",
+          "line": 138,
+          "end_line": 150
+        },
+        {
+          "path": "src/huron/applications/indexer.py",
+          "line": 79,
+          "end_line": 97
+        }
+      ]
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "Index workers",
+      "sublabel": "Optional hybrid search",
+      "explanation": "Workers claim jobs separately from requests. Each worker needs a database connection. The chart requires hybrid ranking, a model and an endpoint before enabling them.",
+      "sources": [
+        {
+          "path": "deploy/helm/huron/templates/worker.yaml",
+          "line": 1,
+          "end_line": 17
+        },
+        {
+          "path": "deploy/helm/huron/templates/worker.yaml",
+          "line": 37,
+          "end_line": 54
+        },
+        {
+          "path": "src/huron/applications/indexer.py",
+          "line": 33,
+          "end_line": 49
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Embedding service",
+      "sublabel": "Hybrid only",
+      "explanation": "Supply a model endpoint reachable from both API pods and workers. A query can fall back to text matching while the indexer retries failed jobs.",
+      "sources": [
+        {
+          "path": "src/huron/applications/api/search.py",
+          "line": 44,
+          "end_line": 53
+        },
+        {
+          "path": "src/huron/applications/embeddings.py",
+          "line": 47,
+          "end_line": 57
+        },
+        {
+          "path": "src/huron/applications/embeddings.py",
+          "line": 81,
+          "end_line": 99
+        }
+      ]
+    },
+    {
+      "id": "collector",
+      "type": "backend",
+      "label": "OTel Collector",
+      "sublabel": "Full preset",
+      "explanation": "Install the Collector separately. It scrapes metrics from enabled workloads with bearer credentials. It also accepts logs and traces through OTLP.",
+      "sources": [
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 109,
+          "end_line": 122
+        },
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 141,
+          "end_line": 157
+        },
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 187,
+          "end_line": 201
+        }
+      ]
+    },
+    {
+      "id": "greptime",
+      "type": "database",
+      "label": "GreptimeDB",
+      "sublabel": "Telemetry storage",
+      "explanation": "The Collector batches metrics, logs and traces for an authenticated endpoint. The telemetry database has its own credentials and storage.",
+      "sources": [
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 168,
+          "end_line": 186
+        },
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 187,
+          "end_line": 201
+        }
+      ]
+    },
+    {
+      "id": "grafana",
+      "type": "frontend",
+      "label": "Grafana",
+      "sublabel": "Optional dashboards",
+      "explanation": "The service and search dashboards query a Prometheus-compatible data source. Configure the GreptimeDB endpoint with read credentials for the Full deployment.",
+      "sources": [
+        {
+          "path": "deploy/monitoring/huron-service.json",
+          "line": 1,
+          "end_line": 20
+        },
+        {
+          "path": "deploy/monitoring/huron-search.json",
+          "line": 1,
+          "end_line": 16
+        },
+        {
+          "path": "deploy/monitoring/collector/collector.yaml",
+          "line": 168,
+          "end_line": 175
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "helm-migration",
+      "from": "helm",
+      "to": "migration",
+      "label": "If enabled"
+    },
+    {
+      "id": "migration-postgres",
+      "from": "migration",
+      "to": "postgres",
+      "label": "Upgrade"
+    },
+    {
+      "id": "helm-web",
+      "from": "helm",
+      "to": "web",
+      "label": "If enabled"
+    },
+    {
+      "id": "web-shared",
+      "from": "web",
+      "to": "shared",
+      "label": "Session ID"
+    },
+    {
+      "id": "web-api",
+      "from": "web",
+      "to": "api",
+      "label": "API calls",
+      "variant": "emphasis"
+    },
+    {
+      "id": "helm-api",
+      "from": "helm",
+      "to": "api",
+      "label": "ConfigMap"
+    },
+    {
+      "id": "api-postgres",
+      "from": "api",
+      "to": "postgres",
+      "label": "SQL pool",
+      "variant": "emphasis"
+    },
+    {
+      "id": "helm-worker",
+      "from": "helm",
+      "to": "worker",
+      "label": "If enabled"
+    },
+    {
+      "id": "worker-postgres",
+      "from": "worker",
+      "to": "postgres",
+      "label": "Lease jobs",
+      "variant": "dashed"
+    },
+    {
+      "id": "api-model",
+      "from": "api",
+      "to": "model",
+      "label": "Hybrid query"
+    },
+    {
+      "id": "worker-model",
+      "from": "worker",
+      "to": "model",
+      "label": "Embed text"
+    },
+    {
+      "id": "collector-api",
+      "from": "collector",
+      "to": "api",
+      "label": "Scrape"
+    },
+    {
+      "id": "collector-web",
+      "from": "collector",
+      "to": "web",
+      "label": "Scrape"
+    },
+    {
+      "id": "collector-worker",
+      "from": "collector",
+      "to": "worker",
+      "label": "Scrape"
+    },
+    {
+      "id": "api-collector",
+      "from": "api",
+      "to": "collector",
+      "label": "Logs + traces"
+    },
+    {
+      "id": "collector-greptime",
+      "from": "collector",
+      "to": "greptime",
+      "label": "OTLP",
+      "variant": "emphasis"
+    },
+    {
+      "id": "grafana-greptime",
+      "from": "grafana",
+      "to": "greptime",
+      "label": "PromQL"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Which deployment?",
+      "items": [
+        "This map shows the scaled Helm example with Full monitoring. The web app and index workers are optional.",
+        "The directory owner and private file reader run separately when a site uses managed storage."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Why allow 118 connections?",
+      "items": [
+        "Six API replicas can become thirteen during an upgrade. At eight connections per pool, that means 104.",
+        "Add three worker connections, one migration and ten in reserve. Measure throughput separately."
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "What to watch",
+      "items": [
+        "Check API pool pressure before raising replica counts.",
+        "The Collector pulls metrics. The API pushes logs and traces. Grafana reads the telemetry database."
+      ]
+    }
+  ]
+}

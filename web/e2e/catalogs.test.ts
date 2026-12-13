@@ -352,7 +352,7 @@ test.describe('namespaces', () => {
 			.click();
 		await expect(
 			main.getByRole('region', { name: 'Create a collection here' }).getByText(/create collection/)
-		).toHaveText('huron --catalog heliophysics create collection heliophysics.empty.<name>');
+		).toHaveText('datalake --catalog heliophysics create collection heliophysics.empty.<name>');
 		await page.goto('/catalogs/heliophysics/namespaces/solar-wind');
 		await expect(main.getByRole('region', { name: /^Create a/ })).toHaveCount(0);
 
@@ -373,7 +373,7 @@ test.describe('namespaces', () => {
 		await expect(
 			main.getByRole('region', { name: 'Create a namespace here' }).getByText(/create namespace/)
 		).toHaveText(
-			'huron --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
+			'datalake --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
 		);
 
 		await logOut(page);
@@ -720,7 +720,7 @@ test.describe('a CLI hint', () => {
 			await page.goto('/catalogs/heliophysics/cli');
 			const title = 'Grant a catalog role';
 			const hint = page.getByRole('main').getByRole('region', { name: title, exact: true });
-			const command = 'huron --catalog heliophysics adm grant <role> <ldap-group>';
+			const command = 'datalake --catalog heliophysics adm grant <role> <ldap-group>';
 			// On a phone the commands are read rather than run: the code block shows every word of
 			// them, where a field would cut each one off at its edge.
 			const block = hint.locator('pre');

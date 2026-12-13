@@ -16,7 +16,7 @@ export default defineConfig({
 	integrations: [
 		starlight({
 			title: 'Datalake Docs',
-			description: 'Catalog guides and CLI reference.',
+			description: 'Use the Datalake CLI and web app, explore the architecture and run a catalog.',
 			// The dark mark has light tiles, so it stays visible on the dark header. The SiteTitle
 			// override shows the mark of the active theme.
 			logo: {
@@ -26,6 +26,10 @@ export default defineConfig({
 			},
 			favicon: '/favicon.svg',
 			customCss: ['./src/styles/brand.css'],
+			// Wrap commands visually on phones. Copy still preserves the original line breaks.
+			expressiveCode: {
+				defaultProps: { overridesByLang: { 'bash,sh,python': { wrap: true, hangingIndent: 2 } } }
+			},
 			// A link back to the web (`/`) in the header: beside the theme selector on wide screens
 			// (SocialIcons), as an icon beside the search button on narrow ones (Search).
 			components: {
@@ -34,11 +38,29 @@ export default defineConfig({
 				SiteTitle: './src/components/SiteTitle.astro'
 			},
 			sidebar: [
-				{ label: 'Getting started', items: ['getting-started'] },
-				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
-				{ label: 'Concepts', items: [{ autogenerate: { directory: 'concepts' } }] },
-				{ label: 'CLI reference', items: cliSidebar },
-				{ label: 'Administration', items: [{ autogenerate: { directory: 'administration' } }] }
+				{
+					label: 'Use Huron',
+					items: ['getting-started', { autogenerate: { directory: 'guides' } }]
+				},
+				{ label: 'CLI reference', collapsed: true, items: cliSidebar },
+				{
+					label: 'Understand the catalog',
+					items: [
+						'concepts/how-huron-works',
+						'concepts/search',
+						'concepts/metadata-and-schemas',
+						'concepts/access-and-roles'
+					]
+				},
+				{
+					label: 'Architecture and development',
+					items: ['maps', 'tour', 'concepts/architecture', 'scaling', 'developers/contributing']
+				},
+				{
+					label: 'Administration',
+					collapsed: true,
+					items: [{ autogenerate: { directory: 'administration' } }]
+				}
 			]
 		})
 	]

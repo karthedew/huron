@@ -1,0 +1,202 @@
+---
+import { readFile } from 'node:fs/promises';
+import catalog from '../../maps/catalog.json';
+import deployment from '../../maps/deployment.json';
+
+interface Props {
+	name: 'catalog' | 'deployment';
+	alt: string;
+	start: string;
+}
+
+const { name, alt, start } = Astro.props;
+const map = { catalog, deployment }[name];
+const svg = await readFile(`public/diagrams/archify-${name}.svg`, 'utf8');
+const [, w, h] = svg.match(/<svg viewBox="0 0 ([\d.]+) ([\d.]+)"/)!;
+const width = Number(w);
+const height = Number(h);
+// Archify 3.3.5 puts the node's background rectangle first. Read the actual rendered
+// bounds so the controls stay aligned when the renderer routes the diagram again.
+const boxes = new Map([...svg.matchAll(
+	/<g id="node-([\w-]+)"[^>]*>\s*<title>[^<]*<\/title>\s*<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g
+)].map(([, id, x, y, w, h]) => [id, {
+	left: `${100 * Number(x) / width}%`, top: `${100 * Number(y) / height}%`,
+	width: `${100 * Number(w) / width}%`, height: `${100 * Number(h) / height}%`
+}]));
+const nodes = map.components;
+if (boxes.size !== nodes.length || nodes.some(({ id }) => !boxes.has(id)) || !boxes.has(start)) {
+	throw new Error(`Regenerate the ${name} map. The Archify nodes and SVG differ.`);
+}
+const src = `/docs/diagrams/archify-${name}.svg`;
+---
+<div class="diagram" data-diagram>
+	<div class="canvas">
+		<div class="viewport">
+			<div class="drawing" style={{ '--width': width + 'px' }}>
+				<img {src} {alt} {width} {height} />
+				{nodes.map(({ id, label }) => (
+					<button type="button" hidden style={boxes.get(id)} aria-label={label} aria-pressed={id === start}></button>
+				))}
+			</div>
+		</div>
+		<div class="tools">
+			<span>Archify · {nodes.length} components</span>
+			<button type="button" class="zoom" hidden>Zoom in</button>
+			<a href={src}>Open full size <span aria-hidden="true">↗</span></a>
+		</div>
+	</div>
+	<div class="inspector">
+		<label hidden>
+			Explore a component
+			<select>
+				{nodes.map(({ id, label }) => <option selected={id === start}>{label}</option>)}
+			</select>
+		</label>
+		<div aria-live="polite" aria-atomic="true">
+			{nodes.map(({ label, explanation, sources }) => (
+				<section>
+					<h3>{label}</h3>
+					<p>{explanation}</p>
+					<details>
+						<summary>Source files</summary>
+						<p>Revision <code>{map.meta.repository.revision.slice(0, 10)}</code></p>
+						{sources.map(({path, line, end_line}) => <code class="source">{path}:{line}–{end_line}</code>)}
+					</details>
+				</section>
+			))}
+		</div>
+		<slot />
+	</div>
+</div>
+
+<script>
+	for (const diagram of document.querySelectorAll<HTMLElement>('[data-diagram]')) {
+		const menu = diagram.querySelector('select')!;
+		const controls = [...diagram.querySelectorAll<HTMLButtonElement>('.drawing button')];
+		const zoom = diagram.querySelector<HTMLButtonElement>('.zoom')!;
+		const notes = [...diagram.querySelectorAll('section')];
+		const frame = diagram.querySelector<HTMLElement>('.viewport')!;
+		function select(index: number) {
+			menu.selectedIndex = index;
+			controls.forEach((node, i) => node.setAttribute('aria-pressed', String(i === index)));
+			notes.forEach((note, i) => (note.hidden = i !== index));
+		}
+		function center() {
+			const node = controls[menu.selectedIndex];
+			frame.scrollLeft = node.offsetLeft + node.offsetWidth / 2 - frame.clientWidth / 2;
+			frame.scrollTop = node.offsetTop + node.offsetHeight / 2 - frame.clientHeight / 2;
+		}
+		controls.forEach((button, index) => {
+			button.hidden = false;
+			button.addEventListener('click', () => {
+				select(index);
+				notes[index].querySelector('p')!.scrollIntoView({ block: 'nearest' });
+			});
+		});
+		menu.closest('label')!.hidden = false;
+		zoom.hidden = false;
+		zoom.addEventListener('click', () => {
+			zoom.textContent = frame.classList.toggle('zoomed') ? 'Fit map' : 'Zoom in';
+			center();
+		});
+		select(menu.selectedIndex);
+		menu.addEventListener('change', () => { select(menu.selectedIndex); center(); });
+		new ResizeObserver(center).observe(frame);
+	}
+</script>
+
+<style>
+	.diagram {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 18rem;
+		gap: 1.25rem;
+		align-items: start;
+	}
+	.canvas, .inspector {
+		min-width: 0;
+		background: var(--sl-color-bg-nav);
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.875rem;
+		overflow: hidden;
+	}
+	.viewport { overflow: auto; }
+	.viewport.zoomed { max-height: min(62vh, 43rem); }
+	.drawing { position: relative; }
+	.zoomed .drawing { min-width: max(var(--width), 135%); }
+	img { width: 100%; height: auto; display: block; }
+	.drawing button {
+		position: absolute;
+		cursor: pointer;
+		padding: 0;
+		border: 2px solid transparent;
+		background: transparent;
+		border-radius: 0.55rem;
+	}
+	.drawing button:is(:hover, [aria-pressed="true"]) {
+		border-color: var(--sl-color-text-accent);
+		box-shadow: 0 0 0 4px color-mix(in srgb, var(--sl-color-text-accent) 20%, transparent);
+	}
+	button:focus-visible { outline-offset: 4px; }
+	.zoom {
+		margin-inline-start: auto;
+		cursor: pointer;
+		font: inherit;
+		color: var(--sl-color-text-accent);
+		background: var(--sl-color-bg);
+		border: 1px solid var(--sl-color-gray-4);
+		border-radius: .5rem;
+		padding: .35rem .7rem;
+	}
+	.zoom:hover { border-color: currentColor; }
+	.tools {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: .5rem 1rem;
+		padding: .625rem 1rem;
+		font-size: .875rem;
+		border-top: 1px solid var(--sl-color-gray-5);
+	}
+	.inspector { padding: 1rem; }
+	label { font-size: .875rem; font-weight: 600; }
+	select {
+		display: block;
+		margin-block: .5rem 1.25rem;
+		width: 100%;
+		padding: .55rem;
+		font: inherit;
+		color: var(--sl-color-white);
+		background: var(--sl-color-bg);
+		border-radius: .5rem;
+		border: 1px solid var(--sl-color-gray-4);
+	}
+	section { margin-bottom: 1rem; }
+	h3 { font-size: 1.15rem; color: var(--sl-color-white); line-height: 1.3; }
+	p { margin-block: .5rem; }
+	details {
+		border-block: 1px solid var(--sl-color-gray-5);
+		font-size: .875rem;
+		padding-block: .625rem;
+		margin-top: 1rem;
+	}
+	summary { cursor: pointer; font-weight: 550; }
+	.source { display: block; margin-block: .5rem; overflow-wrap: anywhere; font-size: .8125rem; }
+	@container (max-width: 62rem) {
+		.diagram { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+	}
+	@container (min-width: 42rem) and (max-width: 62rem) {
+		.inspector { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 0 1.5rem; }
+		.inspector div { grid-area: 1 / 2 / 3 / 3; }
+		section { margin-bottom: 0; }
+	}
+	@container (max-width: 32rem) {
+		.tools { padding: .5rem .75rem; }
+		.tools > span { display: none; }
+		.zoom { margin-inline-start: 0; }
+	}
+	@media (forced-colors: active) {
+		.drawing button { border: none; }
+		button[aria-pressed="true"] { outline: 3px solid Highlight; }
+	}
+</style>

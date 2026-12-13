@@ -4,7 +4,7 @@
 #   examples/noaa/load.sh RAW_DIR
 #
 # RAW_DIR is fetch.py's --out directory. The
-# caller logs in first (huron login, or a token in $XDG_STATE_HOME/huron/tokens.json) as someone
+# caller logs in first (datalake login, or a token in $XDG_STATE_HOME/huron/tokens.json) as someone
 # who may create catalogs in the organization: a platform admin or one of its org admins.
 #
 # Access: the script grants nothing. Every catalog of the organization inherits the organization's
@@ -15,7 +15,7 @@
 # three-hour product in k-index.snapshots. Re-running an unchanged manifest makes no writes.
 #
 # Environment: ORG (noaa), CATALOG (planetary), HURON (the command that runs the CLI; default
-# `uv run --quiet --project <repo> huron`), TREE (1; 0 skips the closing `huron tree`).
+# `uv run --quiet --project <repo> datalake`), TREE (1; 0 skips the closing `datalake tree`).
 set -euo pipefail
 
 if [[ $# -ne 1 || ! -f "$1/manifest.json" ]]; then
@@ -26,21 +26,21 @@ raw="$(cd "$1" && pwd)"
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 org="${ORG:-noaa}"
 catalog="${CATALOG:-planetary}"
-read -r -a huron_cmd <<<"${HURON:-uv run --quiet --project $repo huron}"
+read -r -a cli_command <<<"${HURON:-uv run --quiet --project $repo datalake}"
 
-# Identifiers are resolved against $catalog (huron --catalog) once it exists, never against the
+# Identifiers are resolved against $catalog (datalake --catalog) once it exists, never against the
 # caller's current catalog.
-huron() { "${huron_cmd[@]}" "$@"; }
+run_datalake() { "${cli_command[@]}" "$@"; }
 log() { printf 'load: %s\n' "$*" >&2; }
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/noaa-load.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-# exists KIND ARGS...: 0 when `huron describe KIND ARGS` finds it, 1 when not found (exit 5),
+# exists KIND ARGS...: 0 when `datalake describe KIND ARGS` finds it, 1 when not found (exit 5),
 # any other failure stops the script. The JSON lands in $work/describe.json.
 exists() {
   local rc=0
-  huron -o json describe "$@" >"$work/describe.json" 2>"$work/describe.err" || rc=$?
+  run_datalake -o json describe "$@" >"$work/describe.json" 2>"$work/describe.err" || rc=$?
   case "$rc" in
     0) return 0 ;;
     5) return 1 ;;
@@ -48,7 +48,7 @@ exists() {
   esac
 }
 
-huron whoami >/dev/null || { log "log in first (huron login)"; exit 3; }
+run_datalake whoami >/dev/null || { log "log in first (datalake login)"; exit 3; }
 
 # --- catalog and access ---------------------------------------------------------------------------
 if exists catalog "$catalog"; then
@@ -60,13 +60,13 @@ if owner != sys.argv[2]:
 ' "$work/describe.json" "$org"
   log "catalog $catalog exists; skipped"
 else
-  huron create catalog "$catalog" --org "$org" \
+  run_datalake create catalog "$catalog" --org "$org" \
     --display-name "Planetary K-index" \
     --description "Raw NOAA SWPC Planetary K-index data: quarterly Daily Geomagnetic Data files (Fredericksburg, College and estimated planetary K and A indices) and dated snapshots of the 3-hourly planetary K-index product."
 fi
 
 # Readers come from the organization: report its organization-wide reader groups, grant nothing.
-readers="$(huron -o json get grants --catalog "$catalog" | python3 -I -c '
+readers="$(run_datalake -o json get grants --catalog "$catalog" | python3 -I -c '
 import json, sys
 print(" ".join(sorted({s["group"] for s in json.load(sys.stdin)
                        if s["role"] == "reader" and s["scope"] == "organization"})))')"
@@ -75,7 +75,7 @@ if [[ -n "$readers" ]]; then
 else
   log "$org has no organization-wide reader group; set groups.reader in its service configuration entry"
 fi
-huron_cmd+=(--catalog "$catalog")
+cli_command+=(--catalog "$catalog")
 
 # --- namespaces -----------------------------------------------------------------------------------
 # ensure_namespace PATH ALLOW: create catalog.PATH when missing, check collections_allowed otherwise.
@@ -92,9 +92,9 @@ if bool(have) != want:
 ' "$work/describe.json" "$allow"
     log "namespace $identifier exists; skipped"
   elif [[ "$allow" == true ]]; then
-    huron create namespace "$identifier" --allow-collections
+    run_datalake create namespace "$identifier" --allow-collections
   else
-    huron create namespace "$identifier"
+    run_datalake create namespace "$identifier"
   fi
 }
 ensure_namespace k-index false
@@ -216,7 +216,7 @@ while IFS=$'\t' read -r -u 3 namespace name; do
     created=false
   else
     build_metadata "$namespace" "$name" - "$meta"
-    huron create collection "$identifier" --metadata "$meta"
+    run_datalake create collection "$identifier" --metadata "$meta"
     created=true
   fi
 
@@ -228,13 +228,13 @@ held = json.load(open(sys.argv[1]))["metadata"]
 sys.exit(0 if held == json.load(open(sys.argv[2])) else 1)' "$work/existing.json" "$meta"; then
       log "$identifier: metadata unchanged"
     else
-      huron edit meta "$identifier" --file "$meta"
-      huron validate meta "$identifier"
-      huron publish meta "$identifier"
+      run_datalake edit meta "$identifier" --file "$meta"
+      run_datalake validate meta "$identifier"
+      run_datalake publish meta "$identifier"
     fi
   fi
 done 3<"$work/plan.tsv"
 
 if [[ "${TREE:-1}" != 0 ]]; then
-  huron tree
+  run_datalake tree
 fi

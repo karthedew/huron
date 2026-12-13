@@ -1,6 +1,6 @@
 // Generates the Starlight pages of the guides from the Markdown files under docs/, which stay the
 // only copy of their prose: `npm run sync` (also the first step of `npm run build` and `npm run
-// dev`) rewrites src/content/docs/concepts/, guides/ and administration/ from them. These
+// dev`) rewrites the section directories under src/content/docs/ from them. These
 // directories are generated and gitignored; edit the files under docs/ instead.
 //
 // The repository's docs directory is ../../../docs from this script, or HURON_DOCS_DIR.
@@ -29,8 +29,12 @@ export const SOURCES = [
 	},
 	{ file: 'concepts/access-and-roles.md', section: 'concepts', slug: 'access-and-roles', order: 5 },
 	{ file: 'architecture.md', section: 'concepts', slug: 'architecture', order: 6 },
-	{ file: 'user-guide.md', section: 'guides', slug: 'user-guide', order: 1 },
-	{ file: 'api-errors.md', section: 'guides', slug: 'api-errors', order: 2 },
+	{ file: 'cli-quickstart.md', section: 'guides', slug: 'cli-quickstart', order: 1 },
+	{ file: 'web-quickstart.md', section: 'guides', slug: 'web-quickstart', order: 2 },
+	{ file: 'cli-recipes.md', section: 'guides', slug: 'cli-recipes', order: 3 },
+	{ file: 'user-guide.md', section: 'guides', slug: 'user-guide', order: 4 },
+	{ file: 'api-errors.md', section: 'guides', slug: 'api-errors', order: 5 },
+	{ file: 'contributing.md', section: 'developers', slug: 'contributing', order: 1 },
 	// Start with the site file, before the operator guide's API-specific Configuration page.
 	{
 		file: 'deployment/presets.md',
@@ -216,6 +220,12 @@ function url(slug) {
 }
 
 function rewriteLine(line, file, urls) {
+	// Figures use repository-relative paths so the SVGs also render on GitHub.
+	if (/^\s*<(?:img|source)\s/.test(line)) {
+		const from = path.posix.dirname(`docs/${file}`);
+		const assets = path.posix.relative(from, 'web/docs-site/public/diagrams');
+		return line.replace(`"${assets}/`, `"${BASE}/diagrams/`);
+	}
 	const spans = codeSpans(line);
 	return line.replace(/\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)\)/g, (link, text, target, offset) => {
 		if (spans.some(([start, end]) => offset >= start && offset < end)) return link;

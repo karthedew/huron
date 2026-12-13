@@ -6,26 +6,17 @@ document and stores it in PostgreSQL. Readers can retrieve it as a `metadata.jso
 
 ## From the registry to the metadata
 
-The service keeps the metadata in its PostgreSQL database. The database is the source of truth.
-The schema that validates the metadata of one collection comes from these parts:
+In this example, the `heliophysics` catalog uses an organization schema called `helio-obs`.
+Its second version inherits rules from `huron-base` v1. A catalog can also use a base directly.
 
-```text
-  huron-base v1            organization base in this example
-        ▲
-        │ extends
-  helio-obs v2             organization schema (optional)
-        ▲
-        │ assigned to
-  catalog heliophysics     one schema for each catalog
-        │
-        │ optional registry pin, then optional inline override
-        ▼
-  schema of the collection ──validates──▶ metadata of the collection
-```
+<figure class="architecture-components compact">
+  <img src="../../web/docs-site/public/diagrams/schema-inheritance.svg" width="360" height="444" alt="The catalog uses helio-obs v2, which extends huron-base v1. A collection can add a pin and then an inline override. The resulting schema validates the metadata." />
+  <figcaption>The catalog selects one version. Pins and overrides apply to individual collections.</figcaption>
+</figure>
 
-In this figure, `helio-obs` is an example name. `extends` and the override use the same
-composition rules ([How extends composes schemas](#how-extends-composes-schemas)). The service composes the chain
-from the chosen base down to the collection. An organization can have several independent bases.
+The service composes the chain from the chosen base down to the collection.
+`extends` and the override use the same [composition rules](#how-extends-composes-schemas).
+An organization can have several independent bases.
 Every collection needs a JSON object of at most 1 MiB. Only the selected rules require specific fields.
 For example, `{"type":"object"}` accepts empty metadata. Huron can show the collection identifier without a title.
 
@@ -45,14 +36,14 @@ version. A new version changes no catalog ([Assigning a schema to a catalog](#as
 
 | Action | Command | Role |
 | --- | --- | --- |
-| Publish a platform schema | `huron adm publish schema platform <name> <file> --extends <id>` | Platform Admin |
-| Start an organization schema | `huron adm publish schema <org> <name> <file> [--extends <id>]` | Org Admin |
-| List the schemas | `huron get schemas [org]` | See below |
-| Show one entry | `huron describe schema <id>` | See below |
-| Export the authored document | `huron -o json describe schema <id> --authored` | See below |
-| Show the composed document | `huron describe schema <id> --resolved` | See below |
+| Publish a platform schema | `datalake adm publish schema platform <name> <file> --extends <id>` | Platform Admin |
+| Start an organization schema | `datalake adm publish schema <org> <name> <file> [--extends <id>]` | Org Admin |
+| List the schemas | `datalake get schemas [org]` | See below |
+| Show one entry | `datalake describe schema <id>` | See below |
+| Export the authored document | `datalake -o json describe schema <id> --authored` | See below |
+| Show the composed document | `datalake describe schema <id> --resolved` | See below |
 
-`huron get schemas` without an organization lists the platform schemas. Each user with a login can
+`datalake get schemas` without an organization lists the platform schemas. Each user with a login can
 see the platform schemas. The schemas of an organization are visible to the users who can see
 that organization. The listing sorts the entries by name, with the newest version of each name
 first. Its columns are `ID`, `NAME`, `VERSION`, `SCOPE` and `EXTENDS`.
@@ -63,7 +54,7 @@ The version number records history. The parent supplies rules. For example, v3 c
 To adopt a newer parent, select its exact ID with `--extends`. Omit this option to publish an independent base.
 The authored document contains only the rules you wrote. The resolved document also includes inherited rules.
 
-1. Find the latest entry with `huron get schemas <org> --name <name> --latest`.
+1. Find the latest entry with `datalake get schemas <org> --name <name> --latest`.
 2. Export the authored document. Edit that file and decide which parent, if any, to use.
 3. Add `--expected-version 2 --preview` to the publish command if v2 is latest.
    Check the resolved rules, the changes and the direct uses of v2.
@@ -164,18 +155,18 @@ It refuses a parent of another organization with
 
 ## Assigning a schema to a catalog
 
-Each catalog uses exactly one registry entry, at one version. `huron create catalog --schema <id>`
+Each catalog uses exactly one registry entry, at one version. `datalake create catalog --schema <id>`
 sets that entry. Without `--schema`, the catalog uses the newest local base named `huron-base`.
 Organizations without that base use the platform default. Creating another base does not change the default.
-`huron describe catalog` shows the name, version and ID of the schema of the catalog.
+`datalake describe catalog` shows the name, version and ID of the schema of the catalog.
 
 A new version of a schema changes no catalog. To use a new version, a Catalog Admin, or a role
 above it, assigns it:
 
 ```bash
-huron adm assign schema <schema_id> --preview           # check the current catalog
-huron adm assign schema <schema_id>                     # the current catalog
-huron adm assign schema <schema_id> --catalog geoscience
+datalake adm assign schema <schema_id> --preview           # check the current catalog
+datalake adm assign schema <schema_id>                     # the current catalog
+datalake adm assign schema <schema_id> --catalog geoscience
 ```
 
 The same organization and ancestry rules apply to assignments, pins and parents.
@@ -195,7 +186,7 @@ The CLI prints the counts, for example
 
 ## Pinning a registry version on a collection
 
-Use `huron create collection <identifier> --schema <id>` or `huron set schema <id> <identifier>`.
+Use `datalake create collection <identifier> --schema <id>` or `datalake set schema <id> <identifier>`.
 The ID selects one permitted version.
 Publishing another version changes neither the pin nor the catalog requirement.
 
@@ -203,7 +194,7 @@ The effective document combines catalog fields, pinned fields and the inline ove
 With a pin, metadata must also satisfy both resolved registry documents. An override cannot relax their constraints.
 Without a pin, existing inline overrides use the original composition rules below.
 
-`huron unset schema <identifier>` clears only the pin. Both commands include the local metadata
+`datalake unset schema <identifier>` clears only the pin. Both commands include the local metadata
 draft if present. The API validates the candidate, checks the version and audits the change in one transaction.
 
 ## Collection schema overrides
@@ -226,16 +217,16 @@ JSON Schema, so its root must have `"type": "object"`. This override adds a requ
 A Contributor sets and clears the override of a collection:
 
 ```bash
-huron set override extra-fields.json      # the current collection
-huron unset override solar-wind.run7
+datalake set override extra-fields.json      # the current collection
+datalake unset override solar-wind.run7
 ```
 
-`huron set override` validates the document against the subset before it sends a request. A
+`datalake set override` validates the document against the subset before it sends a request. A
 document outside the subset stops the command with exit code 7. When the working copy has a
 metadata draft, the CLI sends the draft and the override in one request. The service validates
 them together, and the CLI deletes the metadata draft after the change.
 
-`huron unset override` clears only the inline override. The catalog requirement and any registry pin still apply.
+`datalake unset override` clears only the inline override. The catalog requirement and any registry pin still apply.
 
 A later assignment can give a catalog schema that the override contradicts. Then the metadata has
 one problem with the rule `schema_incompatible`, and the collection becomes incomplete.
@@ -245,9 +236,9 @@ one problem with the rule `schema_incompatible`, and the collection becomes inco
 Huron uses the word draft for two different things:
 
 - A draft collection is a server record. It can have incomplete metadata.
-- A metadata draft is the file `metadata.draft.json` in your working copy, under
-  `~/.local/state/huron/collections/<collection-id>/` (or `$XDG_STATE_HOME/huron`). Only the CLI
-  on your machine reads it.
+- A metadata draft is a local edit. The CLI saves it with the original document and revision in `metadata.edit.json`.
+  The default directory is `~/.local/state/huron/collections/<collection-id>/`.
+  If you set `XDG_STATE_HOME`, the directory is `$XDG_STATE_HOME/huron/collections/<collection-id>/`.
 
 The state of a collection controls how the service treats invalid metadata:
 
@@ -256,13 +247,10 @@ The state of a collection controls how the service treats invalid metadata:
 | `draft` | The service accepts it and returns problems. Activation requires valid metadata. |
 | `active` or `incomplete` | The service refuses the change with `METADATA_INVALID`. |
 
-```text
-          activate             re-validation fails
-  draft ───────────▶ active ─────────────────────▶ incomplete
-                       ▲                                │
-                       └────────────────────────────────┘
-               re-validation passes, or a valid change
-```
+<figure class="architecture-components compact">
+  <img src="../../web/docs-site/public/diagrams/schema-lifecycle.svg" width="360" height="336" alt="Activation makes a valid draft active. A new catalog schema can make an active collection incomplete. A valid edit or successful recheck makes it active again." />
+  <figcaption>Readers can see active and incomplete collections. A draft stays hidden from readers until activation.</figcaption>
+</figure>
 
 A draft can contain invalid metadata. It must still contain a JSON object no larger than 1 MiB.
 The API returns its validation problems.
@@ -277,8 +265,8 @@ is the JSON Schema keyword that failed, or one of `json`, `size`, `type` and
 
 ## The walkthrough
 
-The walkthrough asks for the metadata one field at a time. `huron create collection` runs it
-unless you give `--metadata <file>`. `huron edit meta` runs it unless you give `--file <file>`.
+The walkthrough asks for the metadata one field at a time. `datalake create collection` runs it
+unless you give `--metadata <file>`. `datalake edit meta` runs it unless you give `--file <file>`.
 The walkthrough reads the schema of the collection from the service and asks in this order:
 
 1. Each required field, in the order of `required`.
@@ -303,44 +291,46 @@ satisfies the property. Values that you already have show as defaults. The walkt
 fields that the schema does not describe.
 
 The walkthrough asks questions in a terminal. In a script, give the metadata in a JSON file with
-`huron create collection --metadata` or `huron edit meta --file`.
+`datalake create collection --metadata` or `datalake edit meta --file`.
 
 ## Editing, validating and publishing metadata
 
-These commands use the current collection, or the collection that you name. They need the
-Contributor role, or a role above it.
+These commands use the current collection or the collection that you name.
+Readers can inspect and validate metadata on active and incomplete collections.
+Publication requires the Contributor role or a higher role in that catalog.
 
 ```bash
-huron get meta                        # published metadata, draft, override
-huron edit meta                       # walkthrough, then save the draft
-huron edit meta --file metadata.json  # the file becomes the draft
-huron validate meta
-huron publish meta
+datalake get meta                        # published metadata, draft, override
+datalake edit meta                       # walkthrough, then save the draft
+datalake edit meta --file metadata.json  # the file becomes the draft
+datalake validate meta
+datalake publish meta
 ```
 
 Do these steps to change the metadata of a collection:
 
-1. Run `huron edit meta`. The walkthrough starts from your metadata draft, or from the published
+1. Run `datalake edit meta`. The walkthrough starts from your metadata draft, or from the published
    metadata when you have no draft. With `--from-scratch`, it starts from an empty document.
-2. Or run `huron edit meta --file <doc.json>`. The CLI asks nothing. The JSON object in the file
+2. Or run `datalake edit meta --file <doc.json>`. The CLI asks nothing. The JSON object in the file
    becomes the metadata draft as it is. You cannot use `--file` with `--from-scratch`.
 3. Read the result line. Both forms save the metadata draft, also with problems, and print
-   ``Draft saved with N problems. To publish it, run `huron publish meta` ``.
-4. Run `huron validate meta`. The CLI validates the metadata draft against the schema of the
+   ``Draft saved with N problems. To publish it, run `datalake publish meta` ``.
+4. Run `datalake validate meta`. The CLI validates the metadata draft against the schema of the
    collection and sends no change. Without a metadata draft, it validates the published metadata.
-5. Run `huron publish meta`. The CLI sends the metadata draft as a merge patch.
+5. Run `datalake publish meta`. The CLI sends the metadata draft as a merge patch.
 
-`huron validate meta` prints `The metadata is valid`, or it stops with exit code 7 and lists the
+`datalake validate meta` prints `The metadata is valid`, or it stops with exit code 7 and lists the
 problems. The CLI uses the schema that it reads from the service and the same validator as the
 service.
 
-`huron publish meta` needs a metadata draft. Without one, it stops with exit code 2 and the hint
-`run huron edit meta`. After a successful publish, the CLI clears the local draft and prints the new revision.
+`datalake publish meta` needs a metadata draft. Without one, it stops with exit code 2 and the hint
+`run datalake edit meta`. After a successful publish, the CLI clears the local draft and prints the new revision.
 
-The patch turns the published metadata into your metadata draft. Thus a field that someone else
-published after you started your draft gets the value of your draft. When your draft does not
-have that field, the publish deletes it. To compare the two documents
-before you publish, run `huron get meta`.
+The CLI compares your draft with the original metadata to build the patch.
+A field that you remove from the original document also disappears from the catalog after publication.
+Compare the documents with `datalake get meta` before you publish.
+If another person changes the record first, publication stops and keeps your local edit.
+[Review both versions](../user-guide.md#if-another-person-saves-first) before you retry.
 
 ## The merge patch and the version
 
@@ -400,13 +390,13 @@ A draft has no export. The API returns 409 `STATE_CONFLICT`.
 exactly. In the walkthrough, you give labels as `site=a, shift=night`.
 
 ```bash
-huron search -q parker                    # identifier, title, description
-huron search -l site=a -l shift=night     # both labels must match
-huron search --state incomplete
-huron --catalog geoscience search -q run  # another catalog
+datalake search -q parker                    # identifier, title, description
+datalake search -l site=a -l shift=night     # both labels must match
+datalake search --state incomplete
+datalake --catalog geoscience search -q run  # another catalog
 ```
 
-`huron search` searches the current catalog and applies these rules:
+`datalake search` searches the current catalog and applies these rules:
 
 - `-q` matches text in the identifier, the `title` or the `description`. Case does not matter. The
   API accepts at most 200 characters.
@@ -443,13 +433,13 @@ integers with their exact digits.
 - [Editing metadata](../user-guide.md#editing-metadata) and
   [Creating a collection](../user-guide.md#creating-a-collection) in the user guide.
 - [Glossary](../user-guide.md#glossary) of the user guide.
-- CLI reference: [`huron edit meta`](/docs/reference/cli/edit/#huron-edit-meta),
-  [`huron validate meta`](/docs/reference/cli/validate/#huron-validate-meta),
-  [`huron publish meta`](/docs/reference/cli/publish/#huron-publish-meta),
-  [`huron set override`](/docs/reference/cli/set/#huron-set-override),
-  [`huron unset override`](/docs/reference/cli/unset/#huron-unset-override),
-  [`huron search`](/docs/reference/cli/search/),
-  [`huron adm publish schema`](/docs/reference/cli/adm/#huron-adm-publish-schema),
-  [`huron adm assign schema`](/docs/reference/cli/adm/#huron-adm-assign-schema).
+- CLI reference: [`datalake edit meta`](/docs/reference/cli/edit/#datalake-edit-meta),
+  [`datalake validate meta`](/docs/reference/cli/validate/#datalake-validate-meta),
+  [`datalake publish meta`](/docs/reference/cli/publish/#datalake-publish-meta),
+  [`datalake set override`](/docs/reference/cli/set/#datalake-set-override),
+  [`datalake unset override`](/docs/reference/cli/unset/#datalake-unset-override),
+  [`datalake search`](/docs/reference/cli/search/),
+  [`datalake adm publish schema`](/docs/reference/cli/adm/#datalake-adm-publish-schema),
+  [`datalake adm assign schema`](/docs/reference/cli/adm/#datalake-adm-assign-schema).
 - [API error codes](../api-errors.md).
 - [How search works](search.md).

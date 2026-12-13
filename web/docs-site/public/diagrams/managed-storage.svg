@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="452" viewBox="0 0 448 452" role="img" aria-labelledby="title desc">
+  <title id="title">How Huron creates a directory on managed storage</title>
+  <desc id="desc">The API stores a resource and a directory request together. A worker reads pending requests from PostgreSQL, creates directories on NFS and saves the result in PostgreSQL.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="448" rx="16" />
+  <g text-anchor="middle">
+    <rect class="card" x="22" y="18" width="404" height="70" rx="10"/>
+    <path class="glyph" d="M51 36l15 6v9q0 13-15 20-15-7-15-20v-9zM44 52l5 5 10-11"/>
+    <text class="name" x="230" y="47">Huron API</text>
+    <text class="detail" x="230" y="71">Check access and the parent directory</text>
+    <path class="flow" d="M224 88V120"/>
+    <rect class="card" x="22" y="123" width="404" height="70" rx="10"/>
+    <g class="glyph">
+      <ellipse cx="51" cy="147" rx="15" ry="6"/>
+      <path d="M36 147v22a15 6 0 0 0 30 0v-22m-30 11a15 6 0 0 0 30 0"/>
+    </g>
+    <text class="name" x="230" y="152">PostgreSQL</text>
+    <text class="detail" x="230" y="176">Save the record and request together</text>
+    <path class="flow" d="M47 193V254"/>
+    <text class="label" x="127" y="230">Pending request</text>
+    <path class="flow" d="M401 257V196"/>
+    <text class="label" x="316" y="230">Ready or Blocked</text>
+    <rect class="primary" x="22" y="257" width="404" height="70" rx="10"/>
+    <path class="glyph" d="M35 281h13l5 6h14v17H35zM35 291h32"/>
+    <text class="name" x="230" y="286">Directory owner</text>
+    <text class="detail" x="230" y="310">Create the directory and set permissions</text>
+    <path class="flow" d="M224 327V359"/>
+    <rect class="card" x="22" y="362" width="404" height="70" rx="10"/>
+    <g class="glyph">
+      <rect x="35" y="382" width="32" height="12" rx="3"/>
+      <rect x="35" y="400" width="32" height="12" rx="3"/>
+      <path d="M41 388h3m-3 18h3"/>
+    </g>
+    <text class="name" x="230" y="391">Writable NFS mount</text>
+    <text class="detail" x="230" y="415">One directory per level of the hierarchy</text>
+  </g>
+</svg>

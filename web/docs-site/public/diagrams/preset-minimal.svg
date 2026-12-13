@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="344" viewBox="0 0 448 344" role="img" aria-labelledby="title desc">
+  <title id="title">Minimal deployment</title>
+  <desc id="desc">A browser reaches the API through the web server. The CLI calls the API directly. The API reads and writes PostgreSQL and gets public keys from the company identity provider.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="340" rx="16" />
+  <g>
+    <text class="heading" x="20" y="34">CATALOG ACCESS</text>
+    <path class="flow" d="M190 94H255" />
+    <path class="flow" d="M343 120V147" />
+    <path class="flow" d="M190 192H255" />
+    <path class="flow" d="M343 218V253" />
+    <path class="flow" d="M343 218V228H105V253" />
+    <text class="label" x="224" y="84">HTTPS</text>
+    <text class="label" x="224" y="182">HTTPS</text>
+    <text class="label" x="399" y="242">Get keys</text>
+    <text class="label" x="156" y="247">Read/write</text>
+  </g>
+  <g transform="translate(20 52)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 4h20v16H2ZM2 9h20 M6 6.5h.01M9 6.5h.01" />
+    <text class="name" x="43" y="29">Browser</text>
+    <text class="detail" x="13" y="53">Session cookie</text>
+  </g>
+  <g transform="translate(258 52)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 3h20v7H2zM2 14h20v7H2zM6 6.5h1M6 17.5h1" />
+    <text class="name" x="43" y="29">Huron web</text>
+    <text class="detail" x="13" y="53">Local sessions</text>
+  </g>
+  <g transform="translate(20 150)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 4h20v16H2ZM6 9l3 3-3 3M12 15h5" />
+    <text class="name" x="43" y="29">Datalake CLI</text>
+    <text class="detail" x="13" y="53">Huron token</text>
+  </g>
+  <g transform="translate(258 150)">
+    <rect class="primary" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18" />
+    <text class="name" x="43" y="29">Huron API</text>
+    <text class="detail" x="13" y="53">Checks access</text>
+  </g>
+  <g transform="translate(20 256)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 6a9 3.5 0 1 1 18 0 9 3.5 0 1 1-18 0V18a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0" />
+    <text class="name" x="43" y="29">PostgreSQL</text>
+    <text class="detail" x="13" y="53">Catalog and audit</text>
+  </g>
+  <g transform="translate(258 256)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M12 2L3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6" />
+    <text class="name" x="43" y="29">OIDC</text>
+    <text class="detail" x="13" y="53">Company sign-in</text>
+  </g>
+</svg>

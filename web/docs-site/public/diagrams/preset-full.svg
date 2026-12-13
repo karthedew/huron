@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="490" viewBox="0 0 448 490" role="img" aria-labelledby="title desc">
+  <title id="title">Full deployment</title>
+  <desc id="desc">The OpenTelemetry Operator manages the Collector. The API exports logs and traces. The Collector scrapes metrics and writes to GreptimeDB. Grafana queries GreptimeDB. Huron keeps the catalog and audit history in PostgreSQL.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="486" rx="16" />
+  <g>
+    <text class="heading" x="20" y="34">TELEMETRY</text>
+    <path stroke="var(--border)" d="M20 356H428" />
+    <text class="heading" x="20" y="386">CATALOG DATA</text>
+    <path class="flow" d="M190 100H224V184H255" />
+    <path class="flow" d="M343 120V161" />
+    <path class="flow" d="M258 220H193" />
+    <path class="flow" d="M343 232V273" />
+    <path class="flow" d="M190 318H255" />
+    <path class="flow" d="M190 444H255" />
+    <text class="label" x="224" y="89">OTLP</text>
+    <text class="label" x="394" y="147">Manages</text>
+    <text class="label" x="224" y="211">Scrape</text>
+    <text class="label" x="387" y="259">Writes</text>
+    <text class="label" x="224" y="308">Reads</text>
+    <text class="label" x="224" y="434">Writes</text>
+  </g>
+  <g transform="translate(20 52)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M4 15v6h16v-6M12 16V3M6 9l6-6 6 6" />
+    <text class="name" x="43" y="29">Huron API</text>
+    <text class="detail" x="13" y="53">Logs and traces</text>
+  </g>
+  <g transform="translate(258 52)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 6h5m4 0h9M3 18h11m4 0h3M8 3h4v6H8zM14 15h4v6h-4z" />
+    <text class="name" x="43" y="29">Operator</text>
+    <text class="detail" x="13" y="53">OpenTelemetry</text>
+  </g>
+  <g transform="translate(20 164)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 12h5L10 3l4 18 3-9h5" />
+    <text class="name" x="43" y="29">/metrics</text>
+    <text class="detail" x="13" y="53">API, web, worker</text>
+  </g>
+  <g transform="translate(258 164)">
+    <rect class="primary" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 3h20l-8 10v6l-4 2v-8z" />
+    <text class="name" x="43" y="29">Collector</text>
+    <text class="detail" x="13" y="53">Persistent queue</text>
+  </g>
+  <g transform="translate(20 276)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 3v18h18M7 15l5-6 3 3 6-8" />
+    <text class="name" x="43" y="29">Grafana</text>
+    <text class="detail" x="13" y="53">Charts and alerts</text>
+  </g>
+  <g transform="translate(258 276)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 6a9 3.5 0 1 1 18 0 9 3.5 0 1 1-18 0V18a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0" />
+    <text class="name" x="43" y="29">GreptimeDB</text>
+    <text class="detail" x="13" y="53">Telemetry</text>
+  </g>
+  <g transform="translate(20 402)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M8 6l-6 6 6 6M16 6l6 6-6 6M14 3l-4 18" />
+    <text class="name" x="43" y="29">Huron API</text>
+    <text class="detail" x="13" y="53">Catalog and audit</text>
+  </g>
+  <g transform="translate(258 402)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 6a9 3.5 0 1 1 18 0 9 3.5 0 1 1-18 0V18a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0" />
+    <text class="name" x="43" y="29">PostgreSQL</text>
+    <text class="detail" x="13" y="53">Huron database</text>
+  </g>
+</svg>

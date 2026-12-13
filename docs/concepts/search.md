@@ -1,14 +1,35 @@
 # How search works
 
+Use [`datalake find`](/docs/reference/cli/find/) to rank objects across an organization.
+Use [`datalake search`](/docs/reference/cli/search/) to filter collections in one catalog by phrase, label or state.
+
+## The path of a search
+
+<figure class="architecture-components flow">
+  <img src="../../web/docs-site/public/diagrams/search-paths.svg" width="448" height="536" alt="Ranked search uses one request per page. Exact search uses one catalog per request. Huron checks grants and draft visibility before PostgreSQL returns results." />
+  <figcaption>Only the exact web search across an organization sends separate search requests to multiple catalogs.</figcaption>
+</figure>
+
+- **Ranked.** The web and `datalake find` use `GET /api/v1/search`. One search request covers all visible catalogs or one selected catalog.
+- **Exact.** The web and `datalake search` use `GET /api/v1/catalogs/{catalog}/search`.
+  The API checks catalog access and removes drafts from the requested states when the user cannot see them.
+  PostgreSQL filters text, labels and states, then returns one page in identifier order.
+
+For [exact search across an organization](#organization-search-in-the-web), the web checks up to 50 catalogs.
+It runs up to four requests at once with an eight-second deadline for the whole group.
+[Follow a ranked search](/docs/tour/) through the web server and API.
+
 ## Search all objects
 
 Open **Search**. The page searches all object types by default. You can also press Ctrl+K or Command+K in the desktop toolbar.
 Start typing to see up to five matches in the current organization. Use the arrow keys to choose a match.
 Press Enter to open it or Escape to dismiss the list.
 
+For the CLI examples, replace `helio` with a name from `datalake org`. Use words and labels from your catalog.
+
 ```bash
-huron find "solar wind" --org helio
-huron find "mag" --org helio --type collection --label instrument=ACE --drafts
+datalake find "solar wind" --org helio
+datalake find "mag" --org helio --type collection --label instrument=mag --drafts
 ```
 
 The clients use `GET /api/v1/search`. Huron checks every visible catalog in the selected organization.
@@ -37,44 +58,20 @@ finds active and incomplete collections. The service sorts the results by identi
 page at a time. You find only what your roles let you read. The CLI searches one catalog, and the
 web searches one catalog or one organization.
 
-## The path of a search
-
-Collection search uses `GET /api/v1/catalogs/{catalog}/search`. The CLI and the web
-both use it. The web makes one request for each catalog of an organization.
-
-```text
-  huron search             web Search page
-  (one catalog)            (one catalog, or one organization)
-       |                        |
-       |                        | organization: one request per
-       |                        | catalog, 4 at a time, 8 s in all
-       v                        v
-  +-------------------------------------------+
-  | API: GET /api/v1/catalogs/{c}/search      |
-  |  1. find the catalog (your roles)         |
-  |  2. remove "draft" if you cannot see it   |
-  |  3. compare text, labels and states       |
-  |  4. sort by identifier, return one page   |
-  +-------------------------------------------+
-                    |
-                    v
-          PostgreSQL: the collections table
-```
-
-Each result is one collection, with the same fields that the API returns for one collection. A
+Each exact result is one collection, with the same fields that the API returns for one collection. A
 collection search never returns a namespace, a catalog or a file.
 
 ## The search text
 
 The text (`-q` in the CLI, `q` in the API) matches a collection when one of these fields holds it:
 
-- the identifier, for example `heliophysics.solar-wind.run7`.
+- the identifier, for example `heliophysics.solar-wind.ace.mag-l2-2024`.
 - the `title` in the metadata.
 - the `description` in the metadata.
 
 The field must hold the full text in one piece. The service ignores the difference between upper
-case and lower case letters. It does not split the text into words. Thus `solar run7` does not match
-`solar-wind.run7`. The text has no wildcards: `%`, `_` and `*` match only themselves.
+case and lower case letters. It does not split the text into words. For example, `solar ace` does not match
+`solar-wind.ace`. The characters `%`, `_` and `*` match only themselves.
 
 The identifier starts with the name of the catalog. Thus a text that is part of the catalog name
 matches each collection in the catalog. The API accepts a text of at most 200 characters. A longer
@@ -95,14 +92,15 @@ value. The web finds nothing for such a search.
 
 A collection is in one of three states:
 
-- `draft`: Huron reserved the name, but the collection has no directory yet.
-- `active`: the collection has a directory, and its metadata satisfies the schema.
-- `incomplete`: the collection has a directory, but its metadata does not satisfy the current
-  schema of the catalog.
+- `draft` reserves the name. Readers cannot see it.
+- `active` means the collection passed validation and activation.
+- `incomplete` means the collection no longer meets the current schema. Readers can still see it.
+
+These states apply with or without [managed storage](../user-guide.md#files-on-managed-storage).
 
 Without `--state`, a search finds active and incomplete collections. Each `--state` that you give
 names one state to include, and the search then finds only those states. For example,
-`huron search --state draft` finds only drafts. Another value gets the error `REQUEST_INVALID`.
+`datalake search --state draft` finds only drafts. Another value gets the error `REQUEST_INVALID`.
 
 ## Order and pages
 
@@ -115,7 +113,7 @@ change between requests. Keep the same text, labels and states when you request 
 
 ## Who finds what
 
-Search uses the same roles as the rest of Huron. The roles belong to LDAP groups. See
+Search uses the same roles as the rest of Huron. Roles can come from a group or an account. See
 [Who has access](../user-guide.md#who-has-access). These rules apply:
 
 - You can search a catalog when you hold a role in it, in its organization or on the platform.
@@ -127,31 +125,31 @@ Search uses the same roles as the rest of Huron. The roles belong to LDAP groups
 
 ## Search from the CLI
 
-`huron search` searches the current catalog. To search another catalog, put `--catalog <name>`
+`datalake search` searches the current catalog. To search another catalog, put `--catalog <name>`
 before the command. Without a current catalog, the command stops with exit code 2.
 
 ```bash
-huron search -q parker                 # text
-huron search -l site=a -l mission=ace  # two label filters
-huron search -q run --state draft      # drafts only
-huron --catalog geoscience search -q core
+datalake search -q parker                 # text
+datalake search -l instrument=mag -l mission=ace  # two label filters
+datalake search -q run --state draft      # drafts only
+datalake --catalog heliophysics search -q MAG
 ```
 
 The CLI reads all the pages. By default, it prints all the results in one table. The columns are
-`COLLECTION`, `STATE`, `VERSION`, `FILES` and `TITLE`. Without `-q`, `-l` or `--state`, the command
+`COLLECTION`, `STATE`, `VERSION` and `TITLE`. Without `-q`, `-l` or `--state`, the command
 shows all the active and incomplete collections of the catalog.
 
 Two other commands list collections:
 
-- `huron get collections`, without a namespace, uses the same search with all three states and no
+- `datalake get collections`, without a namespace, uses the same search with all three states and no
   filters. It lists each collection of the catalog that you can see. With a namespace, it lists the
   collections directly in that namespace.
-- `huron tree` does not search. It reads each namespace of the catalog and shows its collections
+- `datalake tree` does not search. It reads each namespace of the catalog and shows its collections
   as leaves, with their states.
 
-The options are in the CLI reference for [huron search](/docs/reference/cli/search/),
-[huron get collections](/docs/reference/cli/get/#huron-get-collections) and
-[huron tree](/docs/reference/cli/tree/).
+The options are in the CLI reference for [datalake search](/docs/reference/cli/search/),
+[datalake get collections](/docs/reference/cli/get/#datalake-get-collections) and
+[datalake tree](/docs/reference/cli/tree/).
 
 ## Search in the web
 
@@ -174,7 +172,7 @@ When you do not select an organization, the page uses one of these, in this orde
 3. The first organization that you can see.
 
 An exact text search of one catalog shows up to 25 results on a page, with a link to the next page. It also shows the
-`huron search` command for the same search. A label on a result can be a link that adds
+`datalake search` command for the same search. A label on a result can be a link that adds
 that label as a filter.
 
 The web checks these limits before it searches:
@@ -236,7 +234,7 @@ show their results.
 - [Finding things](../user-guide.md#finding-things) in the user guide.
 - [In a browser](../user-guide.md#in-a-browser) in the user guide.
 - [Who has access](../user-guide.md#who-has-access) in the user guide.
-- [huron search](/docs/reference/cli/search/) in the CLI reference.
+- [datalake search](/docs/reference/cli/search/) in the CLI reference.
 - [API error codes](../api-errors.md).
 - [Labels and search](metadata-and-schemas.md#labels-and-search) in Metadata and schemas.
 - [What you can see](access-and-roles.md#what-you-can-see) in Access and roles.

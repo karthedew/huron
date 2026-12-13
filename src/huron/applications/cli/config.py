@@ -68,7 +68,7 @@ class Config:
         os.replace(part, path)
 
     def as_dict(self) -> dict[str, Any]:
-        """Every value, for ``huron config show``."""
+        """Every value, for ``datalake config show``."""
         return asdict(self)
 
 

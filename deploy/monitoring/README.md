@@ -123,11 +123,10 @@ authorization:
 
 ## Run the centralized example
 
-```text
-API logs and spans  ── OTLP/HTTP JSON ──► Collector ── OTLP/HTTP Protobuf ──► GreptimeDB
-API, web, worker    ◄── /metrics scrape ──┘                                     ▲
-Grafana ────────────────────────── PromQL and SQL queries ────────────────────────┘
-```
+![The Collector receives logs and traces from the API, scrapes metrics and writes telemetry to GreptimeDB. Grafana queries GreptimeDB.](../../web/docs-site/public/diagrams/preset-full.svg)
+
+The API sends logs and spans as OTLP/HTTP JSON. The Collector scrapes `/metrics` on each API, web and indexer pod.
+It exports all three signals as OTLP/HTTP Protobuf. Grafana reads them with PromQL and SQL.
 
 ### 1. Prepare the separate services
 

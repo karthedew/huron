@@ -65,7 +65,7 @@ class StateDir:
             raise CliError(
                 f"you must own {path}, and its mode must be 0600",
                 ExitCode.NOT_LOGGED_IN,
-                hint=f"run `chmod 600 {path}`, or run `huron login`",
+                hint=f"run `chmod 600 {path}`, or run `datalake login`",
             )
         return Tokens(**json.loads(path.read_text()))
 

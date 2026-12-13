@@ -105,7 +105,7 @@ The web ends its session 30 seconds before the Huron token expires. Users sign i
 ### Use account grants or a directory
 
 - For `internal`, set `platform_admin_user_id`. Remove `groups_pointer`, `platform_admin_group` and `group_directory_url`.
-  Obtain the account UUID with `huron whoami` and check it with the intended administrator before switching.
+  Obtain the account UUID with `datalake whoami` and check it with the intended administrator before switching.
   Keep the issuer, audience and client settings. Huron ignores group grants.
 - For `directory`, the optional service returns a JSON object such as `{"groups":["science"]}`.
   A 404 means no groups. Without that service, use account grants. Omit `groups_pointer`.

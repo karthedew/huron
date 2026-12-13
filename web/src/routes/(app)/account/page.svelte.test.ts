@@ -168,7 +168,7 @@ describe('/account page', () => {
 		const cli = screen.getByRole('region', {
 			name: 'Log in, then show your name, groups and roles'
 		});
-		expect(within(cli).getByRole('textbox')).toHaveValue('huron login\nhuron whoami');
+		expect(within(cli).getByRole('textbox')).toHaveValue('datalake login\ndatalake whoami');
 		expect(cli.textContent).not.toMatch(/https?:/);
 	});
 });

@@ -1,49 +1,58 @@
 ---
 title: Datalake
-description: Find and describe raw scientific collections.
+description: Learn the Datalake CLI and web app, trace requests and contribute to the catalog.
 template: splash
 hero:
-  tagline: Find and describe raw scientific collections.
+  tagline: Find a scientific collection, check its schema and publish metadata with the Datalake CLI or web app.
   actions:
-    - text: Get started
-      link: /docs/getting-started/
+    - text: CLI quickstart
+      link: /docs/guides/cli-quickstart/
       icon: right-arrow
-    - text: CLI reference
-      link: /docs/reference/cli/
-      variant: minimal
+    - text: Use the web app
+      link: /docs/guides/web-quickstart/
+      variant: secondary
+  image:
+    html: |
+      <figure class="sample-record">
+        <figcaption>Datalake CLI <span>Example search</span></figcaption>
+        <code>datalake find "ACE MAG" --org helio</code>
+        <div><strong>ACE MAG level 2, 2024</strong>
+          <samp>heliophysics.solar-wind.ace.mag-l2-2024</samp>
+          <span>mission: ace</span> <span>instrument: mag</span>
+        </div>
+      </figure>
 ---
 
 import { CardGrid, LinkCard } from '@astrojs/starlight/components'
 
+## Work with collections
+
 <CardGrid>
-	<LinkCard
-		title="User guide"
-		description="Log in, select a collection and publish its metadata."
-		href="/docs/guides/user-guide/"
-	/>
-	<LinkCard
-		title="How the catalog works"
-		description="How to find collections, publish metadata, select schemas and manage access."
-		href="/docs/concepts/how-huron-works/"
-	/>
-	<LinkCard
-		title="CLI reference"
-		description="Every huron command with its arguments and options, grouped as huron --help groups them."
-		href="/docs/reference/cli/"
-	/>
-	<LinkCard
-		title="API error codes"
-		description="What each error code means and which exit code the CLI gives it."
-		href="/docs/guides/api-errors/"
-	/>
-	<LinkCard
-		title="Deployment presets"
-		description="Compare the minimal, standard and full deployments. Configure your site in YAML."
-		href="/docs/administration/deployment-presets/"
-	/>
-	<LinkCard
-		title="Administration"
-		description="Configure sign-in, manage roles and back up your database."
-		href="/docs/administration/prerequisites/"
-	/>
+	<LinkCard title="Getting started" href="/docs/getting-started/"
+		description="Learn what a collection contains and which actions your role allows." />
+	<LinkCard title="CLI recipes" href="/docs/guides/cli-recipes/"
+		description="Filter results, work with JSON and publish a draft safely." />
+	<LinkCard title="CLI reference" href="/docs/reference/cli/"
+		description="Check the arguments, options and defaults for every command." />
+	<LinkCard title="User guide" href="/docs/guides/user-guide/"
+		description="Manage catalogs, schemas, access and files. Resolve conflicting edits." />
 </CardGrid>
+
+## Build and run Huron
+
+<CardGrid>
+	<LinkCard title="System maps" href="/docs/maps/"
+		description="Explore the services, deployments and code dependencies in four Archify diagrams." />
+	<LinkCard title="Architecture" href="/docs/concepts/architecture/"
+		description="See how the clients, catalog rules and storage work together." />
+	<LinkCard title="Architecture tour" href="/docs/tour/"
+		description="Follow a search, a metadata change or a file download through the code." />
+	<LinkCard title="Contribute to Huron" href="/docs/developers/contributing/"
+		description="Trace a CLI command and add a test for draft visibility." />
+	<LinkCard title="Scaling Huron" href="/docs/scaling/"
+		description="Change replica counts and see how many database connections a rollout needs." />
+	<LinkCard title="Deployment presets" href="/docs/administration/deployment-presets/"
+		description="Compare the minimal, standard and full deployments for your site." />
+</CardGrid>
+
+[How Huron works](/docs/concepts/how-huron-works/) · [API error codes](/docs/guides/api-errors/) · [Administration](/docs/administration/prerequisites/)

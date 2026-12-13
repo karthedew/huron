@@ -20,7 +20,7 @@ The CLI runs on user workstations. The Web and API run as services.
 | PostgreSQL 16 | Separate | Separate | Separate |
 | Existing OIDC provider | Required | Required | Required |
 | Huron Web | Optional, on in example | On | On |
-| Huron CLI | Yes | Yes | Yes |
+| Datalake CLI | Yes | Yes | Yes |
 | Structured API logs | JSON to stdout | JSON to stdout | JSON to stdout and OTLP |
 | Catalog and administrative audit history | Always on | Always on | Always on |
 | Health and readiness checks | On | On | On |
@@ -53,13 +53,10 @@ A site with a database and an identity provider needs just two long-running Huro
 For a CLI-only site, set `web.enabled: false`. Omit the web image, web route and web client Secret.
 Register only the clients you use. The migration task runs once per release.
 
-```text
-Browser ──► Web ──┐
-                  ├──► API ──► PostgreSQL
-CLI ──────────────┘      │     catalog, grants, audit
-                         ▼
-                    Company OIDC
-```
+<figure class="architecture-components">
+  <img src="../../web/docs-site/public/diagrams/preset-minimal.svg" width="448" height="344" alt="The browser uses the web server. The CLI calls the API directly. The API gets public keys from the company identity provider and stores records in PostgreSQL." />
+  <figcaption>Both clients use the same API, grants and audit history.</figcaption>
+</figure>
 
 The browser and CLI also contact the identity provider during sign-in.
 The API verifies the ID token and reads the configured group claim.
@@ -96,11 +93,10 @@ Keep your existing storage, dashboards and alert rules.
 You can use Splunk or Elastic to read container logs and Prometheus to collect metrics.
 You can omit the Collector and GreptimeDB.
 
-```text
-API stdout ─────────────► Existing log forwarder
-Private /metrics ◄────── Existing Prometheus scraper
-API logs or traces ─────► Optional OTLP receiver
-```
+<figure class="architecture-components">
+  <img src="../../web/docs-site/public/diagrams/preset-standard.svg" width="448" height="316" alt="The log forwarder receives API logs. Prometheus requests private metrics from each replica. The API can also export logs or traces to an OTLP receiver." />
+  <figcaption>Prometheus starts each metrics request. The API starts each OTLP export.</figcaption>
+</figure>
 
 1. Create a separate random bearer token for each process you monitor.
 2. Give the scraper the corresponding credentials through its secret store.
@@ -146,18 +142,10 @@ Use [full.yaml](../../deploy/presets/full.yaml) for centralized traces, metrics 
 The reference installation uses Kubernetes or OpenShift. Platform administrators own the monitoring services separately.
 The application sends standard telemetry to the Collector. Only the Collector needs write access to GreptimeDB.
 
-```text
-OpenTelemetry Operator ── manages ──► Collector
-                                         │
-API ──── OTLP/HTTP logs and traces ─────►│
-API, Web, worker ◄── Prometheus scrapes ──┤
-                                         ▼
-                                     GreptimeDB
-                                         ▲
-                           Grafana queries and alerts
-
-API ──── catalog changes and audit ──► PostgreSQL
-```
+<figure class="architecture-components">
+  <img src="../../web/docs-site/public/diagrams/preset-full.svg" width="448" height="490" alt="The OpenTelemetry Operator manages the Collector. The Collector receives API logs and traces, scrapes metrics and writes to GreptimeDB. Grafana reads GreptimeDB. The API writes catalog and audit records to PostgreSQL." />
+  <figcaption>Grafana queries the telemetry database. The catalog keeps its own audit history in PostgreSQL.</figcaption>
+</figure>
 
 This is the application side of the Full preset. The example uses a trusted internal network in the `huron` namespace.
 For another namespace, review the endpoint, selectors, service accounts and network policies.
@@ -355,10 +343,10 @@ Use a scraper that can discover your containers. The Kubernetes Operator and pod
    Confirm the display name and the expected groups. Check a second account without administrative access.
 
    ```sh
-   huron config set api_url https://api.huron.example.org
-   huron config set issuer https://login.example.org/realms/company
-   huron login
-   huron get capabilities
+   datalake config set api_url https://api.huron.example.org
+   datalake config set issuer https://login.example.org/realms/company
+   datalake login
+   datalake get capabilities
    ```
 
 3. Make a reversible change in a test catalog. Verify the audit entry for that action.

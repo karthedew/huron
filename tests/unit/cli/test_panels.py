@@ -39,7 +39,9 @@ def panels_of(text: str) -> list[tuple[str, tuple[str, ...]]]:
 def test_root_help_lists_exactly_the_five_verb_panels_in_order(
     cli: Cli, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    shown = panels_of(root_help(cli, capsys))
+    text = root_help(cli, capsys)
+    assert "Usage: datalake [OPTIONS]" in text
+    shown = panels_of(text)
     assert shown[0][0] == "Options"
     assert shown[1:] == list(EXPECTED)
 

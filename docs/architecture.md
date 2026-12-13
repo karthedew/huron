@@ -5,14 +5,15 @@ PostgreSQL holds the catalog, schemas, accounts, grants, audit history and searc
 The API can serve ranked text searches without a separate search service.
 Deployments can add shared web sessions, a cache and search by meaning independently.
 
+[Explore the system maps](/docs/maps/), [follow a request](/docs/tour/), [estimate a rollout budget](/docs/scaling/) or [try a first contribution](contributing.md).
+
 ## Components
 
-<figure class="architecture-components">
-  <picture>
-    <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/components-compact.svg" width="360" height="952" />
-    <img src="/docs/diagrams/components.svg" width="720" height="648" alt="Web replicas can share sessions in Valkey. The CLI and web call the API, which pools PostgreSQL connections and can use a separate cache. Writers copy files directly to NFS." />
-  </picture>
-  <figcaption>The API checks access to records and downloads. The NFS server checks direct writes.</figcaption>
+<figure class="architecture-components system-map">
+  <a href="/docs/maps/">
+    <img src="../web/docs-site/public/diagrams/archify-catalog.svg" width="1199" height="753" alt="The browser calls SvelteKit. The web server and CLI call FastAPI. Lake operations use the metastore to reach PostgreSQL. The directory owner creates paths on NFS. A separate reader opens files." />
+  </a>
+  <figcaption><a href="/docs/maps/">Explore the 18 components</a> and their source files. Follow the green arrows for catalog requests. Purple arrows show workers that poll PostgreSQL.</figcaption>
 </figure>
 
 The CLI and web sign in with the company OIDC provider. Each exchanges its company ID token at the
@@ -22,7 +23,7 @@ API for a Huron token. The API verifies the ID token. The deployment selects int
 | --- | --- | --- |
 | `huron-api` | One process per API pod | Exchanges tokens, checks grants and runs catalog operations through a connection pool. |
 | PostgreSQL | OpenShift or a managed server | Stores records in the `huron` schema. Updates the search index when records change. |
-| `huron` CLI | A user's machine | Browses records, publishes metadata and administers grants and schemas. |
+| `datalake` CLI | A user's machine | Browses records, publishes metadata and administers grants and schemas. |
 | `huron-web` | Node.js, next to the API | Manages sessions, calls the API and serves public documentation at `/docs`. |
 | Shared sessions | Dedicated Valkey instance | Lets any web replica serve a signed-in user. |
 | Optional API cache | Process memory or a separate Valkey instance | Reuses resolved schema versions and query vectors. |
@@ -30,9 +31,27 @@ API for a Huron token. The API verifies the ID token. The deployment selects int
 | Embedding service | Internal endpoint for hybrid search | Converts search text and selected collection fields to vectors for comparison. |
 | Company OIDC provider | External | Issues the company ID token that the CLI and the web exchange. |
 | Group directory | Optional external service | Answers `GET <group_directory_url>/users/{username}/groups` with `{"groups": [...]}`. |
-| Directory owner | One Linux worker per profile | Applies pending permissions on a dedicated NFS volume. |
+| Directory owner | One Linux worker per profile | Creates directories and sets permissions on a writable NFS mount. |
 | File reader | Private Linux service | Verifies directory identity and streams files from a read-only mount. |
 | Raw storage | External | Holds data and enforces direct access through the writer group. |
+
+## Managed NFS directories
+
+A storage profile connects one organization to a dedicated NFS volume.
+A Platform Admin [binds the profile](operator.md#optional-nfs-directories-and-downloads) before anyone creates a catalog.
+The binding reserves the organization directory. Huron adds the catalog, namespace and collection directories as users create each resource.
+
+1. **Reserve the path.** The API checks that the parent directory is ready.
+   It saves the new resource and a pending directory request in the same PostgreSQL transaction.
+2. **Create the directory.** One directory owner per profile polls PostgreSQL.
+   It checks the parent path, creates the directory on its writable NFS mount and verifies ownership and permissions.
+3. **Report the result.** The owner records **Ready** or **Blocked** in a new transaction.
+   The API requires **Ready** before it allows a child resource or activates a collection.
+
+The [directory creation diagram](concepts/how-huron-works.md#where-metadata-and-files-live) shows how the API coordinates this work through PostgreSQL.
+The directory owner is the only backend service that needs write access to NFS.
+For a download, the API checks access and calls a private reader with a read-only mount.
+[Direct file copies](user-guide.md#files-on-managed-storage) use the contributor's NFS permissions.
 
 ## The service
 
@@ -69,7 +88,7 @@ A second run with the same configuration writes nothing.
 The service has three packages in `core`:
 
 - `core.lake` is the domain. It has one package for each area: organizations, catalogs,
-  namespaces, collections, schemas, discovery, files, storage and audit. Each operation takes the actor and checks the
+  namespaces, collections, schemas, discovery, storage and audit. Each operation takes the actor and checks the
   privilege of the actor in the same transaction as the change.
 - `core.security` has two parts. `broker` checks company ID tokens, gets the groups of the user,
   and issues and checks Huron tokens. `rbac` holds the five roles, their privileges and the
@@ -142,7 +161,8 @@ The site has three kinds of pages:
   pages at each build and rewrites the links between them to `/docs/...` addresses.
 - The CLI reference comes from the help of the real command tree. `scripts/cli_reference.py`
   generates it, and the gate fails when the committed pages are out of date.
-- The start pages (`index.mdx` and `getting-started.md`) are hand-written.
+- The start pages, [system maps](/docs/maps/), [architecture tour](/docs/tour/) and [scaling calculator](/docs/scaling/) live in the docs site.
+  The tour reads an Archify diagram at build time.
 
 ## Dependency rules
 
@@ -159,18 +179,27 @@ validator and the naming rules), `core` and `applications`. Import-linter contra
 7. The CLI does not import the API, `core.metastore` or `core.security.broker`.
 8. The `models` module of a lake area does not import the operation modules of any area.
 
-```text
-  applications.api ---> core.lake, core.security, core.metastore
-  applications.indexer ---> core.metastore, applications.embeddings
-  applications.cli ---> core.lake models, core.security.rbac
-
-  core.metastore   ---> core.lake, core.security
-  core.lake        ---> core.security.rbac
-  core.security    ---> schema, pkg
-  schema           ---> pkg
-```
+<figure class="architecture-components flow">
+  <img src="../web/docs-site/public/diagrams/imports.svg" width="448" height="440" alt="The API imports both the lake and the metastore. Adapters implement lake interfaces. The CLI uses shared schema code." />
+  <figcaption>Selected Python imports. Each arrow points to the package that the caller imports.</figcaption>
+</figure>
 
 The CLI accesses the database only through the API.
+
+### Dependencies in the codebase
+
+<figure class="architecture-components system-map">
+  <a href="/docs/maps/#code">
+    <img loading="lazy" src="../web/docs-site/public/diagrams/atlas-python.png" width="1280" height="1280" alt="Python imports connect the lake to catalog operations. The API and store adapters both depend on the lake." />
+  </a>
+  <figcaption><a href="/docs/maps/#code">Compare the Python and web maps.</a> Outer arcs group modules. Curves show imports. Spikes represent function complexity.</figcaption>
+</figure>
+
+Find **lake** on the left. It owns the interfaces that the store adapters implement.
+The large unit test group on the right imports many modules to exercise their behavior.
+These are code dependencies. A request travels from the lake to an adapter through the interface.
+
+For the other side of a request, see [the web dependencies](contributing.md#trace-a-collection-search).
 
 ## Where state lives
 
@@ -179,7 +208,7 @@ The CLI accesses the database only through the API.
 | The catalog, schemas, grants, accounts, audit log and signing keys | PostgreSQL, schema `huron` | The catalog of record. Back it up. |
 | Raw bytes | External storage | The storage owner controls access. |
 | The service configuration | The file that `HURON_CONFIG_FILE` names and `HURON_*` variables | See the operator guide. |
-| The CLI configuration and the current organization, catalog and collection | `$XDG_CONFIG_HOME/huron/config.yaml` (mode 0600) | `huron config` shows and sets the keys. `huron org`, `huron catalog` and `huron checkout` set the current values. |
+| The CLI configuration and the current organization, catalog and collection | `$XDG_CONFIG_HOME/huron/config.yaml` (mode 0600) | `datalake config` shows and sets the keys. `datalake org`, `datalake catalog` and `datalake checkout` set the current values. |
 | Tokens and working copies | `$XDG_STATE_HOME/huron/` (mode 0700) | See below. |
 | Web sessions | Web process memory or dedicated Valkey | Memory sessions end when the process stops. Shared sessions can survive a web rollout. |
 | Search documents, revisions and embedding jobs | PostgreSQL | Triggers maintain the index and queue. The worker saves vectors with their source versions. |
@@ -190,7 +219,7 @@ The default of `$XDG_CONFIG_HOME` is `~/.config`, and the default of `$XDG_STATE
 
 - `tokens.json` (mode 0600): the Huron token, its expiry and the company refresh token.
 - `collections/<collection id>/copy.json`: the working copy and the version that it holds.
-- `collections/<collection id>/metadata.draft.json`: the metadata draft, when there is one.
+- `collections/<collection id>/metadata.edit.json` holds the original document, base revision and local edit.
 
 The CLI refuses to read `tokens.json` when another user owns it, or when its mode gives any access
 to the group or to others.
@@ -201,14 +230,13 @@ Huron is the authentication broker. A client gets a company ID token from the co
 provider and exchanges it at `POST /api/v1/auth/exchange` for a Huron token. Clients then send
 only the Huron token.
 
-```text
-  CLI or web server          huron-api                 external
-  -----------------          ---------                 --------
-  company ID token ----> 1. check the ID token ---> OIDC provider (JWKS)
-                         2. resolve groups ------> group directory (if configured)
-                         3. issue a Huron token
-  Huron token <--------- 4. log broker.exchange
-```
+<figure class="architecture-components">
+  <picture>
+    <source media="(max-width: 89.99rem)" srcset="../web/docs-site/public/diagrams/sign-in-compact.svg" width="360" height="574" />
+    <img src="../web/docs-site/public/diagrams/sign-in.svg" width="720" height="410" alt="The API verifies the company ID token and applies the configured assignment source. Clients use the resulting Huron token for catalog requests." />
+  </picture>
+  <figcaption>Token exchange establishes identity. The API checks current grants on each catalog request.</figcaption>
+</figure>
 
 The service does these steps in `TokenExchange` (`core/security/broker/exchange.py`):
 
@@ -238,7 +266,7 @@ See [Metadata and schemas](concepts/metadata-and-schemas.md) for pinning, overri
 
 ## Search and caching
 
-The default web search and `huron find` send one ranked search request to `GET /api/v1/search`.
+The default web search and `datalake find` send one ranked search request to `GET /api/v1/search`.
 PostgreSQL checks all visible catalogs in the selected organization unless the user selects one catalog.
 The API resolves grants and reads matches in the same database snapshot.
 PostgreSQL applies scope, draft visibility and filters before it ranks matches.
@@ -247,7 +275,7 @@ PostgreSQL applies scope, draft visibility and filters before it ranks matches.
 | --- | --- |
 | Ranked search | Catalogs, namespaces, collections and schema versions. Exact paths rank first, followed by text matches. |
 | Toolbar suggestions at `/api/v1/search/suggestions` | Up to five matches on visible paths, names and titles. Suggestions omit drafts, spelling corrections and semantic matches. |
-| Exact collection search at `/api/v1/catalogs/{catalog}/search` | The API reads collection rows and sorts by identifier. `huron search` uses this route. Only this web search mode sends a request per catalog for an organization. |
+| Exact collection search at `/api/v1/catalogs/{catalog}/search` | The API reads collection rows and sorts by identifier. `datalake search` uses this route. Only this web search mode sends a request per catalog for an organization. |
 
 ### How the index stays current
 
@@ -259,8 +287,8 @@ Readers can find a committed change by its words immediately. A change to visibl
 
 <figure class="architecture-components">
   <picture>
-    <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/search-compact.svg" width="360" height="548" />
-    <img src="/docs/diagrams/search.svg" width="720" height="304" alt="A metadata change updates the text index and queues an embedding job. The worker saves a collection vector. The API compares a query vector with visible, current collection vectors." />
+    <source media="(max-width: 89.99rem)" srcset="../web/docs-site/public/diagrams/search-compact.svg" width="360" height="548" />
+    <img src="../web/docs-site/public/diagrams/search.svg" width="720" height="304" alt="A metadata change updates the text index and queues an embedding job. The worker saves a collection vector. The API compares a query vector with visible, current collection vectors." />
   </picture>
   <figcaption>Text search updates at commit. The worker adds matches by meaning after it processes each change.</figcaption>
 </figure>
@@ -320,7 +348,7 @@ The bootstrap never deletes an organization. An organization that the list no lo
 stays in the database, and the service logs a warning. In managed mode, the API refuses to create
 organizations, to delete a declared organization and to change its organization-wide role groups.
 Without the key, the service is in unmanaged mode, and platform admins create organizations with
-`huron create org`. [Declared organizations](operator.md#declared-organizations) gives the fields
+`datalake create org`. [Declared organizations](operator.md#declared-organizations) gives the fields
 and the rules. ADR 0007 (`docs/adr/0007-declared-organizations.md`) records the decision.
 
 The CLI configuration keys are `api_url`, `issuer` and `client_id`. The variables `HURON_API_URL`,
@@ -342,7 +370,7 @@ Each indexer process holds one connection. During a rollout, old pods can still 
 Helm allows for both sets of replicas and one extra pod per enabled service.
 
 The scaled Helm example allows six API pods with eight connections each and one worker.
-Its rollout budget is **118 of 120 connections**.
+Its rollout budget is **118 of 120 connections**. [Try other pool sizes and replica counts](/docs/scaling/).
 
 - **API pools.** Double the maximum API pod count and add one. Multiply by `pool_size`.
   In this example, (2 × 6 + 1) × 8 = **104**.
@@ -357,8 +385,15 @@ The examples connect directly to PostgreSQL. The [deployment guide](../deploy/RE
 
 ## Deployment
 
+<figure class="architecture-components system-map">
+  <a href="/docs/maps/#deployment">
+    <img loading="lazy" src="../web/docs-site/public/diagrams/archify-deployment.svg" width="984" height="636" alt="Web replicas share sessions. API pods and workers use PostgreSQL. The Collector sends telemetry to GreptimeDB." />
+  </a>
+  <figcaption><a href="/docs/maps/#deployment">Explore the scaled deployment</a> with Full monitoring. The Collector scrapes metrics. The API sends logs and traces.</figcaption>
+</figure>
+
 Huron supports Helm and Kustomize on OpenShift. Both use the API image from `Containerfile`.
-Each mounts a ConfigMap at `/etc/huron/huron.yaml`. The API pod needs no NFS mount.
+Each mounts a ConfigMap at `/etc/huron/huron.yaml`. For [managed directories](#managed-nfs-directories), mount NFS in the owner and reader pods.
 
 | | Helm chart `deploy/helm/huron` | Kustomize base `deploy/openshift` |
 | --- | --- | --- |

@@ -1,0 +1,78 @@
+---
+title: Scaling Huron
+description: Estimate the PostgreSQL connection budget for a rollout and identify which service limits performance.
+---
+
+import RolloutBudget from '../../components/RolloutBudget.astro'
+
+More web replicas can serve more browser requests. Each API replica also opens a pool of database connections.
+During an upgrade, old and new API pods can use PostgreSQL at the same time.
+
+## Size a rollout
+
+Try the [scaled Helm example](/docs/concepts/architecture/#capacity-during-a-rollout).
+Raise the maximum API pods from **6** to **7**. The budget grows from **118** to **134** connections.
+A server limit of 120 leaves a shortfall of 14. Stripes mark the excess.
+
+<RolloutBudget />
+
+The chart counts two sets of API pods plus one extra pod. Multiply that count by the pool size.
+Each indexer worker uses one connection. Count two sets of workers plus one extra worker when indexing runs.
+Add one migration connection and your reserve for other clients.
+
+The calculator assumes one API process per pod and direct connections to PostgreSQL.
+It follows `deploy/helm/huron/templates/scaling.yaml`. It changes no settings.
+A budget that fits says how many connections you can open. It cannot predict latency or users served.
+
+## Which service needs attention?
+
+<figure class="architecture-components system-map">
+  <a href="/docs/maps/#deployment">
+    <img loading="lazy" src="/docs/diagrams/archify-deployment.svg" width="984" height="636" alt="API replicas and index workers both use PostgreSQL. Web replicas use shared sessions." />
+  </a>
+  <figcaption><a href="/docs/maps/#deployment">Explore the deployment map</a> to see how replicas share resources and where to measure load.</figcaption>
+</figure>
+
+### Web pages are slow
+
+Compare the time for a browser action with the time for the underlying API calls.
+A page can request catalogs, search results and navigation data together.
+Use the default ranked search for a whole organization.
+[Exact search](/docs/concepts/search/#organization-search-in-the-web) makes separate requests for each eligible catalog.
+
+Before adding web replicas, configure [shared sessions](/docs/concepts/architecture/#web-sessions).
+Keep the same key across replicas. Keep sessions separate from the disposable API cache.
+Web replicas use no direct database connections.
+
+### The API waits for connections
+
+Check `huron_pool_acquiring` and `huron_pool_acquire_failures_total`.
+Compare the wait for a connection with the time each transaction holds it.
+If hold times rise, inspect slow queries before increasing the pool.
+A timeout acquiring a connection returns HTTP 503. It leaves running queries alone.
+
+### Search results lag behind updates
+
+The text index changes when the record commits.
+For [hybrid search](/docs/concepts/architecture/#optional-hybrid-search), workers add matches by meaning later.
+Check the age of the oldest pending job, worker errors and embedding latency.
+Include new workers in the connection budget.
+
+### Storage requests stay pending
+
+Each managed storage profile needs one directory owner. Check its health and the operation status.
+Adding API replicas cannot prepare a directory.
+See [managed storage](/docs/guides/user-guide/#files-on-managed-storage) for readiness and download checks.
+
+## Verify capacity before rollout
+
+The project's OpenShift test goals are **100** and then **500** active users.
+The December 2026 local trials used short runs on one host. Web latency missed targets at 500 users.
+Those measurements establish no sustained production capacity.
+
+1. Inspect the workloads with `uv run --offline --no-sync python -m scripts.performance plan` from the repository root.
+2. Follow `docs/proposals/performance-tests.md` on isolated staging with a disposable database. Keep the load generator separate.
+3. Compare API and browser latency, errors and missed starts at each load. Repeat the tests and include sustained traffic.
+4. Rehearse a rollout with signed-in users. Check session continuity, connection pressure and search freshness.
+
+See [performance settings and monitoring](/docs/administration/performance-settings-and-monitoring/) and [deployment presets](/docs/administration/deployment-presets/).

@@ -32,7 +32,7 @@ dependencies = [
 ]
 
 [project.scripts]
-huron = "huron.applications.cli.main:main"
+datalake = "huron.applications.cli.main:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/huron"]

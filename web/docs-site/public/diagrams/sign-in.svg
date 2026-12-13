@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="410" viewBox="0 0 720 410" role="img" aria-labelledby="title desc">
+  <title id="title">Sign-in and access checks</title>
+  <desc id="desc">The CLI or web server sends a company ID token to the API. The API verifies the token and uses the site's assignment mode. It issues a Huron token and checks current grants on each catalog request.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .edge { fill: none; stroke: var(--accent); stroke-width: 2; marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    text { fill: var(--ink); text-anchor: middle; font-size: 17px; font-weight: 600; }
+    .heading { fill: var(--accent); text-anchor: start; font-size: 13px; letter-spacing: 1.4px; }
+    .detail { fill: var(--muted); font-size: 14px; font-weight: 400; }
+    .mode { font: 600 16px ui-monospace, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <g>
+    <rect class="panel" x="8" y="8" width="704" height="122" rx="16" />
+    <text class="heading" x="28" y="37">01 · COMPANY SIGN-IN</text>
+    <rect class="card" x="28" y="50" width="192" height="62" rx="10" />
+    <text x="124" y="76">Company OIDC</text>
+    <text class="detail" x="124" y="97">Issues an ID token</text>
+    <path class="edge" d="M220 81H262" />
+    <rect class="card" x="264" y="50" width="192" height="62" rx="10" />
+    <text x="360" y="76">CLI or web server</text>
+    <text class="detail" x="360" y="97">Sends the ID token</text>
+    <path class="edge" d="M456 81H498" />
+    <rect class="primary" x="500" y="50" width="192" height="62" rx="10" />
+    <text x="596" y="76">Huron API</text>
+    <text class="detail" x="596" y="97">Verifies the ID token</text>
+  </g>
+  <g>
+    <rect class="panel" x="8" y="144" width="704" height="122" rx="16" />
+    <text class="heading" x="28" y="173">02 · ONE ASSIGNMENT SOURCE PER SITE</text>
+    <rect class="card" x="28" y="186" width="190" height="62" rx="10" />
+    <text class="mode" x="123" y="212">internal</text>
+    <text class="detail" x="123" y="233">Account ID only</text>
+    <rect class="card" x="232" y="186" width="204" height="62" rx="10" />
+    <text class="mode" x="334" y="212">oidc_groups</text>
+    <text class="detail" x="334" y="233">Groups in the ID token</text>
+    <rect class="card" x="450" y="186" width="242" height="62" rx="10" />
+    <text class="mode" x="571" y="212">directory</text>
+    <text class="detail" x="571" y="233">Account ID and directory groups</text>
+  </g>
+  <g>
+    <rect class="panel" x="8" y="280" width="704" height="122" rx="16" />
+    <text class="heading" x="28" y="309">03 · HURON TOKEN AND ACCESS CHECKS</text>
+    <rect class="primary" x="28" y="322" width="192" height="62" rx="10" />
+    <text x="124" y="348">Huron API</text>
+    <text class="detail" x="124" y="369">Signs a Huron token</text>
+    <path class="edge" d="M220 353H262" />
+    <rect class="card" x="264" y="322" width="192" height="62" rx="10" />
+    <text x="360" y="348">CLI or web server</text>
+    <text class="detail" x="360" y="369">Sends it on each request</text>
+    <path class="edge" d="M456 353H498" />
+    <rect class="primary" x="500" y="322" width="192" height="62" rx="10" />
+    <text x="596" y="348">Huron API</text>
+    <text class="detail" x="596" y="369">Checks current grants</text>
+  </g>
+</svg>

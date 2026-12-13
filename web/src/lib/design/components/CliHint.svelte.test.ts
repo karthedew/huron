@@ -3,8 +3,8 @@ import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import CliHint from './CliHint.svelte';
 
-const COMMAND = 'huron create catalog <name> --org helio';
-const READ_ONLY = 'Run this command in a terminal with the huron CLI.';
+const COMMAND = 'datalake create catalog <name> --org helio';
+const READ_ONLY = 'Run this command in a terminal with the datalake CLI.';
 
 function withClipboard(writeText: (text: string) => Promise<void>) {
 	Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -58,15 +58,15 @@ describe('CliHint', () => {
 
 	it('keeps each word of the command whole, and the text the command', async () => {
 		withClipboard(() => Promise.resolve());
-		const first = 'huron --catalog helio create namespace helio.<name> --allow-collections';
-		const command = `${first}\nhuron --catalog helio adm apply-acl helio --recursive`;
+		const first = 'datalake --catalog helio create namespace helio.<name> --allow-collections';
+		const command = `${first}\ndatalake --catalog helio adm grant reader helio-readers`;
 		await show(command);
 		const code = screen.getByRole('region', { name: 'Create a catalog' }).querySelector('pre code');
 		expect(code?.textContent).toBe(command);
 		const lines = [...(code?.children ?? [])];
 		expect(lines.map((line) => line.textContent)).toEqual([
 			`${first}\n`,
-			'huron --catalog helio adm apply-acl helio --recursive'
+			'datalake --catalog helio adm grant reader helio-readers'
 		]);
 		// What a line wraps onto starts further in than the next line does.
 		for (const line of lines) expect(line).toHaveClass('block', 'pl-hang', '-indent-hang');
@@ -77,25 +77,27 @@ describe('CliHint', () => {
 	});
 
 	it('offers a field that selects itself without a clipboard, one row per command', async () => {
-		await show('huron login\nhuron whoami');
+		const command = 'datalake login\ndatalake whoami';
+		await show(command);
 		expect(screen.queryByRole('button')).not.toBeInTheDocument();
 		const field = screen.getByRole('textbox', { name: 'Create a catalog' });
 		expect(field).toHaveAttribute('readonly');
-		expect(field).toHaveValue('huron login\nhuron whoami');
+		expect(field).toHaveValue(command);
 		// A field cannot indent what wraps: a long command scrolls sideways instead of wrapping
 		// into a line that would read as a command of its own.
 		expect(field).toHaveAttribute('wrap', 'off');
 		expect(field).toHaveAttribute('rows', '2');
 		await fireEvent.focus(field);
-		expect(field instanceof HTMLTextAreaElement && field.selectionEnd).toBe(24);
+		expect(field).toHaveProperty('selectionStart', 0);
+		expect(field).toHaveProperty('selectionEnd', command.length);
 	});
 
 	it('shows the wrapped command where the hint is narrow and the field where it is wide', async () => {
 		// Without a clipboard: a narrow field would cut each command off at its edge.
-		await show('huron login\nhuron whoami');
+		await show('datalake login\ndatalake whoami');
 		const hint = screen.getByRole('region', { name: 'Create a catalog' });
 		const block = hint.querySelector('pre');
-		expect(block?.querySelector('code')?.textContent).toBe('huron login\nhuron whoami');
+		expect(block?.querySelector('code')?.textContent).toBe('datalake login\ndatalake whoami');
 		expect(block).toHaveClass('@md:hidden');
 		expect(screen.getByRole('textbox', { name: 'Create a catalog' })).toHaveClass(
 			'hidden',
@@ -113,20 +115,20 @@ describe('CliHint', () => {
 	it("links each command's reference page in the documentation, once each", async () => {
 		withClipboard(() => Promise.resolve());
 		await show(
-			'huron --catalog helio checkout helio.a.b\nhuron --catalog helio edit meta helio.a.b\nhuron --catalog helio checkout helio.a.c'
+			'datalake --catalog helio checkout helio.a.b\ndatalake --catalog helio edit meta helio.a.b\ndatalake --catalog helio checkout helio.a.c'
 		);
 		const hint = screen.getByRole('region', { name: 'Create a catalog' });
 		const links = within(hint).getAllByRole('link');
 		expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-			['huron checkout', '/docs/reference/cli/checkout/'],
-			['huron edit', '/docs/reference/cli/edit/']
+			['datalake checkout', '/docs/reference/cli/checkout/'],
+			['datalake edit', '/docs/reference/cli/edit/']
 		]);
 		// SvelteKit has no route there: the browser loads the page itself.
 		for (const link of links) expect(link).toHaveAttribute('data-sveltekit-reload');
 		expect(hint).toHaveTextContent('Reference:');
 	});
 
-	it('links nothing when the hint runs no huron command', async () => {
+	it('links nothing when the hint runs no datalake command', async () => {
 		withClipboard(() => Promise.resolve());
 		await show('ls -l /projects/huron');
 		expect(screen.queryByRole('link')).toBeNull();

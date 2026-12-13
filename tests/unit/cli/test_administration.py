@@ -1,4 +1,4 @@
-"""``huron adm`` roles and schemas, ``create catalog --org`` and the ``set``/``unset`` verbs."""
+"""``datalake adm`` roles and schemas, ``create catalog --org`` and the ``set``/``unset`` verbs."""
 
 import json
 from pathlib import Path
@@ -19,7 +19,7 @@ def test_catalog_roles_default_to_the_current_catalog(seeded_cli: Cli) -> None:
     cli = seeded_cli
     cli.login_as("carol")
     refused = cli.run("adm", "grant", "reader", "guests")
-    assert refused.exit_code == 2 and "huron catalog <name>" in refused.stderr
+    assert refused.exit_code == 2 and "datalake catalog <name>" in refused.stderr
     cli.ok("catalog", "heliophysics")
     granted = cli.ok("adm", "grant", "reader", "guests")
     assert "reader: added guests, revoked -" in granted.stdout
@@ -83,7 +83,7 @@ def test_create_catalog_requires_its_organization(seeded_cli: Cli) -> None:
     assert missing.exit_code == 2 and "--org" in missing.stderr
     assert cli.run("create", "catalog", "helio", "spare").exit_code == 2
     created = cli.ok("create", "catalog", "spare", "--org", "helio")
-    assert "huron catalog spare" in created.stdout
+    assert "datalake catalog spare" in created.stdout
 
 
 def test_set_namespace_allows_and_forbids_collections(seeded_cli: Cli) -> None:
@@ -127,7 +127,7 @@ def test_edit_meta_from_scratch_ignores_the_existing_draft(collection: Cli) -> N
     collection.state.write_draft(copy, {"title": "Old", "description": "old", "kept": 1})
     collection.prompter.answers.extend(["New", "fresh", *([False] * 7)])
     edited = collection.ok("edit", "meta", "--from-scratch")
-    assert "huron publish meta" in edited.stdout
+    assert "datalake publish meta" in edited.stdout
     assert collection.state.read_draft(copy) == {"title": "New", "description": "fresh"}
     collection.state.write_draft(copy, {"title": "Old", "description": "old", "kept": 1})
     collection.prompter.answers.extend([None, None, *([False] * 7)])

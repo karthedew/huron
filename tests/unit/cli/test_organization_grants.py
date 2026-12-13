@@ -253,7 +253,7 @@ def test_revoking_on_a_catalog_a_group_inherited_from_the_organization_is_refuse
     assert "helio-contributors holds contributor on spare through organization helio" in (
         refused.stderr
     )
-    assert "huron adm revoke contributor helio-contributors --org helio" in refused.stderr
+    assert "datalake adm revoke contributor helio-contributors --org helio" in refused.stderr
     assert service.puts == []
 
 

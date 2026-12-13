@@ -1,4 +1,4 @@
-"""The root ``huron`` command, its global options and the error boundary."""
+"""The root ``datalake`` command, its global options and the error boundary."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from typing import Annotated
 
 import typer
 
-from huron.applications.cli import commands
+from huron.applications.cli import PROGRAM, commands
 from huron.applications.cli.errors import CliError, ExitCode, exit_code_for
 from huron.applications.cli.output import OutputFormat
 from huron.applications.cli.services import Services
@@ -16,7 +16,7 @@ from huron.pkg.errors import HuronError
 __all__ = ["app", "run"]
 
 app = typer.Typer(
-    name="huron",
+    name=PROGRAM,
     cls=commands.VerbGroup,
     no_args_is_help=True,
     add_completion=False,
@@ -53,7 +53,7 @@ commands.register(app)
 def run(services: Services, argv: Sequence[str]) -> int:
     """Run the CLI with ``argv``; returns the exit code and never raises for user errors."""
     try:
-        result = app(args=list(argv), obj=services, standalone_mode=False, prog_name="huron")
+        result = app(args=list(argv), obj=services, standalone_mode=False, prog_name=PROGRAM)
     except Exception as error:
         return _failure(services, error)
     return int(result) if isinstance(result, int) else int(ExitCode.OK)

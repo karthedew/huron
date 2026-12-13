@@ -1,0 +1,112 @@
+---
+const fields = [
+	['api', 'Maximum API pods', 6, 1],
+	['pool', 'Pool per pod', 8, 1],
+	['workers', 'Workers (0 disables)', 1, 0],
+	['reserve', 'Other connections', 10, 0],
+	['limit', 'Server limit', 120, 1]
+] as const;
+---
+<form class="budget not-content" hidden>
+	<div class="inputs">
+		{fields.map(([name, label, value, min]) => (
+			<label>{label}
+				<input type="number" name={name} value={value} min={min} max="1000000" required />
+			</label>
+		))}
+		<button type="reset">Reset example</button>
+	</div>
+	<output aria-live="polite"></output>
+	<div class="bar" aria-hidden="true">
+		<span class="pools"></span><span class="indexers"></span><span class="other"></span>
+		<span class="excess"></span>
+	</div>
+	<div class="breakdown"></div>
+</form>
+<script>
+	const form = document.querySelector<HTMLFormElement>('.budget')!;
+	const total = form.querySelector('output')!;
+	const bar = form.querySelector<HTMLElement>('.bar')!;
+	const breakdown = form.querySelector<HTMLElement>('.breakdown')!;
+	function calculate() {
+		const inputs = [...form.querySelectorAll('input')];
+		const invalid = inputs.find((input) => !input.validity.valid);
+		bar.hidden = Boolean(invalid);
+		if (invalid) {
+			total.classList.remove('over');
+			total.textContent = `Use whole numbers from ${invalid.min} to ${invalid.max} for ${invalid.labels![0].textContent!.trim().toLowerCase()}.`;
+			breakdown.textContent = '';
+			return;
+		}
+		const [api, pool, workers, reserve, limit] = inputs.map((input) => input.valueAsNumber);
+		const pools = (2 * api + 1) * pool;
+		const indexers = workers ? 2 * workers + 1 : 0;
+		const needed = pools + indexers + 1 + reserve;
+		const left = limit - needed;
+		const result = left < 0 ? `${-left} over budget` : `${left} spare`;
+		total.textContent = `${needed} of ${limit} connections · ${result}`;
+		total.classList.toggle('over', left < 0);
+		bar.style.gridTemplateColumns = `${pools}fr ${indexers}fr ${1 + reserve}fr ${Math.max(0, left)}fr`;
+		bar.style.setProperty('--excess', `${100 * Math.max(0, -left) / needed}%`);
+		breakdown.textContent = `API pools ${pools} · Workers ${indexers} · Migration 1 · Reserve ${reserve}`;
+	}
+	form.addEventListener('input', calculate);
+	form.addEventListener('reset', () => requestAnimationFrame(calculate));
+	form.addEventListener('submit', (event) => event.preventDefault());
+	calculate();
+	form.hidden = false;
+</script>
+<style>
+	.budget {
+		padding: 1rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: .875rem;
+		background: var(--sl-color-bg-nav);
+	}
+	.inputs {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+		gap: .8rem;
+		align-items: end;
+		font-size: .9rem;
+	}
+	button, input {
+		display: block;
+		padding: .5rem;
+		width: 100%;
+		font: inherit;
+		background: var(--sl-color-bg);
+		border: 1px solid var(--sl-color-gray-4);
+		color: var(--sl-color-white);
+		border-radius: .375rem;
+	}
+	button { color: var(--sl-color-text-accent); cursor: pointer; }
+	button:hover { background: var(--sl-color-accent-low); }
+	output { display: block; font-weight: 650; margin-top: 1rem; color: var(--sl-color-white); }
+	output.over { color: var(--sl-color-red-high); }
+	.bar:not([hidden]) {
+		position: relative;
+		display: grid;
+		background: var(--sl-color-gray-5);
+		height: .85rem;
+		border-radius: .25rem;
+		margin-block: .6rem;
+		overflow: hidden;
+	}
+	.pools { background: var(--sl-color-accent); }
+	.indexers { background: var(--sl-color-purple); }
+	.other { background: var(--sl-color-blue); }
+	.excess {
+		position: absolute;
+		inset: 0 0 0 auto;
+		width: var(--excess);
+		background: repeating-linear-gradient(120deg, #a41736 0 5px, #ffb8c4 5px 8px);
+	}
+	.breakdown { font-size: .875rem; }
+	@media (prefers-reduced-motion: no-preference) {
+		.bar { transition: grid-template-columns .3s ease; }
+	}
+	@media (forced-colors: active) {
+		.bar { display: none !important; }
+	}
+</style>

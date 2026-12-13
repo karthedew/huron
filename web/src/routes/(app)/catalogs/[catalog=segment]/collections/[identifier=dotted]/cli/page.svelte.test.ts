@@ -57,10 +57,10 @@ describe('collection CLI', () => {
 			'Assign a registry schema'
 		]);
 		expect(command('Replace the schema override with one that fits the catalog schema')).toBe(
-			'huron --catalog heliophysics set override <override.json> heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics set override <override.json> heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 		expect(command('Remove the schema override')).toBe(
-			'huron --catalog heliophysics unset override heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics unset override heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 		expect(
 			screen.queryByRole('region', { name: 'Complete the metadata, then publish it' })
@@ -71,14 +71,14 @@ describe('collection CLI', () => {
 		await show({ roles: [catalogRole('reader')] });
 		expect(hints()).toHaveLength(1);
 		expect(command('Select this collection')).toBe(
-			'huron --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 	});
 
 	it('shows contributors how to pin a registered schema', async () => {
 		await show({ roles: [catalogRole('contributor')] });
 		expect(command('Assign a registry schema')).toBe(
-			'huron --catalog heliophysics set schema <schema-id> heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics set schema <schema-id> heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 		expect(screen.queryByRole('region', { name: 'Activate this draft' })).toBeNull();
 	});
@@ -93,7 +93,7 @@ describe('collection CLI', () => {
 			roles: [catalogRole('contributor')]
 		});
 		expect(command('Clear the collection schema pin')).toBe(
-			'huron --catalog heliophysics unset schema heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics unset schema heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 		expect(screen.queryByRole('region', { name: 'Remove the schema override' })).toBeNull();
 		expect(
@@ -114,7 +114,7 @@ describe('collection CLI', () => {
 			'Assign a registry schema'
 		]);
 		expect(command('Activate this draft')).toBe(
-			'huron --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 	});
 
@@ -125,8 +125,8 @@ describe('collection CLI', () => {
 			problems: [{ field: null, message: "'mission' is a required property" }]
 		});
 		expect(command('Complete the metadata, then publish it')).toBe(
-			'huron --catalog heliophysics edit meta heliophysics.solar-wind.ace.mag-l2-2024\n' +
-				'huron --catalog heliophysics publish meta heliophysics.solar-wind.ace.mag-l2-2024'
+			'datalake --catalog heliophysics edit meta heliophysics.solar-wind.ace.mag-l2-2024\n' +
+				'datalake --catalog heliophysics publish meta heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 	});
 });

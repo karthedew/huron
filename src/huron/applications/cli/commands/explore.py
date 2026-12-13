@@ -1,4 +1,4 @@
-"""``huron tree`` and ``huron search``: find collections in the current catalog."""
+"""``datalake tree`` and ``datalake search``: find collections in the current catalog."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ __all__ = ["find", "register", "search", "tree"]
 
 
 def register(app: typer.Typer, panel: str) -> None:
-    """Add ``huron tree`` and ``huron search`` under the help panel ``panel``."""
+    """Add ``datalake tree`` and ``datalake search`` under the help panel ``panel``."""
     app.command("tree", rich_help_panel=panel)(tree)
     app.command("find", rich_help_panel=panel)(find)
     app.command("search", rich_help_panel=panel)(search)
@@ -50,10 +50,10 @@ def tree(
         say(
             ctx,
             "There is nothing here yet."
-            " To create a namespace, run `huron create namespace <identifier>`",
+            " To create a namespace, run `datalake create namespace <identifier>`",
         )
     else:
-        say(ctx, "To select a collection, run `huron checkout <COLLECTION>`")
+        say(ctx, "To select a collection, run `datalake checkout <COLLECTION>`")
 
 
 def search(

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="440" viewBox="0 0 448 440" role="img" aria-labelledby="title desc">
+  <title id="title">Selected Python imports</title>
+  <desc id="desc">The API assembles the metastore and the lake. The metastore imports lake interfaces. The CLI imports schema helpers. Security and schema use generic utilities.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+    .mono { fill: var(--ink); font: 600 17px ui-monospace, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="436" rx="16" />
+  <g text-anchor="middle">
+    <text class="heading" x="224" y="31">APPLICATIONS</text>
+    <rect class="card" x="14" y="46" width="128" height="56" rx="10"/>
+    <rect class="card" x="167" y="46" width="114" height="56" rx="10"/>
+    <rect class="card" x="318" y="46" width="116" height="56" rx="10"/>
+    <text class="name" x="78" y="81">Indexer</text>
+    <text class="name" x="224" y="81">API</text>
+    <text class="name" x="376" y="81">CLI</text>
+    <path class="flow" d="M62 102V157"/>
+    <path class="flow" d="M198 102V130H107V157"/>
+    <path class="flow" d="M224 102V157"/>
+    <path class="flow" d="M376 102V262"/>
+    <rect class="card" x="14" y="160" width="128" height="72" rx="10"/>
+    <text class="name" x="78" y="190">Metastore</text>
+    <text class="detail" x="78" y="213">Adapters</text>
+    <path class="flow" d="M142 196H164"/>
+    <rect class="primary" x="167" y="160" width="114" height="72" rx="10"/>
+    <text class="name" x="224" y="190">Lake</text>
+    <text class="detail" x="224" y="213">Rules, ports</text>
+    <path class="flow" d="M78 232V293H164"/>
+    <path class="flow" d="M224 232V262"/>
+    <path class="flow" d="M281 196H344V262"/>
+    <rect class="card" x="167" y="265" width="114" height="56" rx="10"/>
+    <text class="name" x="224" y="300">Security</text>
+    <rect class="card" x="318" y="265" width="116" height="56" rx="10"/>
+    <text class="name" x="376" y="300">Schema</text>
+    <path class="flow" d="M224 321V357"/>
+    <path class="flow" d="M376 321V388H284"/>
+    <rect class="card" x="167" y="360" width="114" height="56" rx="10"/>
+    <text class="mono" x="224" y="395">pkg</text>
+  </g>
+</svg>

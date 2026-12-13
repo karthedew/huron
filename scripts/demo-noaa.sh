@@ -36,15 +36,15 @@ fi
 # --- 2. a CLI of its own --------------------------------------------------------------------------
 # The CLI from the project's environment, found before XDG_* change, so uv keeps its own
 # configuration; load.sh runs this same executable.
-huron_bin="$(uv run --quiet --project "$repo" python -I -c \
-  'import os, sys; print(os.path.join(os.path.dirname(sys.executable), "huron"))')"
-[[ -x "$huron_bin" ]] || fail "no huron command at $huron_bin" "run: uv sync"
+datalake_bin="$(uv run --quiet --project "$repo" python -I -c \
+  'import os, sys; print(os.path.join(os.path.dirname(sys.executable), "datalake"))')"
+[[ -x "$datalake_bin" ]] || fail "no datalake command at $datalake_bin" "run: uv sync"
 export XDG_CONFIG_HOME="$cache/config" XDG_STATE_HOME="$cache/state"
 # A HURON_* variable wins over the configuration (dev.env's HURON_ISSUER is the API's own issuer).
 unset HURON_ISSUER HURON_API_URL HURON_CLIENT_ID
-huron() { "$huron_bin" "$@"; }
-huron config set api_url "$api" >/dev/null
-huron config set issuer "$issuer" >/dev/null
+run_datalake() { "$datalake_bin" "$@"; }
+run_datalake config set api_url "$api" >/dev/null
+run_datalake config set issuer "$issuer" >/dev/null
 say "CLI configuration and state: $cache/{config,state}"
 
 # --- 3. sign in -----------------------------------------------------------------------------------
@@ -57,7 +57,7 @@ say "signed in as admin"
 work="$(mktemp -d "${TMPDIR:-/tmp}/demo-noaa.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 rc=0
-huron -o json describe org "$org" >"$work/org.json" 2>"$work/org.err" || rc=$?
+run_datalake -o json describe org "$org" >"$work/org.json" 2>"$work/org.err" || rc=$?
 case "$rc" in
   0) ;;
   5) fail "the API has no organization $org" "declare it in huron.dev.yaml, then run: make app" ;;
@@ -82,16 +82,16 @@ else
 fi
 
 # --- 5. the catalog ------------------------------------------------------------------------------
-ORG="$org" CATALOG="$catalog" HURON="$huron_bin" TREE=0 \
+ORG="$org" CATALOG="$catalog" HURON="$datalake_bin" TREE=0 \
   "$repo/examples/noaa/load.sh" "$raw"
 
 # --- 6. the result --------------------------------------------------------------------------------
 echo
-huron --catalog "$catalog" tree
+run_datalake --catalog "$catalog" tree
 cat <<EOF
 
 Browse it in the web at http://localhost:3000/catalogs/$catalog (sign in as admin, or as user,
 a member of noaa-readers), or with this demo's CLI, from any directory:
   env -u HURON_ISSUER -u HURON_API_URL -u HURON_CLIENT_ID \\
-    XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_STATE_HOME=$XDG_STATE_HOME $huron_bin --catalog $catalog get collections
+    XDG_CONFIG_HOME=$XDG_CONFIG_HOME XDG_STATE_HOME=$XDG_STATE_HOME $datalake_bin --catalog $catalog get collections
 EOF

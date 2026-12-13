@@ -1,4 +1,4 @@
-"""Pick a collection by walking a catalog's namespaces, for ``huron checkout`` without arguments."""
+"""Choose a collection from catalog namespaces for ``datalake checkout`` without arguments."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class CollectionPicker:
             if not choices:
                 raise UsageError(
                     f"catalog {catalog} has no namespaces",
-                    hint="to create one, run `huron create namespace <identifier>`",
+                    hint="to create one, run `datalake create namespace <identifier>`",
                 )
             where = f"{catalog}.{path}" if path else catalog
             question = (

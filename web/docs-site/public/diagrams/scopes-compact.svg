@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="400" viewBox="0 0 360 400" role="img" aria-labelledby="title desc">
+  <title id="title">How an organization grant reaches two catalogs</title>
+  <desc id="desc">A Reader in the helio organization inherits Reader in both catalogs. An extra Contributor grant in heliophysics gives no extra access in space-weather.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .edge { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    text { fill: var(--ink); font-size: 16px; font-weight: 600; }
+    .heading { fill: var(--accent); font-size: 12px; letter-spacing: 1px; }
+    .detail { fill: var(--muted); font-size: 14px; font-weight: 400; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="8" y="8" width="344" height="384" rx="14" />
+  <text class="heading" x="24" y="36">PLATFORM</text>
+  <text class="detail" x="336" y="36" text-anchor="end">Example in directory mode</text>
+  <rect class="card" x="22" y="52" width="316" height="326" rx="12" />
+  <text class="heading" x="38" y="78">ORGANIZATION</text>
+  <text x="38" y="102">helio</text>
+  <rect class="primary" x="176" y="70" width="146" height="38" rx="19" />
+  <text x="249" y="95" text-anchor="middle">Reader grant</text>
+  <path class="edge" d="M249 108V123H42V189H62" />
+  <path class="edge" d="M42 189V311H62" />
+  <g>
+    <rect class="panel" x="64" y="138" width="258" height="102" rx="10" />
+    <text class="heading" x="78" y="161">CATALOG</text>
+    <text x="78" y="184">heliophysics</text>
+    <text class="detail" x="78" y="205">Inherits Reader</text>
+    <text class="detail" x="78" y="225">Adds Contributor for this catalog</text>
+  </g>
+  <g>
+    <rect class="panel" x="64" y="260" width="258" height="102" rx="10" />
+    <text class="heading" x="78" y="283">CATALOG</text>
+    <text x="78" y="306">space-weather</text>
+    <text class="detail" x="78" y="327">Inherits Reader</text>
+    <text class="detail" x="78" y="347">No extra grant</text>
+  </g>
+</svg>

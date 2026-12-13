@@ -1,4 +1,4 @@
-"""``huron edit meta --file``: a metadata draft from a JSON document, without questions."""
+"""``datalake edit meta --file``: a metadata draft from a JSON document, without questions."""
 
 import json
 from pathlib import Path
@@ -34,7 +34,9 @@ def test_edit_meta_from_a_file_stores_the_draft_without_asking(ready: Cli, tmp_p
     wanted = {"title": "From a file", "description": "No questions"}
     asked = len(ready.prompter.asked)
     edited = ready.ok("edit", "meta", "--file", str(document(tmp_path, wanted)))
-    assert edited.stdout == "Draft saved with 0 problems. To publish it, run `huron publish meta`\n"
+    assert (
+        edited.stdout == "Draft saved with 0 problems. To publish it, run `datalake publish meta`\n"
+    )
     assert len(ready.prompter.asked) == asked
     assert ready.state.read_draft(ready.config_current()) == wanted
     ready.ok("publish", "meta")
@@ -48,7 +50,7 @@ def test_edit_meta_from_a_file_reports_problems_like_the_walkthrough(
 ) -> None:
     edited = ready.ok("edit", "meta", "--file", str(document(tmp_path, {"title": ""})))
     assert edited.stdout.startswith("Draft saved with ") and "0 problems" not in edited.stdout
-    assert edited.stdout.endswith(" problems. To publish it, run `huron publish meta`\n")
+    assert edited.stdout.endswith(" problems. To publish it, run `datalake publish meta`\n")
     invalid = ready.run("validate", "meta")
     assert invalid.exit_code == 7 and "/title" in invalid.stderr
     assert "the draft has " in invalid.stderr

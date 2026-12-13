@@ -14,7 +14,7 @@ Runs the skill's linter (``.claude/skills/asd-ste100/scripts/ste-lint.py``) over
    - The titles of the web's CLI hints.
 
    Each string is one Markdown paragraph. An f-string keeps its literal parts and puts ``X`` for
-   each placeholder. ``huron`` command lines, flags and ``<placeholder>`` names are code, not prose.
+   each placeholder. The check treats ``datalake`` commands, flags and ``<placeholder>`` as code.
 
 Two modes, as the skill defines them. STRICT text (code strings, CLI reference pages and the rows
 of the API error table) fails on every hard rule. STE-FLAVORED text (documentation prose) fails on
@@ -43,6 +43,8 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from huron.applications.cli import PROGRAM
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from types import ModuleType
@@ -57,12 +59,19 @@ AREAS = ("docs", "cli-reference", "cli", "api", "web")
 FLAVORED = "ste-flavored"
 
 DOCS = (
+    "docs/cli-quickstart.md",
+    "docs/cli-recipes.md",
+    "docs/web-quickstart.md",
+    "docs/contributing.md",
     "docs/user-guide.md",
     "docs/operator.md",
     "docs/api-errors.md",
     "docs/architecture.md",
     "web/docs-site/src/content/docs/index.mdx",
     "web/docs-site/src/content/docs/getting-started.md",
+    "web/docs-site/src/content/docs/maps.mdx",
+    "web/docs-site/src/content/docs/tour.mdx",
+    "web/docs-site/src/content/docs/scaling.mdx",
 )
 # Directories whose Markdown files are documentation too, so a new guide needs no entry above.
 DOC_DIRS = ("docs/concepts", "docs/deployment")
@@ -95,7 +104,6 @@ ANGLE = re.compile(r"<[A-Za-z][\w.\-]*>…?")
 OPERAND = re.compile(r"^[\w.\-/=@*…]*[./=_][\w.\-/=@*…]*$")
 TRAILING = ",;:.)]"
 OPENERS = "(["
-PROGRAM = "huron"
 
 
 @dataclass(frozen=True)
@@ -387,7 +395,7 @@ def web_texts(path: str, source: str) -> list[Text]:
 def mark_code(text: str, words: frozenset[str]) -> str:
     """Put backticks around the code in a string: command lines, flags and placeholders.
 
-    A command line is ``huron`` and the tokens after it that are command words, flags, quoted
+    A command line is ``datalake`` and the tokens after it that are command words, flags, quoted
     arguments, placeholders or identifiers. The first other word ends it. Text that is already in
     a code span stays as it is.
     """
@@ -432,7 +440,7 @@ def mark_code(text: str, words: frozenset[str]) -> str:
 
 
 def is_command_token(token: str, words: frozenset[str]) -> bool:
-    """Whether a token after ``huron`` still belongs to the command line."""
+    """Whether a token after ``datalake`` still belongs to the command line."""
     return (
         token in words
         or token == PLACEHOLDER
@@ -443,7 +451,7 @@ def is_command_token(token: str, words: frozenset[str]) -> bool:
 
 @cache
 def command_words() -> frozenset[str]:
-    """The names of every command and command group of the ``huron`` CLI."""
+    """The names of every command and command group of the ``datalake`` CLI."""
     import typer.main
 
     from huron.applications.cli.app import app
@@ -527,7 +535,7 @@ def sources(root: Path, words: frozenset[str]) -> Iterator[Source]:
 def markdown(text: str, words: frozenset[str], *, mdx: bool = False) -> str:
     """A Markdown document as the linter reads it, line for line.
 
-    Command lines in headings (``## huron adm grant``) become code. In MDX, the ``import`` and
+    Command lines in headings (``## datalake adm grant``) become code. In MDX, the ``import`` and
     ``export`` lines are code and become blank.
     """
     lines = text.split("\n")

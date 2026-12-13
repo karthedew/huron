@@ -74,7 +74,7 @@ test.describe('the account page', () => {
 		await expect(geoscience).toHaveCSS('text-decoration-line', 'underline');
 
 		const cli = main.getByRole('region', { name: 'Log in, then show your name, groups and roles' });
-		await expect(cli.locator('code')).toHaveText('huron login\nhuron whoami');
+		await expect(cli.locator('code')).toHaveText('datalake login\ndatalake whoami');
 		expect(await main.textContent()).not.toContain(stack.apiUrl);
 	});
 

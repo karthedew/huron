@@ -14,6 +14,7 @@
 		Terminal
 	} from '@lucide/svelte';
 	import CliHint from '$design/components/CliHint.svelte';
+	import { CLI_NAME, cliCommand } from '$lib/cli';
 	import { formatTimestamp, timestampAttribute } from '$lib/format';
 	import type { RoleTarget } from '$lib/roles';
 	import { pageTitle } from '$lib/title';
@@ -24,6 +25,7 @@
 	const user = $derived(data.user);
 	const mode = $derived(data.deployment?.authorization_mode ?? data.authorizationMode);
 	const feature = $derived(data.deployment);
+	const loginCommands = [cliCommand({ verb: 'login' }), cliCommand({ verb: 'whoami' })].join('\n');
 
 	const sections = $derived([
 		{ id: 'account-identity', label: 'Profile', icon: UserRound },
@@ -249,14 +251,13 @@
 			{/if}
 
 			<section aria-labelledby="account-cli" class="rounded-card border border-app-line p-5">
-				<h2 id="account-cli" class="m-0 border-0 p-0 text-base font-semibold">The huron CLI</h2>
+				<h2 id="account-cli" class="m-0 border-0 p-0 text-base font-semibold">
+					The {CLI_NAME} CLI
+				</h2>
 				<p class="mt-2 mb-3 text-sm text-app-muted">
 					The CLI signs in with the same company account. It finds {datalakeName()} through its own configuration.
 				</p>
-				<CliHint
-					title="Log in, then show your name, groups and roles"
-					command={'huron login\nhuron whoami'}
-				/>
+				<CliHint title="Log in, then show your name, groups and roles" command={loginCommands} />
 			</section>
 		</div>
 	</div>

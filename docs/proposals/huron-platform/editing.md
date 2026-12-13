@@ -35,18 +35,18 @@ Use table output when exploring. Use `-o json` or `-o yaml` for scripts.
 In this example a signed-in contributor edits an existing collection in the `sun` catalog.
 
 ```sh
-huron catalog sun
-huron tree
-huron checkout psp.fields.run042
-huron edit meta
-huron validate meta
-huron publish meta
+datalake catalog sun
+datalake tree
+datalake checkout psp.fields.run042
+datalake edit meta
+datalake validate meta
+datalake publish meta
 ```
 
 `checkout` selects a collection. `edit meta` prompts for fields and saves a local document.
 `validate meta` checks it against the schema. `publish meta` writes metadata to Huron.
-If the collection is a draft, it stays a draft until `huron activate collection` succeeds.
-For a new collection, `huron create collection psp.fields.run043 --metadata metadata.json --draft` stops before activation.
+If the collection is a draft, it stays a draft until `datalake activate collection` succeeds.
+For a new collection, `datalake create collection psp.fields.run043 --metadata metadata.json --draft` stops before activation.
 
 ### Protect another editor's work
 
@@ -125,7 +125,7 @@ Handle write outcomes before the [read error handler](../../../web/src/lib/serve
    Keep other screens read-only until their operations are ready.
 2. Protect CLI drafts. Add the collection editor. Test two editors in both orders, with the CLI saving first and the browser saving first.
    Check that both edits survive review. Test cancellation, revoked access, failed validation, duplicate submission and a lost response.
-3. Add [Edit catalog](console.md#edit-a-catalog) and a proposed CLI equivalent, `huron set catalog sun --display-name "Solar observations"`.
+3. Add [Edit catalog](console.md#edit-a-catalog) and a proposed CLI equivalent, `datalake set catalog sun --display-name "Solar observations"`.
    Add a catalog update privilege, a catalog audit event and an ID-bound ETag. Keep the catalog name and paths fixed.
    Test deletion and recreation under the same name. A stale form must never change the replacement.
 4. Regenerate [OpenAPI](../../openapi.json) with `make openapi` for each contract change. Run `npm run generate:api` in `web/`.

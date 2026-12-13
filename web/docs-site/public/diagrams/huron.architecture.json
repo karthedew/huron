@@ -1,0 +1,348 @@
+{
+	"schema_version": 1,
+	"diagram_type": "architecture",
+	"meta": {
+		"title": "Huron catalog requests",
+		"output": "huron.html",
+		"quality_profile": "showcase",
+		"animation": "trace",
+		"repository": {
+			"url": "git@github.com:karthedew/huron.git",
+			"revision": "12ef63f84b025ff508887599cffa3506b4a4b3d3",
+			"link_mode": "local-only"
+		},
+		"views": [
+			{
+				"id": "search",
+				"label": "Web search",
+				"note": "Follow a ranked search on a site with shared web sessions.",
+				"focus": [
+					"browser",
+					"web",
+					"sessions",
+					"api",
+					"lake",
+					"db"
+				]
+			},
+			{
+				"id": "publish",
+				"label": "Publish metadata",
+				"note": "Follow a changed draft from datalake publish meta to a new revision.",
+				"focus": [
+					"cli",
+					"api",
+					"lake",
+					"db"
+				]
+			},
+			{
+				"id": "download",
+				"label": "Download a file",
+				"note": "Follow datalake get files with --path and --save-to on managed storage.",
+				"focus": [
+					"cli",
+					"api",
+					"lake",
+					"db",
+					"reader",
+					"files"
+				]
+			}
+		]
+	},
+	"layout": {
+		"mode": "auto"
+	},
+	"components": [
+		{
+			"id": "browser",
+			"type": "frontend",
+			"label": "Browser",
+			"sublabel": "Search form",
+			"explanation": "The browser sends its session cookie to the web app. The Huron token stays on the server.",
+			"sources": [
+				{
+					"path": "web/src/routes/(app)/search/+page.svelte",
+					"line": 43,
+					"end_line": 57
+				},
+				{
+					"path": "web/src/hooks.server.ts",
+					"line": 48,
+					"end_line": 60
+				}
+			]
+		},
+		{
+			"id": "web",
+			"type": "backend",
+			"label": "Web app",
+			"sublabel": "SvelteKit",
+			"explanation": "The web server resolves a session and calls the API for a signed-in user. The public docs skip that work.",
+			"sources": [
+				{
+					"path": "web/src/hooks.server.ts",
+					"line": 32,
+					"end_line": 60
+				},
+				{
+					"path": "web/src/routes/(app)/search/+page.server.ts",
+					"line": 71,
+					"end_line": 86
+				},
+				{
+					"path": "web/src/lib/server/huron-api.ts",
+					"line": 363,
+					"end_line": 392
+				}
+			]
+		},
+		{
+			"id": "sessions",
+			"type": "database",
+			"label": "Valkey",
+			"sublabel": "Shared sessions",
+			"explanation": "Web replicas can share encrypted sessions. A single process can keep them in memory. The optional API cache uses a separate store.",
+			"sources": [
+				{
+					"path": "web/src/lib/server/session-provider.ts",
+					"line": 18,
+					"end_line": 35
+				},
+				{
+					"path": "deploy/helm/huron/templates/scaling.yaml",
+					"line": 49,
+					"end_line": 65
+				}
+			]
+		},
+		{
+			"id": "cli",
+			"type": "frontend",
+			"label": "Datalake CLI",
+			"sublabel": "Typer",
+			"explanation": "The CLI keeps the selected record and edits locally. It can also stream a download into a new file.",
+			"sources": [
+				{
+					"path": "src/huron/applications/cli/commands/change.py",
+					"line": 267,
+					"end_line": 305
+				},
+				{
+					"path": "src/huron/applications/cli/client.py",
+					"line": 77,
+					"end_line": 100
+				},
+				{
+					"path": "src/huron/applications/cli/commands/explore.py",
+					"line": 110,
+					"end_line": 127
+				}
+			]
+		},
+		{
+			"id": "api",
+			"type": "backend",
+			"label": "Huron API",
+			"sublabel": "FastAPI",
+			"explanation": "The API verifies the Huron token and passes the actor to an operation. It calls the file reader only after authorization.",
+			"sources": [
+				{
+					"path": "src/huron/applications/api/authorization/actors.py",
+					"line": 16,
+					"end_line": 34
+				},
+				{
+					"path": "src/huron/applications/api/routes/v1/endpoints/storage.py",
+					"line": 66,
+					"end_line": 90
+				},
+				{
+					"path": "src/huron/applications/api/routes/v1/endpoints/collections.py",
+					"line": 111,
+					"end_line": 129
+				}
+			]
+		},
+		{
+			"id": "reader",
+			"type": "backend",
+			"label": "File reader",
+			"sublabel": "Private service",
+			"explanation": "The reader verifies the collection directory and opens a regular, group-readable file on a read-only mount.",
+			"sources": [
+				{
+					"path": "src/huron/applications/storage/reader.py",
+					"line": 78,
+					"end_line": 91
+				},
+				{
+					"path": "src/huron/applications/storage/files.py",
+					"line": 58,
+					"end_line": 69
+				},
+				{
+					"path": "src/huron/applications/storage/files.py",
+					"line": 80,
+					"end_line": 103
+				}
+			]
+		},
+		{
+			"id": "db",
+			"type": "database",
+			"label": "PostgreSQL",
+			"sublabel": "Catalog and index",
+			"explanation": "PostgreSQL stores records and grants. Triggers update the text index in the same transaction as a change.",
+			"sources": [
+				{
+					"path": "src/huron/core/metastore/search/postgres.py",
+					"line": 40,
+					"end_line": 88
+				},
+				{
+					"path": "src/huron/core/metastore/collections/postgres.py",
+					"line": 87,
+					"end_line": 101
+				},
+				{
+					"path": "migrations/versions/0006_indexed_discovery.py",
+					"line": 180,
+					"end_line": 198
+				}
+			]
+		},
+		{
+			"id": "lake",
+			"type": "backend",
+			"label": "Lake",
+			"sublabel": "Domain rules",
+			"explanation": "These operations run inside the API process. They enforce privileges through store interfaces that the metastore implements.",
+			"sources": [
+				{
+					"path": "src/huron/core/lake/discovery/operations.py",
+					"line": 25,
+					"end_line": 40
+				},
+				{
+					"path": "src/huron/core/lake/collections/lifecycle.py",
+					"line": 184,
+					"end_line": 223
+				},
+				{
+					"path": "src/huron/core/lake/storage/operations.py",
+					"line": 83,
+					"end_line": 96
+				}
+			]
+		},
+		{
+			"id": "files",
+			"type": "external",
+			"label": "NFS",
+			"sublabel": "Raw files",
+			"explanation": "For a bound organization, a directory owner creates the directory tree on a writable mount. The reader uses a read-only mount. Members of the writer group can copy measurements directly.",
+			"sources": [
+				{
+					"path": "src/huron/applications/storage/reader.py",
+					"line": 105,
+					"end_line": 121
+				},
+				{
+					"path": "src/huron/applications/storage/files.py",
+					"line": 58,
+					"end_line": 69
+				},
+				{
+					"path": "src/huron/core/lake/storage/operations.py",
+					"line": 99,
+					"end_line": 124
+				}
+			]
+		}
+	],
+	"connections": [
+		{
+			"id": "browser-web",
+			"from": "browser",
+			"to": "web",
+			"label": "Search form"
+		},
+		{
+			"id": "web-sessions",
+			"from": "web",
+			"to": "sessions",
+			"label": "If shared"
+		},
+		{
+			"id": "web-api",
+			"from": "web",
+			"to": "api",
+			"label": "Huron token"
+		},
+		{
+			"id": "cli-api",
+			"from": "cli",
+			"to": "api",
+			"label": "Huron token"
+		},
+		{
+			"id": "api-lake",
+			"from": "api",
+			"to": "lake",
+			"label": "Actor and input"
+		},
+		{
+			"id": "lake-db",
+			"from": "lake",
+			"to": "db",
+			"label": "Via metastore"
+		},
+		{
+			"id": "api-reader",
+			"from": "api",
+			"to": "reader",
+			"label": "If authorized"
+		},
+		{
+			"id": "reader-files",
+			"from": "reader",
+			"to": "files",
+			"label": "Read only"
+		}
+	],
+	"cards": [
+		{
+			"dot": "cyan",
+			"title": "Web search",
+			"items": [
+				"Choose an organization and enter search terms. The browser sends the form and its session cookie to the web app.",
+				"The server reads the session from Valkey. On a single process, it can read the session from memory instead.",
+				"The server calls GET /api/v1/search with a Huron token. One ranked request covers the visible catalogs for this page.",
+				"The API verifies the token. The lake checks which catalogs and drafts the account can see.",
+				"PostgreSQL ranks visible matches. The web app receives one page from the API and shows the matching records."
+			]
+		},
+		{
+			"dot": "emerald",
+			"title": "Publish metadata",
+			"items": [
+				"The CLI checks the original version against the current record. If they match, it sends the changes with If-Match.",
+				"The lake checks write access, locks the collection and checks the version again. A conflict leaves your local draft intact.",
+				"For a valid change, the record, audit event and search index commit together. A draft collection still needs activation."
+			]
+		},
+		{
+			"dot": "violet",
+			"title": "Download a file",
+			"items": [
+				"The CLI requests a file by collection ID and relative path. The API checks the token and path.",
+				"The API asks the lake to check the collection and the current grants.",
+				"The lake checks the storage binding and directory status. It records the authorized request before the file transfer starts.",
+				"After the transaction ends, the API sends the directory identity and file path to the private reader.",
+				"The reader checks the directory and file on the read-only mount. It streams the bytes through the API to the CLI."
+			]
+		}
+	]
+}

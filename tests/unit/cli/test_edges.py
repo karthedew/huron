@@ -25,7 +25,7 @@ def test_main_runs_the_cli_and_refuses_windows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(sys, "argv", ["huron", "config", "show"])
+    monkeypatch.setattr(sys, "argv", ["datalake", "config", "show"])
     with pytest.raises(SystemExit) as done:
         entry.main()
     assert done.value.code == 0

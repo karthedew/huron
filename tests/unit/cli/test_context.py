@@ -1,4 +1,4 @@
-"""The current organization and catalog: ``huron org``, ``huron catalog`` and their listings."""
+"""The current organization and catalog with ``datalake org`` and ``datalake catalog``."""
 
 import json
 from pathlib import Path
@@ -50,7 +50,7 @@ def test_org_without_a_selection_lists_every_organization(orgs: Cli) -> None:
     assert marked(shown) == []
     assert lines[-2:] == [
         f"There is no current organization on {API}",
-        "To select an organization, run `huron org <name>`",
+        "To select an organization, run `datalake org <name>`",
     ]
 
 
@@ -93,7 +93,7 @@ def test_org_when_no_organization_is_visible(orgs: Cli) -> None:
     assert shown.splitlines() == [
         "You can see no organizations",
         f"There is no current organization on {API}",
-        "To select an organization, run `huron org <name>`",
+        "To select an organization, run `datalake org <name>`",
     ]
     assert json.loads(orgs.ok("-o", "json", "org").stdout)["organizations"] == []
 
@@ -105,7 +105,7 @@ def test_switching_org_clears_a_catalog_of_another_organization(orgs: Cli) -> No
     assert switched == [
         f"The current organization is now geo on {API}",
         "There is no current catalog now, because catalog heliophysics belongs to helio."
-        " To list the catalogs, run `huron catalog`",
+        " To list the catalogs, run `datalake catalog`",
     ]
     config = saved(orgs)
     assert (config.current_organization, config.current_catalog) == ("geo", None)
@@ -125,7 +125,7 @@ def test_switching_org_clears_a_catalog_that_cannot_be_found(orgs: Cli) -> None:
     switched = orgs.ok("org", "geo").stdout
     assert (
         "There is no current catalog now, because you cannot see catalog vanished."
-        " To list the catalogs, run `huron catalog`"
+        " To list the catalogs, run `datalake catalog`"
     ) in switched
     assert saved(orgs).current_catalog is None
 
@@ -140,7 +140,7 @@ def test_catalog_switch_sets_the_organization(orgs: Cli) -> None:
     assert first == [
         f"The current catalog is now terra on {API}",
         "The current organization is now geo",
-        "There is no current collection. To choose one, run `huron checkout`",
+        "There is no current collection. To choose one, run `datalake checkout`",
     ]
     assert (saved(orgs).current_organization, saved(orgs).current_catalog) == ("geo", "terra")
     second = orgs.ok("catalog", "heliophysics").stdout
@@ -159,7 +159,7 @@ def test_catalog_lists_the_catalogs_of_the_current_organization(orgs: Cli) -> No
     assert lines[0].split() == ["CURRENT", "NAME", "ORGANIZATION", "SCHEMA", "NAMESPACES"]
     assert names(shown) == ["heliophysics", "spare"] and marked(shown) == ["heliophysics"]
     assert f"The current catalog is heliophysics in organization helio on {API}" in lines
-    assert "There is no current collection. To choose one, run `huron checkout`" in lines
+    assert "There is no current collection. To choose one, run `datalake checkout`" in lines
 
 
 def test_catalog_without_an_organization_lists_every_catalog(orgs: Cli) -> None:
@@ -167,7 +167,7 @@ def test_catalog_without_an_organization_lists_every_catalog(orgs: Cli) -> None:
     assert names(shown) == ["heliophysics", "spare", "terra"] and marked(shown) == []
     assert shown.splitlines()[-2:] == [
         f"There is no current catalog on {API}",
-        "To select a catalog, run `huron catalog <name>`",
+        "To select a catalog, run `datalake catalog <name>`",
     ]
 
 
@@ -177,9 +177,9 @@ def test_catalog_of_an_organization_without_catalogs(orgs: Cli) -> None:
     assert "CURRENT" not in shown
     assert shown.splitlines() == [
         "Organization quiet has no catalogs that you can see."
-        " To see the catalogs of all organizations, run `huron get catalogs -A`",
+        " To see the catalogs of all organizations, run `datalake get catalogs -A`",
         f"There is no current catalog on {API}",
-        "To select a catalog, run `huron catalog <name>`",
+        "To select a catalog, run `datalake catalog <name>`",
     ]
 
 
@@ -241,9 +241,9 @@ def test_get_catalogs_refuses_org_with_all_orgs(orgs: Cli) -> None:
 def test_create_catalog_defaults_to_the_current_organization(orgs: Cli) -> None:
     refused = orgs.run("create", "catalog", "extra")
     assert refused.exit_code == 2 and "there is no current organization" in refused.stderr
-    assert "use `--org <org>`, or run `huron org <name>`" in refused.stderr
+    assert "use `--org <org>`, or run `datalake org <name>`" in refused.stderr
     orgs.ok("org", "helio")
-    assert "huron catalog extra" in orgs.ok("create", "catalog", "extra").stdout
+    assert "datalake catalog extra" in orgs.ok("create", "catalog", "extra").stdout
     rows = json.loads(orgs.ok("-o", "json", "get", "catalogs", "--org", "helio").stdout)
     assert "extra" in [row["name"] for row in rows]
 
@@ -281,7 +281,7 @@ def test_switching_org_stops_when_the_current_catalog_cannot_be_checked(
 
 GONE_HINT = (
     "the current organization gone no longer exists, or you cannot see it."
-    " To select an organization, run `huron org <name>`"
+    " To select an organization, run `datalake org <name>`"
 )
 
 
@@ -290,7 +290,7 @@ def test_deleting_the_current_organization_clears_it(orgs: Cli) -> None:
     deleted = orgs.ok("delete", "org", "quiet").stdout.splitlines()
     assert deleted == [
         "organization quiet deleted",
-        "There is no current organization now. To select one, run `huron org <name>`",
+        "There is no current organization now. To select one, run `datalake org <name>`",
     ]
     assert saved(orgs).current_organization is None
     assert names(orgs.ok("catalog").stdout) == ["heliophysics", "spare", "terra"]
@@ -312,7 +312,7 @@ def test_a_saved_organization_that_is_gone_gets_a_recovery_hint(orgs: Cli) -> No
         assert "organization 'gone' not found" in refused.stderr, argv
         assert GONE_HINT in " ".join(refused.stderr.split()), argv
     named = orgs.run("get", "catalogs", "--org", "missing")
-    assert named.exit_code == 5 and "huron org <name>" not in named.stderr
+    assert named.exit_code == 5 and "datalake org <name>" not in named.stderr
     assert names(orgs.ok("get", "catalogs", "-A").stdout) == ["heliophysics", "spare", "terra"]
 
 
@@ -322,7 +322,7 @@ def test_org_warns_when_the_saved_organization_is_not_listed(orgs: Cli) -> None:
     assert names(shown) == ["geo", "helio", "quiet"] and marked(shown) == []
     assert shown.splitlines()[-2:] == [
         "The current organization gone no longer exists, or you cannot see it",
-        "To select an organization, run `huron org <name>`",
+        "To select an organization, run `datalake org <name>`",
     ]
     assert "The current organization is" not in shown
 
@@ -333,7 +333,7 @@ def test_org_warns_when_the_saved_organization_is_hidden(orgs: Cli) -> None:
     assert orgs.ok("org").stdout.splitlines() == [
         "You can see no organizations",
         "The current organization helio no longer exists, or you cannot see it",
-        "To select an organization, run `huron org <name>`",
+        "To select an organization, run `datalake org <name>`",
     ]
 
 
@@ -343,7 +343,7 @@ def test_get_catalogs_explains_an_empty_current_organization(orgs: Cli) -> None:
     assert lines[0].split()[:2] == ["CURRENT", "NAME"]
     assert lines[1:] == [
         "Organization quiet has no catalogs that you can see."
-        " To see the catalogs of all organizations, run `huron get catalogs -A`"
+        " To see the catalogs of all organizations, run `datalake get catalogs -A`"
     ]
     assert len(orgs.ok("get", "catalogs", "--org", "quiet").stdout.splitlines()) == 1
     assert json.loads(orgs.ok("-o", "json", "get", "catalogs").stdout) == []
@@ -353,6 +353,7 @@ def test_no_catalog_hints_point_at_the_catalog_listing(orgs: Cli) -> None:
     orgs.ok("org", "quiet")
     refused = orgs.run("get", "collections")
     assert refused.exit_code == 2
-    assert "to list the catalogs, run `huron catalog`. Then run `huron catalog <name>`" in " ".join(
-        refused.stderr.split()
+    assert (
+        "to list the catalogs, run `datalake catalog`. Then run `datalake catalog <name>`"
+        in " ".join(refused.stderr.split())
     )

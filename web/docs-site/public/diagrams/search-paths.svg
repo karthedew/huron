@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="536" viewBox="0 0 448 536" role="img" aria-labelledby="title desc">
+  <title id="title">Two ways to search Huron</title>
+  <desc id="desc">A ranked search asks the index for one page across visible catalogs. Exact collection search filters one catalog per request. Both check access before returning results.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+    .mono { fill: var(--ink); font: 600 17px ui-monospace, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="532" rx="16" />
+  <g text-anchor="middle">
+    <text class="heading" x="111" y="34">RANKED</text>
+    <text class="heading" x="337" y="34">EXACT</text>
+    <rect class="card" x="14" y="50" width="196" height="74" rx="10" />
+    <text class="mono" x="112" y="80">datalake find</text>
+    <text class="detail" x="112" y="105">Default web search</text>
+    <rect class="card" x="238" y="50" width="196" height="74" rx="10" />
+    <text class="mono" x="336" y="80">datalake search</text>
+    <text class="detail" x="336" y="105">Web exact filters</text>
+    <path class="flow" d="M112 124V157" />
+    <path class="flow" d="M336 124V157" />
+    <rect class="primary" x="14" y="160" width="196" height="116" rx="10" />
+    <rect class="primary" x="238" y="160" width="196" height="116" rx="10" />
+    <g class="glyph">
+      <circle cx="109" cy="184" r="10"/><path d="M116 191l10 10"/>
+      <path d="M336 172v10m-60 10v-10h120v10m-80-10v10m40-10v10"/>
+      <rect x="267" y="192" width="18" height="12" rx="3"/>
+      <rect x="307" y="192" width="18" height="12" rx="3"/>
+      <rect x="347" y="192" width="18" height="12" rx="3"/>
+      <rect x="387" y="192" width="18" height="12" rx="3"/>
+    </g>
+    <text class="name" x="112" y="232">One request</text>
+    <text class="detail" x="112" y="256">per page of hits</text>
+    <text class="name" x="336" y="232">One per catalog</text>
+    <text class="detail" x="336" y="256">Web · 4 at once · 8 s</text>
+    <path class="flow" d="M112 276V307" />
+    <path class="flow" d="M336 276V307" />
+    <rect class="card" x="14" y="310" width="420" height="72" rx="10" />
+    <path class="glyph" d="M43 329l14 5v9q0 13-14 20-14-7-14-20v-9zM36 345l5 5 9-10"/>
+    <text class="name" x="230" y="339">Huron API</text>
+    <text class="detail" x="230" y="363">Check grants and draft visibility</text>
+    <path class="flow" d="M112 382V413" />
+    <path class="flow" d="M336 382V413" />
+    <rect class="card" x="14" y="416" width="196" height="102" rx="10" />
+    <text class="heading" x="112" y="444">POSTGRESQL</text>
+    <text class="name" x="112" y="472">Search index</text>
+    <text class="detail" x="112" y="498">Rank by relevance</text>
+    <rect class="card" x="238" y="416" width="196" height="102" rx="10" />
+    <text class="heading" x="336" y="444">POSTGRESQL</text>
+    <text class="name" x="336" y="472">Collection rows</text>
+    <text class="detail" x="336" y="498">Sort by identifier</text>
+  </g>
+</svg>

@@ -148,7 +148,7 @@ class Cli:
     def ok(self, *argv: str) -> Result:
         result = self.run(*argv)
         assert result.exit_code == 0, (
-            f"huron {' '.join(argv)} → {result.exit_code}\n{result.stderr}"
+            f"datalake {' '.join(argv)} → {result.exit_code}\n{result.stderr}"
         )
         return result
 

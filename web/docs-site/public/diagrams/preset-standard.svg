@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="316" viewBox="0 0 448 316" role="img" aria-labelledby="title desc">
+  <title id="title">Standard deployment</title>
+  <desc id="desc">The site log forwarder receives API logs. Prometheus requests private metrics from each replica. The API can export logs or traces to an existing OTLP receiver.</desc>
+  <style>
+    svg { --panel: #f5f8f8; --card: #fff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
+    @media (prefers-color-scheme: dark) {
+      svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
+    }
+    @media (forced-colors: active) {
+      svg { --panel: Canvas; --card: Canvas; --ink: CanvasText; --muted: CanvasText; --border: CanvasText; --accent: LinkText; --tint: Canvas; }
+    }
+    .panel { fill: var(--panel); stroke: var(--border); }
+    .card { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+    .primary { fill: var(--tint); stroke: var(--accent); stroke-width: 1.5; }
+    .glyph, .flow { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .flow { marker-end: url(#arrow); }
+    .arrow { fill: var(--accent); }
+    .heading { fill: var(--accent); font-size: 15px; font-weight: 650; letter-spacing: 1.1px; }
+    .name { fill: var(--ink); font-size: 18px; font-weight: 650; }
+    .detail { fill: var(--muted); font-size: 16px; }
+    .label { fill: var(--muted); font-size: 15px; font-weight: 500; text-anchor: middle; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path class="arrow" d="M1 1 9 5 1 9Z" />
+    </marker>
+  </defs>
+  <rect class="panel" x="2" y="2" width="444" height="312" rx="16" />
+  <g>
+    <text class="heading" x="20" y="34">HURON</text>
+    <text class="heading" x="258" y="34">EXISTING TOOLS</text>
+    <path class="flow" d="M190 94H255" />
+    <path class="flow" d="M258 182H193" />
+    <path class="flow" d="M190 270H255" />
+    <text class="label" x="224" y="84">Logs</text>
+    <text class="label" x="224" y="172">Scrape</text>
+    <text class="label" x="224" y="260">HTTP</text>
+  </g>
+  <g transform="translate(20 52)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 5h18M3 10h12M3 15h18M3 20h9" />
+    <text class="name" x="43" y="29">API logs</text>
+    <text class="detail" x="13" y="53">JSON on stdout</text>
+  </g>
+  <g transform="translate(258 52)">
+    <rect class="primary" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 5h14M3 10h9M3 15h8M3 20h6M13 15h9m-4-4 4 4-4 4" />
+    <text class="name" x="43" y="29">Forwarder</text>
+    <text class="detail" x="13" y="53">Container logs</text>
+  </g>
+  <g transform="translate(20 140)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M2 12h5L10 3l4 18 3-9h5" />
+    <text class="name" x="43" y="29">/metrics</text>
+    <text class="detail" x="13" y="53">Private endpoint</text>
+  </g>
+  <g transform="translate(258 140)">
+    <rect class="primary" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M3 3v18h18M7 15l5-6 3 3 6-8" />
+    <text class="name" x="43" y="29">Prometheus</text>
+    <text class="detail" x="13" y="53">Per replica</text>
+  </g>
+  <g transform="translate(20 228)">
+    <rect class="card" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M4 15v6h16v-6M12 16V3M6 9l6-6 6 6" />
+    <text class="name" x="43" y="29">API export</text>
+    <text class="detail" x="13" y="53">Logs or traces</text>
+  </g>
+  <g transform="translate(258 228)">
+    <rect class="primary" width="170" height="68" rx="11" />
+    <path class="glyph" transform="translate(13 12) scale(.88)" d="M4 15v6h16v-6M12 3v13M6 10l6 6 6-6" />
+    <text class="name" x="43" y="29">OTLP</text>
+    <text class="detail" x="13" y="53">Optional receiver</text>
+  </g>
+</svg>

@@ -129,6 +129,28 @@ test('a link to a missing heading fails the sync', () => {
 	assert.throws(() => rewriteLinks('[x](guide.md#nope)', 'errors.md', urls), /guide\.md#nope/);
 });
 
+test('diagram paths work from the repository and from the public site', () => {
+	const picture = [
+		'<picture>',
+		'  <source media="(max-width: 40rem)" srcset="../../web/docs-site/public/diagrams/small.svg" />',
+		'  <img src="../../web/docs-site/public/diagrams/large.svg" alt="Search" />',
+		'</picture>'
+	].join('\n');
+	const built = picture.replaceAll('../../web/docs-site/public/', '/docs/');
+	assert.equal(rewriteLinks(picture, 'concepts/search.md', new Map()), built);
+	assert.equal(rewriteLinks(picture.replaceAll('../../', '../'), 'architecture.md', new Map()), built);
+	const example = ['```html', picture, '```'].join('\n');
+	assert.equal(rewriteLinks(example, 'concepts/search.md', new Map()), example);
+});
+
+test('the public system diagrams contain no scripts or links to local reports', async () => {
+	for (const name of ['catalog', 'deployment']) {
+		const url = new URL(`../public/diagrams/archify-${name}.svg`, import.meta.url);
+		const diagram = await readFile(url, 'utf8');
+		assert.doesNotMatch(diagram, /<script\b|<foreignObject\b|data-node-drilldowns=|href=["'][^#]|\/Users\//i);
+	}
+});
+
 test('sync replaces the section directories and leaves other content alone', async () => {
 	const root = await mkdtemp(path.join(tmpdir(), 'huron-docs-sync-'));
 	const docsDir = path.join(root, 'docs');
@@ -177,6 +199,10 @@ test('every link from one docs page to another resolves to a site page', async (
 	const { pages, urls } = plan(SITE_SOURCES, documents);
 	assert.equal(new Set(pages.map((page) => page.slug)).size, pages.length, 'duplicate page slug');
 	assert.equal(urls.get('deployment/presets.md'), '/docs/administration/deployment-presets/');
+	assert.equal(urls.get('cli-quickstart.md'), '/docs/guides/cli-quickstart/');
+	assert.equal(urls.get('cli-recipes.md'), '/docs/guides/cli-recipes/');
+	assert.equal(urls.get('web-quickstart.md'), '/docs/guides/web-quickstart/');
+	assert.equal(urls.get('contributing.md'), '/docs/developers/contributing/');
 	assert.equal(urls.get('deployment/configuration.md'), '/docs/administration/site-yaml/');
 	assert.equal(urls.get('operator.md#configuration'), '/docs/administration/configuration/');
 	assert.deepEqual(
@@ -190,8 +216,13 @@ test('every link from one docs page to another resolves to a site page', async (
 		]
 	);
 	// A link to another docs/ page that fell back to its repository path is a broken link.
+	const diagrams = await readdir(new URL('../public/diagrams/', import.meta.url));
 	for (const page of pages) {
 		const body = render(page, urls);
 		assert.doesNotMatch(body, /`docs\/[^`]*\.md` in the repository/, `docs/${page.file}`);
+		for (const [, src] of body.matchAll(/\ssrc(?:set)?="([^"]*\/diagrams\/[^"]+)"/g)) {
+			assert.ok(diagrams.includes(path.posix.basename(src)), `${page.file}: missing ${src}`);
+			assert.equal(src, `/docs/diagrams/${path.posix.basename(src)}`, page.file);
+		}
 	}
 });

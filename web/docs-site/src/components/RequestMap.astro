@@ -1,0 +1,290 @@
+---
+// Read the same Archify document readers can save, without fetching it at runtime.
+import { readFile } from 'node:fs/promises';
+import { Icon } from '@astrojs/starlight/components';
+
+const file = 'diagrams/huron.architecture.json';
+type Diagram = typeof import('../../public/diagrams/huron.architecture.json');
+const { components, connections, meta, cards }: Diagram =
+	JSON.parse(await readFile(`public/${file}`, 'utf8'));
+const icons = {
+	browser: 'window', web: 'server', sessions: 'padlock',
+	cli: 'laptop', api: 'code-branch', reader: 'cloud-download',
+	db: 'database', lake: 'puzzle', files: 'document'
+} as const;
+// Keep the two clients on the left and the optional services on the right.
+const positions = Object.keys(icons);
+function cell(id: string) {
+	const index = positions.indexOf(id);
+	if (index === -1) throw new Error(`Missing map position for ${id}`);
+	return [2 * (index % 3) + 1, 2 * Math.floor(index / 3) + 1];
+}
+function arrow({ from, to }: Diagram['connections'][number]) {
+	const [x, y] = cell(from);
+	const [endX, endY] = cell(to);
+	if (Math.abs(x - endX) + Math.abs(y - endY) !== 2) throw new Error('Expected adjacent nodes');
+	const direction = endY > y ? 'down' : endY < y ? 'up' : endX > x ? 'right' : 'left';
+	return { direction, style: { gridColumn: (x + endX) / 2, gridRow: (y + endY) / 2 } };
+}
+const paths = meta.views.map((view) => {
+	const card = cards.find((card) => card.title === view.label);
+	if (!card || card.items.length !== view.focus.length - 1) {
+		throw new Error(`Expected one caption per call for ${view.label}`);
+	}
+	// Each step follows the call into this component. A caller may continue after a branch returns.
+	const steps = view.focus.slice(1).map((id, i) => {
+		const edge = connections.find(({ from, to }) => to === id && view.focus.slice(0, i + 1).includes(from));
+		if (!edge) throw new Error(`Missing step for ${view.label} at ${id}`);
+		const label = (key: string) => components.find((node) => node.id === key)!.label;
+		return { ...edge, title: `${label(edge.from)} → ${label(id)}`, text: card.items[i] };
+	});
+	return { ...view, steps };
+});
+---
+
+<section class="map not-content" id="request-map" aria-label={meta.title}>
+	<div class="choices" role="group" aria-label="Request" hidden>
+		{paths.map(({ label }) => <button type="button">{label}</button>)}
+	</div>
+	<div class="graph">
+		{components.map(({ id, label, sublabel }) => {
+			const [gridColumn, gridRow] = cell(id);
+			return <a href={`#component-${id}`} data-node={id} style={{ gridColumn, gridRow }}>
+				<Icon name={icons[id as keyof typeof icons]} size="1.25rem" />
+				<strong>{label}</strong>
+				<small>{sublabel}</small>
+			</a>;
+		})}
+		{connections.map((edge) => {
+			const { direction, style } = arrow(edge);
+			return <i data-edge={edge.id} class={direction} style={style}></i>;
+		})}
+	</div>
+	<div class="controls" hidden>
+		<button type="button" class="play">Play</button>
+		<button type="button" class="back">Back</button>
+		<button type="button" class="next">Next</button>
+		<span class="count"></span>
+	</div>
+	<div class="story" aria-live="polite" aria-atomic="true">
+		{paths.map(({ label, note, steps }) => (
+			<div data-route>
+				<p class="intro"><strong>{label}.</strong> {note}</p>
+				<ol>
+					{steps.map(({ id, title, text, from, to }) => (
+						<li data-call={id} data-from={from} data-to={to}><strong>{title}</strong>{text}</li>
+					))}
+				</ol>
+			</div>
+		))}
+	</div>
+</section>
+
+<details>
+	<summary>Component guide and source files</summary>
+	<p>Source paths refer to revision <code>{meta.repository.revision.slice(0, 10)}</code> in the Huron repository.</p>
+	{components.map(({ id, label, explanation, sources }) => (
+		<p id={`component-${id}`} tabindex="-1"><strong>{label}.</strong> {explanation}
+			{sources.map(({ path, line, end_line }) => <code>{path}:{line}–{end_line}</code>)}
+			<a href="#request-map">Back to map</a>
+		</p>
+	))}
+	<a href={`/docs/${file}`} download>Download the Archify diagram source (JSON)</a>
+</details>
+
+<script>
+	const map = document.getElementById('request-map')!;
+	const choices = [...map.querySelectorAll<HTMLButtonElement>('.choices button')];
+	const views = [...map.querySelectorAll<HTMLElement>('[data-route]')];
+	const play = map.querySelector<HTMLButtonElement>('.play')!;
+	const back = map.querySelector<HTMLButtonElement>('.back')!;
+	const next = map.querySelector<HTMLButtonElement>('.next')!;
+	let steps: HTMLElement[];
+	let index = 0;
+	let timer: number | undefined;
+
+	function pause() {
+		window.clearInterval(timer);
+		timer = undefined;
+		play.textContent = 'Play';
+		map.classList.remove('playing');
+	}
+
+	function show(step: number) {
+		index = step;
+		steps.forEach((el, i) => (el.hidden = i !== index));
+		const { call, from, to } = steps[index].dataset;
+		for (const el of map.querySelectorAll<HTMLElement>('[data-node], [data-edge]')) {
+			const { node, edge } = el.dataset;
+			el.classList.toggle('active', edge === call || node === from || node === to);
+			el.classList.toggle('visited', steps.slice(0, index).some(({ dataset }) =>
+				edge === dataset.call || node === dataset.from || node === dataset.to));
+		}
+		map.querySelector('.count')!.textContent = `Step ${index + 1} of ${steps.length}`;
+		back.disabled = index === 0;
+		next.disabled = index === steps.length - 1;
+		if (next.disabled) pause();
+	}
+
+	function choose(selected: number) {
+		pause();
+		choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === selected)));
+		views.forEach((el, i) => (el.hidden = i !== selected));
+		steps = [...views[selected].querySelectorAll<HTMLElement>('[data-call]')];
+		show(0);
+	}
+
+	choices.forEach((button, i) => button.addEventListener('click', () => choose(i)));
+	back.addEventListener('click', () => { pause(); show(index - 1); });
+	next.addEventListener('click', () => { pause(); show(index + 1); });
+	play.addEventListener('click', () => {
+		if (timer !== undefined) return pause();
+		if (next.disabled) show(0);
+		play.textContent = 'Pause';
+		map.classList.add('playing');
+		timer = window.setInterval(() => show(index + 1), 6000);
+	});
+	document.addEventListener('visibilitychange', pause);
+	map.querySelector('.graph')!.addEventListener('click', pause);
+	choose(0);
+	map.classList.add('ready');
+	map.querySelectorAll<HTMLElement>('[hidden].choices, [hidden].controls').forEach((el) => (el.hidden = false));
+</script>
+
+<style>
+	.map {
+		--accent: var(--sl-color-text-accent);
+		--line: var(--sl-color-gray-5);
+		border: 1px solid var(--line);
+		border-radius: 0.9rem;
+		container-type: inline-size;
+	}
+	.choices, .controls {
+		display: flex;
+		align-items: center;
+		gap: .5rem;
+		padding: .8rem;
+		flex-wrap: wrap;
+	}
+	.choices button { flex: 1; }
+	.map [hidden], .ready .intro { display: none; }
+	button {
+		color: var(--sl-color-white);
+		border: 1px solid var(--line);
+		border-radius: .5rem;
+		background: var(--sl-color-bg);
+		padding: .4rem .8rem;
+		font: inherit;
+		font-weight: 550;
+		font-size: .9rem;
+		min-height: 2.6rem;
+		cursor: pointer;
+	}
+	button:disabled { color: var(--sl-color-gray-3); cursor: default; }
+	button:hover:enabled, button[aria-pressed='true'], .play {
+		background: var(--sl-color-accent-low);
+		border-color: var(--accent);
+		color: var(--sl-color-accent-high);
+	}
+	.play { min-width: 5rem; }
+	.count { margin-left: auto; font-size: .875rem; font-variant-numeric: tabular-nums; }
+	.graph {
+		display: grid;
+		grid-template-columns: 1fr 11% 1fr 11% 1fr;
+		grid-template-rows: 1fr 2rem 1fr 2rem 1fr;
+		padding: clamp(.6rem, 3cqi, 1.5rem);
+		background: radial-gradient(var(--line) .7px, transparent .8px) 0 0 / 14px 14px var(--sl-color-bg-nav);
+	}
+	[data-node] {
+		color: var(--sl-color-white);
+		text-decoration: none;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		min-width: 0;
+		text-align: center;
+		overflow-wrap: anywhere;
+		padding: .55rem .125rem;
+		background: var(--sl-color-bg);
+		line-height: 1.45;
+		border: 1px solid var(--line);
+		border-radius: .625rem;
+		font-size: clamp(.76rem, 2.7cqi, 1rem);
+	}
+	[data-node]:hover strong { text-decoration: underline; }
+	details p:target {
+		background: var(--sl-color-accent-low);
+		padding: .75rem;
+		border-radius: .5rem;
+	}
+	details p:not(:target) a { display: none; }
+	[data-node] strong { margin-top: .25rem; }
+	[data-node].visited { border-color: var(--accent); }
+	[data-node].active {
+		color: var(--sl-color-accent-high);
+		border: 2px solid var(--accent);
+		background: var(--sl-color-accent-low);
+	}
+	i {
+		align-self: center;
+		position: relative;
+		height: 2px;
+		background: currentColor;
+		color: var(--sl-color-gray-3);
+	}
+	i::after {
+		content: '';
+		position: absolute;
+		top: 50%;
+		right: 2px;
+		width: 8px;
+		height: 8px;
+		border-top: 2px solid;
+		border-right: 2px solid;
+		transform: translateY(-50%) rotate(45deg);
+	}
+	.left, .up { transform: rotate(180deg); }
+	.down, .up { height: 100%; width: 2px; justify-self: center; }
+	:is(.down, .up)::after { top: auto; right: -3px; bottom: 2px; transform: rotate(135deg); }
+	i.active, i.visited { color: var(--accent); }
+	i.active::before {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		background: currentColor;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.playing i.active::before {
+			inset: auto;
+			left: 0;
+			top: 50%;
+			width: 9px;
+			height: 9px;
+			border-radius: 50%;
+			transform: translate(-50%, -50%);
+			animation: across 1.5s ease-in-out infinite;
+		}
+		.playing i:is(.down, .up).active::before { left: 50%; top: 0; animation-name: down; }
+	}
+	@keyframes across { to { left: 95%; } }
+	@keyframes down { to { top: 90%; } }
+	.story { padding: 0 1rem 1rem; }
+	.story li strong, details code { display: block; }
+	details code { overflow-wrap: anywhere; margin-top: .25rem; }
+	.ready ol { list-style: none; padding: 0; }
+	.ready .story { min-height: 8.5rem; }
+	@container (max-width: 29rem) {
+		small { display: none; }
+		.choices, .controls { gap: .3rem; padding: .55rem; }
+		.choices button { align-self: stretch; }
+		button { padding: .4rem; font-size: .82rem; line-height: 1.3; }
+		.play { min-width: 3.75rem; }
+		.count { font-size: .8rem; }
+		.story { font-size: .94rem; }
+	}
+	@media (forced-colors: active) {
+		[data-node].active, button[aria-pressed='true'] { outline: 2px solid Highlight; }
+		i, i.active::before { background: CanvasText; }
+	}
+</style>
