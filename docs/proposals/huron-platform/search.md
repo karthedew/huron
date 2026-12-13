@@ -7,8 +7,8 @@ Use `huron find` or **Search all object types**. The toolbar suggests up to five
 The existing collection search remains available. Huron uses no external search engine.
 
 **Decision, 12 December 2026.** Keep one search experience across the CLI and web.
-The [planned stack](#engine-choice) uses PostgreSQL, pg_trgm, pgvector and Valkey.
-Defer Apache Solr and Neon. The current application does not require these extensions or cache services.
+[Indexed discovery](../indexed-search.md) uses PostgreSQL and pg_trgm.
+Enable pgvector and Valkey independently. Defer Apache Solr and Neon.
 
 ## Two ways to use one search
 
@@ -95,7 +95,7 @@ Bound parallel checks to four per request under a single deadline. Refill reject
 If verification times out, mark the source partial. Restart paging if the set of available sources changes.
 Keep the index rebuildable. Store no bearer tokens or file bytes.
 
-**Suggestions.** Use an indexed query for the five best visible matches.
+**Suggestions.** Use `GET /api/v1/search/suggestions` for up to five visible matches.
 Skip embeddings, spelling corrections and pagination fingerprints while the user types.
 
 **Semantic search.** Write an indexing event in the same transaction as a metadata change.

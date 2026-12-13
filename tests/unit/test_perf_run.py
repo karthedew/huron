@@ -39,7 +39,7 @@ def test_plan_needs_no_server_and_covers_all_sizes_and_roles(
     [
         ["run"],
         ["--sizes", "50"],
-        ["--users", "501"],
+        ["--users", "0"],
         ["--warmup", "-1"],
         ["--seconds", "0"],
         ["--repeats", "0"],
@@ -79,9 +79,9 @@ def test_targets_are_strict_and_failure_rates_are_per_operation() -> None:
     assert percentiles(list(range(1, 101))) == {"p50_ms": 50, "p95_ms": 95, "p99_ms": 99}
     ok = Sample("detail", 10, "reader")
     bad = Sample("detail", 15_000, "reader", "timeout")
-    assert summary([ok] * 100 + [bad], 1, Traffic())["passed"]
+    assert summary([ok] * 1000 + [bad], 1, Traffic())["passed"]
     report = summary(
-        [ok] * 99
+        [ok] * 999
         + [
             bad,
             Sample("search/common", 1000, "admin"),
@@ -155,6 +155,73 @@ async def test_capacity_increases_only_after_each_repeat_passes(soak_passes: boo
     assert [(s["phase"], s["seconds"], s["rate"]) for s in endurance] == expected
     assert endurance[0]["login"] == {"sessions": 25}
     assert all(s["login"] is None for s in endurance[1:])
+
+
+async def test_stress_records_every_miss_and_continues_without_relaxing_safety() -> None:
+    args = options(
+        [
+            "stress",
+            "--output",
+            "unused.json",
+            "--users",
+            "750",
+            "2000",
+            "--sizes",
+            "2000000",
+            "--repeats",
+            "2",
+            "--warmup",
+            "0",
+        ]
+    )
+    assert args.sizes == [2000000]
+    trial: dict[str, Any] = {"surface": "api", "limits": [], "steps": []}
+    stop = False
+
+    async def sample(step: Step) -> dict[str, Any]:
+        return {
+            "passed": step.users == 750,
+            "requests_per_s": 8,
+            "failures": ["suggest"],
+            "resources": {
+                "exhausted": stop,
+                "exhaustion_reason": "database lock waits",
+                "database": {"peak_lock_waiters": 1},
+                "processes": {},
+            },
+        }
+
+    await _series(args, trial, "search", cast("Driver", _Users()), sample, lambda: None)
+    assert [s["users"] for s in trial["steps"]] == [1, 1, 750, 750, 2000, 2000]
+    assert trial["limits"][0]["first_failing"] == 1
+    assert trial["limits"][0]["highest_passing"] == 750
+    stop = True
+    with pytest.raises(Stop, match="lock waits"):
+        await _series(args, trial, "mixed", cast("Driver", _Users()), sample, lambda: None)
+    assert trial["steps"][-1]["result"]["resources"]["exhausted"]
+    assert trial["steps"][-1]["users"] == 1
+    args.warmup = 1
+    with pytest.raises(Stop, match="lock waits"):
+        await _series(args, trial, "mixed", cast("Driver", _Users()), sample, lambda: None)
+    assert trial["interrupted"]["phase"] == "warmup"
+
+
+def test_fixture_scales_past_the_milestones_and_profiles_restrict_catalogs() -> None:
+    data = Dataset(30000000, 17, 2000)
+    assert len({data.edit_id(i) for i in range(2001)}) == 2001
+    assert data.cases("platform") == data.cases("admin")
+    assert data.visible("catalog") == data.visible("reader")
+    assert any(c.ids for c in data.cases("catalog") if c.name == "drafts")
+    assert all(len(c.ids) == len(set(c.ids)) for c in data.cases("platform"))
+    assert data.detail.endswith("tile0000001")
+    for invalid in (
+        ["--browser-users", "-1"],
+        ["--login-batch", "0"],
+        ["--workloads", "publish"],
+        ["--surfaces", "api", "--workloads", "publish"],
+    ):
+        with pytest.raises(SystemExit):
+            options(invalid)
 
 
 @dataclass

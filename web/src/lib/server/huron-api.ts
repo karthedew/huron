@@ -1,8 +1,12 @@
 import type { ExchangeOut } from '$api/openapi';
+import { ORGANIZATION_LIMIT } from '$lib/organizations';
 import { exactJson } from '$lib/json';
 import type { BrowseSort } from '$lib/browse-sort';
 import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
+	ApplicationContext,
+	CatalogExplorer,
+	ExplorerProjection,
 	AuditEntry,
 	Discovery,
 	DiscoveryHit,
@@ -127,6 +131,7 @@ export class HuronApiError extends Error {
 }
 
 export interface HuronApiOptions {
+	traceparent?: string | null;
 	/** The API origin; `/api/v1` is appended. */
 	baseUrl: string;
 	token: string;
@@ -155,8 +160,10 @@ export const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
  * browser's cookies to same-site hosts.
  */
 export class HuronApi {
+	#context?: Promise<ApplicationContext>;
 	readonly #baseUrl: string;
 	readonly #token: string;
+	readonly #trace: Record<string, string>;
 	readonly #fetch: typeof fetch;
 	readonly #timeoutMs: number;
 	readonly #maxAnswerBytes: number;
@@ -166,6 +173,7 @@ export class HuronApi {
 	constructor({
 		baseUrl,
 		token,
+		traceparent,
 		fetch = globalThis.fetch,
 		timeoutMs,
 		memoize = false,
@@ -173,6 +181,7 @@ export class HuronApi {
 	}: HuronApiOptions) {
 		this.#baseUrl = baseUrl;
 		this.#token = token;
+		this.#trace = traceHeaders(traceparent);
 		this.#fetch = fetch;
 		this.#timeoutMs = timeoutMs;
 		this.#maxAnswerBytes = maxAnswerBytes;
@@ -184,15 +193,28 @@ export class HuronApi {
 		return this.#get(['capabilities'], [], deployment);
 	}
 
+	/** The app layout shares its one request with matching reads from child loads. */
+	useContext(): void {
+		if (this.#json) this.#context ??= this.#get(['context'], [], applicationContext);
+	}
+
 	whoami(): Promise<WhoAmI> {
+		if (this.#context) return this.#context.then((context) => context.whoami);
 		return this.#get(['auth', 'whoami'], [], whoAmI);
 	}
 
 	organizations(page: PageRequest = {}): Promise<Page<Organization>> {
+		if (this.#context && !page.cursor && page.limit === ORGANIZATION_LIMIT) {
+			return this.#context.then((context) => context.organizations);
+		}
 		return this.#get(['organizations'], pageQuery(page), pageOf(organization));
 	}
 
-	organization(name: string): Promise<Organization> {
+	async organization(name: string): Promise<Organization> {
+		if (this.#context) {
+			const listed = (await this.#context).organizations.items.find((item) => item.name === name);
+			if (listed) return listed;
+		}
 		return this.#get(['organizations', name], [], organization);
 	}
 
@@ -212,6 +234,18 @@ export class HuronApi {
 	catalogs({ organization: owner, ...page }: CatalogQuery = {}): Promise<Page<Catalog>> {
 		const query: Query = owner === undefined ? [] : [['organization', owner]];
 		return this.#get(['catalogs'], [...query, ...browseQuery(page)], pageOf(catalog));
+	}
+
+	catalogExplorer(name: string): Promise<CatalogExplorer> {
+		return this.#get(['catalogs', name, 'explorer'], [], catalogExplorer);
+	}
+
+	explorerLevel(name: string, parent: string, limit: number): Promise<ExplorerProjection> {
+		return this.#get(
+			['catalogs', name, 'explorer', parent],
+			[['limit', String(limit)]],
+			explorerProjection
+		);
 	}
 
 	catalog(name: string): Promise<Catalog> {
@@ -310,6 +344,20 @@ export class HuronApi {
 			...pageQuery(page)
 		];
 		return this.#get(['catalogs', catalogName, 'search'], query, pageOf(collection), options);
+	}
+
+	/** Toolbar suggestions use their own bounded operation without shared cancellation. */
+	suggestions(org: string, q: string, signal: AbortSignal): Promise<Discovery> {
+		return this.#get(
+			['search', 'suggestions'],
+			[
+				['org', org],
+				['q', q],
+				['limit', '5']
+			],
+			discovery,
+			{ signal }
+		);
 	}
 
 	discover(
@@ -528,6 +576,7 @@ export class HuronApi {
 			method,
 			headers: {
 				accept: 'application/json',
+				...this.#trace,
 				authorization: `Bearer ${this.#token}`,
 				'content-type': 'application/json',
 				...(tag ? { 'if-match': tag } : {})
@@ -547,6 +596,7 @@ export class HuronApi {
 				decode
 			);
 		} finally {
+			this.#context = undefined;
 			this.#json?.clear();
 			this.#text?.clear();
 		}
@@ -646,7 +696,11 @@ export class HuronApi {
 	#init(method: 'GET'): RequestInit {
 		return {
 			method,
-			headers: { accept: 'application/json', authorization: `Bearer ${this.#token}` }
+			headers: {
+				...this.#trace,
+				accept: 'application/json',
+				authorization: `Bearer ${this.#token}`
+			}
 		};
 	}
 
@@ -665,6 +719,7 @@ export class HuronApi {
 }
 
 export interface ExchangeOptions {
+	traceparent?: string | null;
 	baseUrl: string;
 	fetch?: typeof fetch;
 	timeoutMs: number;
@@ -678,7 +733,11 @@ export async function exchange(
 	const url = apiUrl(options.baseUrl, ['auth', 'exchange'], []);
 	const init: RequestInit = {
 		method: 'POST',
-		headers: { accept: 'application/json', 'content-type': 'application/json' },
+		headers: {
+			...traceHeaders(options.traceparent),
+			accept: 'application/json',
+			'content-type': 'application/json'
+		},
 		body: JSON.stringify({ company_token: companyToken })
 	};
 	const response = await request(
@@ -1185,3 +1244,51 @@ const exchangeOut: Decoder<ExchangeOut> = (value, path) => {
 		subject: f.string('subject')
 	};
 };
+
+const applicationContext: Decoder<ApplicationContext> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		whoami: f.get('whoami', whoAmI),
+		organizations: f.get('organizations', pageOf(organization))
+	};
+};
+
+const explorerProjection: Decoder<ExplorerProjection> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		namespaces: f.get(
+			'namespaces',
+			asArray((item, itemPath) => {
+				const row = new JsonFields(item, itemPath);
+				return { name: row.string('name'), path: row.string('path'), empty: row.boolean('empty') };
+			})
+		),
+		namespaces_next: f.nullableString('namespaces_next'),
+		collections: f.strings('collections'),
+		collections_next: f.nullableString('collections_next')
+	};
+};
+
+const catalogExplorer: Decoder<CatalogExplorer> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		catalog: f.get('catalog', catalog),
+		choices: f.get(
+			'choices',
+			asArray((item, itemPath) => {
+				const row = new JsonFields(item, itemPath);
+				return { name: row.string('name'), display_name: row.string('display_name') };
+			})
+		),
+		more_catalogs: f.boolean('more_catalogs'),
+		root: f.get('root', explorerProjection)
+	};
+};
+
+/** Forward only standard W3C version 00 trace context to the Huron API. */
+function traceHeaders(value?: string | null): Record<string, string> {
+	if (!value) return {};
+	const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-[a-f0-9]{2}$/.exec(value);
+	if (!match || /^0+$/.test(match[1]) || /^0+$/.test(match[2])) return {};
+	return { traceparent: value };
+}

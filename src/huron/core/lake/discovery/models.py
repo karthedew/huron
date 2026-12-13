@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import uuid
-    from collections.abc import AsyncIterator
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,14 +45,6 @@ class Candidate:
     description: str = ""
     state: str = ""
     keywords: str = ""
-
-
-class DiscoveryStore(Protocol):
-    """Supply visible fields only. Apply grants and exact labels before ranking."""
-
-    def candidates(self, scope: SearchScope, query: Query) -> AsyncIterator[Candidate]:
-        """Stream authorized candidates in stable ID order."""
-        ...
 
 
 @dataclass(frozen=True, slots=True)

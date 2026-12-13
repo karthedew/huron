@@ -86,8 +86,12 @@ class Organizations:
             visible = await authz.visibility(actor)
             ids = None if visible.everything else visible.organization_ids
             rows = await tx.organizations.list(ids, None if after is None else str(after), size + 1)
-            views = [self._view(o, await _visible_count(tx, authz, actor, o)) for o in rows]
-        return page_of(views, size, lambda view: view.organization.name)
+            page = page_of(rows, size, lambda org: org.name)
+            counts = await tx.organizations.visible_catalog_counts(
+                [o.id for o in page.items], visible
+            )
+            views = tuple(self._view(o, counts.get(o.id, 0)) for o in page.items)
+        return Page(views, page.next_cursor)
 
     async def update(
         self,
@@ -170,10 +174,8 @@ async def _visible_count(
     tx: Transaction, authz: Authorizer, actor: Actor, organization: Organization
 ) -> int:
     visible = await authz.visibility(actor)
-    if visible.everything or organization.id in visible.managed_organization_ids:
-        return await tx.organizations.catalog_count(organization.id)
-    filters = (visible.managed_organization_ids, visible.catalog_ids)
-    return len(await tx.catalogs.list(organization.id, filters, None, 100_000))
+    counts = await tx.organizations.visible_catalog_counts([organization.id], visible)
+    return counts.get(organization.id, 0)
 
 
 def _validate_changes(display_name: str | None, description: str | None) -> None:

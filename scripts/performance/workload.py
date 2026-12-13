@@ -32,7 +32,7 @@ MIX = (
     "browse",
     "search",
 )
-TARGETS = {"suggest": 250, "search": 1000, "browse": 500, "detail": 500}
+TARGETS = {"suggest": 100, "search": 500, "browse": 250, "detail": 250, "edit": 500}
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +85,7 @@ def summary(
         stats = percentiles(ok)
         fraction = 1 - len(ok) / len(group)
         target = TARGETS.get(name.split("/")[0])
-        if len(group) - len(ok) >= len(group) / 100 or (
+        if len(group) - len(ok) >= len(group) / 1000 or (
             target and stats.get("p95_ms", math.inf) >= target
         ):
             failures.append(name)
@@ -120,13 +120,14 @@ def summary(
     }
 
 
-async def baseline(sessions: list[Session]) -> dict[str, Any]:
-    """Check every query for every role serially before applying concurrency."""
+async def baseline(sessions: list[Session], *, edits: bool = True) -> dict[str, Any]:
+    """Check every role serially, omitting edits for read-only staging plans."""
+    operations = ("browse", "detail", "edit") if edits else ("browse", "detail")
     first = []
     for session in sessions:
         for case in session.cases:
             first.append(await _measure(session, "search", case))
-        for op in ("browse", "detail", "edit"):
+        for op in operations:
             first.append(await _measure(session, op, None))
     return {
         "first_by_role": [asdict(s) for s in first],
@@ -170,11 +171,17 @@ async def exercise(
 
     async def act(user: Session) -> None:
         nonlocal next_action, errors
-        action = "search" if step.workload == "search" else MIX[next_action % len(MIX)]
+        action = MIX[next_action % len(MIX)] if step.workload == "mixed" else step.workload
+        if action == "search-write":
+            action = "edit" if next_action % 2 else "search"
         next_action += 1
         active.add(user.name)
         case = None
-        if action == "search":
+        if action == "suggest":
+            choices = [c for c in user.cases if c.name.startswith("suggest")]
+            case = choices[user.cursor % len(choices)]
+            user.cursor += 1
+        elif action == "search":
             case = user.cases[user.cursor % len(user.cases)]
             user.cursor += 1
         sample = await _measure(user, action, case)
@@ -187,8 +194,9 @@ async def exercise(
         if now - start >= 60 and errors > len(recent) * 0.05:
             raise Stop("more than 5% errors for a minute")
 
-    async def closed(user: Session) -> None:
+    async def closed(user: Session, position: int) -> None:
         rng = random.Random(step.seed + user.index)
+        await asyncio.sleep(min(step.seconds / 2, 3.5) * position / step.users)
         while time.monotonic() < end:
             await act(user)
             await asyncio.sleep(min(end - time.monotonic(), rng.uniform(2, 5)))
@@ -233,12 +241,19 @@ async def exercise(
             await open_loop()
         else:
             async with asyncio.TaskGroup() as group:
-                for session in sessions:
-                    group.create_task(closed(session))
+                for position, session in enumerate(sessions):
+                    group.create_task(closed(session, position))
         finished.set()
     elapsed = time.monotonic() - start
+    if not step.rate:
+        # A stalled generator can miss a staggered start before the interval closes.
+        missed = step.users - len(active)
     report = summary(samples, elapsed, traffic, missed)
-    report.update(active_users=len(active), verified_sessions=session_counts)
+    report.update(
+        authenticated_sessions=len(sessions),
+        active_users=len(active),
+        verified_sessions=session_counts,
+    )
     return report
 
 
@@ -253,6 +268,8 @@ async def _measure(user: Session, action: str, case: Case | None) -> Sample:
     except httpx.TimeoutException:
         error = "timeout"
     except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403, 404, 409, 412, 422):
+            raise Incorrect(f"unexpected {exc.response.status_code} for {operation}") from exc
         error = str(exc.response.status_code)
     except httpx.TransportError as exc:
         error = type(exc).__name__

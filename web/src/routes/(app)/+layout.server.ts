@@ -12,6 +12,7 @@ import type { LayoutServerLoad } from './$types';
 export const load = (async (event) => {
 	const user = requireUser(event);
 	const client = api(event);
+	client.useContext();
 	const [organizations, whoami] = await Promise.all([
 		settled(client.organizations({ limit: ORGANIZATION_LIMIT })),
 		settled(client.whoami())

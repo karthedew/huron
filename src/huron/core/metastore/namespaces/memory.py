@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
+from huron.core.lake.namespaces.models import NamespaceView
 from huron.pkg.errors import Invalid
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
 
+    from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.metastore.memory import MemoryState
 
@@ -72,6 +75,26 @@ class MemoryNamespaces:
             if n.catalog_id == catalog_id and n.parent_id == parent_id
         )
         return (ordering or ListOrder()).rows(rows, after, limit)
+
+    async def views(
+        self, catalog: Catalog, namespaces: Sequence[Namespace], drafts: bool
+    ) -> Sequence[NamespaceView]:
+        """Attach child counts, owner and storage flags in order. Count drafts only if allowed."""
+        children = Counter(n.parent_id for n in self._state.namespaces.values())
+        collections = Counter(
+            c.namespace_id for c in self._state.collections.values() if drafts or c.settled
+        )
+        return tuple(
+            NamespaceView(
+                n,
+                catalog.name,
+                self._state.organizations[catalog.organization_id].name,
+                children[n.id],
+                collections[n.id],
+                n.id in self._state.directories,
+            )
+            for n in namespaces
+        )
 
     async def child_counts(self, namespace_id: uuid.UUID) -> tuple[int, int]:
         """``(child namespaces, collections)``."""

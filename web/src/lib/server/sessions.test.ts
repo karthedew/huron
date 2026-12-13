@@ -115,6 +115,26 @@ describe('session store', () => {
 		expect(sessions.user(second.id)).toBeDefined();
 	});
 
+	it('replaces only the old cookie at the per-user and global limits', () => {
+		const { sessions } = store({ maxTotal: 2, maxPerSubject: 2 });
+		const first = sessions.create(newSession());
+		const previous = sessions.create(newSession());
+		expect(() => sessions.create(newSession({ tokenExpiresAt: 'expired' }), previous.id)).toThrow(
+			new SessionError('expired')
+		);
+		expect(() => sessions.create(newSession({ subject: 'other' }), 'missing')).toThrow(
+			new SessionError('capacity')
+		);
+		expect(sessions.token(previous.id)).toBeDefined();
+		const replacement = sessions.create(newSession(), previous.id);
+		expect(sessions.token(previous.id)).toBeUndefined();
+		expect(sessions.token(first.id)).toBeDefined();
+		const next = sessions.create(newSession({ subject: 'other' }), replacement.id);
+		expect(sessions.token(replacement.id)).toBeUndefined();
+		expect(sessions.user(next.id)?.subject).toBe('other');
+		expect(sessions.counts()).toEqual({ users: 2, sessions: 2 });
+	});
+
 	it('sweeps expired sessions to make room before refusing', () => {
 		const { sessions, clock } = store({ maxTotal: 2 });
 		sessions.create(newSession({ subject: 'a', tokenExpiresAt: '2026-10-29T11:00:00Z' }));

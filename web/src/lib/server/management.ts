@@ -81,9 +81,11 @@ async function groups(client: HuronApi, scope: GrantTarget): Promise<DirectGroup
 async function context(event: RequestEvent, selection: Selection) {
 	const { task, org, catalog, path, identifier, series, key } = selection;
 	const client = api(event);
-	const account = await client.whoami();
+	const [account, cat] = await Promise.all([
+		client.whoami(),
+		catalog ? client.catalogForEdit(catalog) : null
+	]);
 	const mode = account.authorization_mode ?? 'directory';
-	const cat = catalog ? await client.catalogForEdit(catalog) : null;
 	const owner = cat?.value.organization ?? org;
 	const organization = owner ? await client.organizationForEdit(owner) : null;
 	const allowed = capabilities(account.roles, {

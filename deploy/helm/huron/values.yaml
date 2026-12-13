@@ -11,12 +11,38 @@ image:
 imagePullSecrets: []
 
 replicaCount: 2
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPU: 70
+disruptionBudget: true
+topologyKey: kubernetes.io/hostname
+networkPolicy:
+  enabled: false
+  ingressNamespaces: [openshift-ingress]
+  monitoringNamespaces: [openshift-monitoring, openshift-user-workload-monitoring]
+  # Leave null to keep the cluster egress policy. An empty list denies all egress.
+  egress: null
+
+# Secret keys are HURON_CACHE_URL and HURON_METRICS_TOKEN, respectively.
+cacheSecret: ""
+metricsSecret: ""
+worker:
+  enabled: false
+  replicaCount: 1
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: "1", memory: 512Mi}
 
 # The PostgreSQL connection. The secret is not created by the chart: create it first, for example
 #   oc create secret generic huron-db --from-literal=HURON_DATABASE_URL=postgresql://…
 database:
   existingSecret: huron-db
   key: HURON_DATABASE_URL
+  # Required with API autoscaling. Zero disables the check for fixed-size installations.
+  maxConnections: 0
+  reservedConnections: 10
 
 # The service configuration, rendered verbatim as huron.yaml into a ConfigMap and read through
 # HURON_CONFIG_FILE. Top-level keys are the API's settings (src/huron/applications/api/settings.py)
@@ -34,7 +60,12 @@ config:
   # group_directory_url: https://groups.example.org
   # platform_admin_group: huron-platform-admins
   # Without LDAP, set platform_admin_user_id to the intended admin's ID from `huron whoami`.
-  # pool_size: 10
+  pool_size: 10
+  statement_cache_size: 100
+  cache:
+    provider: disabled
+  search:
+    ranking: lexical
   log_level: INFO
   #
   # The declared organizations. With this key present (even as []) the service is in managed
@@ -87,6 +118,8 @@ resources:
 # release's schema is in place before its pods start. It needs only the database secret.
 migrate:
   enabled: true
+  # Optional direct database Secret for DDL, with the same key as database.key.
+  existingSecret: ""
   backoffLimit: 2
   resources:
     requests: {cpu: 100m, memory: 128Mi}
@@ -98,7 +131,7 @@ nodeSelector: {}
 tolerations: []
 affinity: {}
 
-# The read-only SvelteKit web (web/Containerfile). Off by default.
+# The SvelteKit web (web/Containerfile). Off by default.
 web:
   enabled: false
   image:
@@ -106,6 +139,19 @@ web:
     tag: ""
     pullPolicy: IfNotPresent
   replicaCount: 1
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPU: 70
+  disruptionBudget: true
+  sessions:
+    provider: memory
+    # Required with Valkey. Include HURON_WEB_SESSION_URL and HURON_WEB_SESSION_KEY.
+    existingSecret: ""
+    timeoutMs: 1000
+  # Set HURON_WEB_METRICS_TOKEN in this Secret.
+  metricsSecret: ""
   # The origin browsers use, such as https://huron-web.apps.example.org. Required when enabled.
   origin: ""
   # The API as the web server reaches it; defaults to this release's API service.

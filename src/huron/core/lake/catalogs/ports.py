@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Collection, Sequence
 
-    from huron.core.lake.catalogs.models import Catalog
+    from huron.core.lake.catalogs.models import Catalog, CatalogView
     from huron.core.lake.listing import ListOrder, Position
 
 __all__ = ["CatalogStore"]
@@ -50,6 +50,10 @@ class CatalogStore(Protocol):
 
     async def delete(self, catalog_id: uuid.UUID) -> None:
         """Remove a catalog."""
+        ...
+
+    async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
+        """Attach the owner, exact schema reference, namespace count and storage flag in order."""
         ...
 
     async def namespace_count(self, catalog_id: uuid.UUID) -> int:

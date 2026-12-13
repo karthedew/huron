@@ -3,6 +3,7 @@ import { isRedirect } from '@sveltejs/kit';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	catalogFixture,
+	projection,
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
@@ -63,9 +64,12 @@ describe('/catalogs/[catalog] overview load', () => {
 
 	it('keeps its twenty rows separate from the explorer’s fifty rows', async () => {
 		const api = fakeApi({
-			'/catalogs/heliophysics': jsonResponse(catalogFixture()),
-			'/catalogs?organization=helio&limit=100': jsonResponse(pageFixture([catalogFixture()])),
-			'/catalogs/heliophysics/namespaces?limit=50': jsonResponse(pageFixture(ROOT)),
+			'/catalogs/heliophysics/explorer': jsonResponse({
+				catalog: catalogFixture(),
+				choices: [catalogFixture()],
+				more_catalogs: false,
+				root: projection(ROOT)
+			}),
 			'/catalogs/heliophysics/namespaces?limit=20&sort=name&order=asc': jsonResponse(
 				pageFixture(ROOT)
 			)
@@ -73,8 +77,10 @@ describe('/catalogs/[catalog] overview load', () => {
 		vi.stubGlobal('fetch', api.fetch);
 		const event = overviewEvent();
 		await Promise.all([layoutLoad(event), load(event)]);
-		const reads = api.calls.filter(({ url }) => url.includes('/namespaces'));
-		expect(reads).toHaveLength(2);
+		expect(api.calls.map(({ url }) => new URL(url).pathname).sort()).toEqual([
+			'/api/v1/catalogs/heliophysics/explorer',
+			'/api/v1/catalogs/heliophysics/namespaces'
+		]);
 	});
 
 	it('asks for the page the cursor names', async () => {

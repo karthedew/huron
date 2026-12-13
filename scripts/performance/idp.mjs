@@ -3,7 +3,8 @@ import { startFakeIdp } from '../../web/e2e/support/fake-idp.mjs';
 import { USERS, USERNAMES } from '../../web/e2e/support/fixture.mjs';
 
 const [port, apiUrl, webOrigin] = process.argv.slice(2);
-const accounts = JSON.parse(process.env.PERF_ACCOUNTS);
+import { readFileSync } from 'node:fs';
+const accounts = JSON.parse(readFileSync(process.env.PERF_ACCOUNTS, 'utf8'));
 USERNAMES.length = 0;
 for (const [username, role] of Object.entries(accounts)) {
 	USERNAMES.push(username);

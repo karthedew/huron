@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
 
-    from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
+    from huron.core.lake.schemas.models import SchemaEntry, SchemaIdentity, SchemaUsage
 
 __all__ = ["SchemaStore"]
 
@@ -22,6 +22,10 @@ class SchemaStore(Protocol):
 
     async def get(self, schema_id: uuid.UUID) -> SchemaEntry | None:
         """The entry with ``schema_id``."""
+        ...
+
+    async def identity(self, schema_id: uuid.UUID) -> SchemaIdentity | None:
+        """Read a version and its scope without transferring the schema document."""
         ...
 
     async def latest(self, organization_id: uuid.UUID | None, name: str) -> SchemaEntry | None:

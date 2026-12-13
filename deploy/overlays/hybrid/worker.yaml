@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: huron-worker
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: &labels {app.kubernetes.io/name: huron, app.kubernetes.io/component: worker}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: *labels}
+      containers:
+        - name: worker
+          image: huron
+          command: ["python", "-m", "huron.applications.indexer"]
+          ports: [{name: metrics, containerPort: 9090}]
+          envFrom:
+            - configMapRef: {name: huron-search}
+          env:
+            - {name: HURON_CONFIG_FILE, value: /etc/huron/huron.yaml}
+            - name: HURON_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: huron, key: HURON_DATABASE_URL}
+            - name: HURON_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: huron-api-metrics, key: HURON_METRICS_TOKEN, optional: true}
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          volumeMounts:
+            - {name: config, mountPath: /etc/huron, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: huron-config}
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: huron-worker
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: worker}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: metrics, protocol: TCP}]
+      from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [openshift-monitoring, openshift-user-workload-monitoring]

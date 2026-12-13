@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
+from huron.core.lake.schemas.models import SchemaEntry, SchemaIdentity, SchemaUsage
 from huron.core.metastore.rows import Db, unique
 
 if TYPE_CHECKING:
@@ -47,6 +47,13 @@ class PostgresSchemas:
             f"select {_COLUMNS} from huron.schemas where id = $1", schema_id
         )
         return None if row is None else SchemaEntry(**row)
+
+    async def identity(self, schema_id: uuid.UUID) -> SchemaIdentity | None:
+        """Read a version and its scope without transferring the schema document."""
+        row = await self._db.fetchrow(
+            "select id, organization_id, version from huron.schemas where id = $1", schema_id
+        )
+        return None if row is None else SchemaIdentity(**row)
 
     async def latest(self, organization_id: uuid.UUID | None, name: str) -> SchemaEntry | None:
         """The highest version of ``name``."""

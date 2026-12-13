@@ -1,6 +1,23 @@
 {
   "components": {
     "schemas": {
+      "ApplicationContext": {
+        "description": "The authenticated shell and the first page of visible organizations.",
+        "properties": {
+          "organizations": {
+            "$ref": "#/components/schemas/Page_OrganizationOut_"
+          },
+          "whoami": {
+            "$ref": "#/components/schemas/WhoAmI"
+          }
+        },
+        "required": [
+          "whoami",
+          "organizations"
+        ],
+        "title": "ApplicationContext",
+        "type": "object"
+      },
       "AssignIn": {
         "description": "The registry entry to assign to a catalog.",
         "properties": {
@@ -180,6 +197,55 @@
           "collection_files"
         ],
         "title": "CapabilitiesOut",
+        "type": "object"
+      },
+      "CatalogChoice": {
+        "description": "A catalog link within the selected organization.",
+        "properties": {
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "display_name"
+        ],
+        "title": "CatalogChoice",
+        "type": "object"
+      },
+      "CatalogExplorer": {
+        "description": "The selected catalog, sibling choices and root folders.",
+        "properties": {
+          "catalog": {
+            "$ref": "#/components/schemas/CatalogOut"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "more_catalogs": {
+            "title": "More Catalogs",
+            "type": "boolean"
+          },
+          "root": {
+            "$ref": "#/components/schemas/ExplorerLevel"
+          }
+        },
+        "required": [
+          "catalog",
+          "choices",
+          "more_catalogs",
+          "root"
+        ],
+        "title": "CatalogExplorer",
         "type": "object"
       },
       "CatalogIn": {
@@ -737,6 +803,79 @@
           "groups"
         ],
         "title": "ExchangeOut",
+        "type": "object"
+      },
+      "ExplorerFolder": {
+        "description": "A namespace and whether it has visible children.",
+        "properties": {
+          "empty": {
+            "title": "Empty",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path",
+          "empty"
+        ],
+        "title": "ExplorerFolder",
+        "type": "object"
+      },
+      "ExplorerLevel": {
+        "description": "One folder's children, with continuation cursors for ordinary browsing.",
+        "properties": {
+          "collections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Collections",
+            "type": "array"
+          },
+          "collections_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collections Next"
+          },
+          "namespaces": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerFolder"
+            },
+            "title": "Namespaces",
+            "type": "array"
+          },
+          "namespaces_next": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespaces Next"
+          }
+        },
+        "required": [
+          "namespaces",
+          "namespaces_next",
+          "collections",
+          "collections_next"
+        ],
+        "title": "ExplorerLevel",
         "type": "object"
       },
       "FileOut": {
@@ -2439,6 +2578,113 @@
         ]
       }
     },
+    "/api/v1/catalogs/{catalog}/explorer": {
+      "get": {
+        "description": "The selected catalog, up to 100 visible choices and the first 50 root folders.",
+        "operationId": "catalog_explorer_api_v1_catalogs__catalog__explorer_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogExplorer"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Catalog Explorer",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/explorer/{parent}": {
+      "get": {
+        "description": "Up to 50 child folders and the first ``limit`` visible collection names.",
+        "operationId": "explorer_level_api_v1_catalogs__catalog__explorer__parent__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "parent",
+            "required": true,
+            "schema": {
+              "title": "Parent",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerLevel"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Explorer Level",
+        "tags": [
+          "catalogs"
+        ]
+      }
+    },
     "/api/v1/catalogs/{catalog}/grants": {
       "get": {
         "description": "Effective groups per role on the catalog, inherited ones included.",
@@ -3954,6 +4200,28 @@
         "summary": "Get Collection Schema",
         "tags": [
           "collections"
+        ]
+      }
+    },
+    "/api/v1/context": {
+      "get": {
+        "description": "Read the caller's current roles and visible organizations together.",
+        "operationId": "application_context_api_v1_context_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationContext"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Application Context",
+        "tags": [
+          "deployment"
         ]
       }
     },
@@ -5479,6 +5747,72 @@
           }
         },
         "summary": "Search",
+        "tags": [
+          "search"
+        ]
+      }
+    },
+    "/api/v1/search/suggestions": {
+      "get": {
+        "description": "Complete visible identifiers, names and titles in one organization.",
+        "operationId": "suggestions_api_v1_search_suggestions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "org",
+            "required": true,
+            "schema": {
+              "title": "Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 5,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Suggestions",
         "tags": [
           "search"
         ]

@@ -23,7 +23,16 @@ export interface OidcSettings {
 	logout: boolean;
 }
 
+export interface ValkeySettings {
+	provider: 'valkey';
+	url: URL;
+	key: Buffer;
+	timeoutMs: number;
+}
+
 export interface Config {
+	sessions: { provider: 'memory' } | ValkeySettings;
+	metricsToken: string | null;
 	/** The public origin, e.g. `https://huron.example.org`; `null` in `vite dev`. */
 	origin: string | null;
 	/** The API origin; the client appends `/api/v1`. */
@@ -59,6 +68,8 @@ export function parseConfig(
 	const clientSecret = read('HURON_WEB_OIDC_CLIENT_SECRET') ?? null;
 	return {
 		origin,
+		sessions: sessionSettings(read, required),
+		metricsToken: read('HURON_WEB_METRICS_TOKEN') ?? null,
 		apiUrl: httpOrigin('HURON_API_URL', required('HURON_API_URL')),
 		oidc: {
 			issuer: issuer('HURON_WEB_OIDC_ISSUER', required('HURON_WEB_OIDC_ISSUER')),
@@ -148,4 +159,54 @@ function timeout(name: string, value: string | undefined): number {
 		);
 	}
 	return parsed;
+}
+
+function sessionSettings(
+	read: (name: string) => string | undefined,
+	required: (name: string) => string
+): Config['sessions'] {
+	const provider = read('HURON_WEB_SESSION_PROVIDER') ?? 'memory';
+	if (provider === 'memory') {
+		if (read('HURON_WEB_SESSION_URL') || read('HURON_WEB_SESSION_KEY')) {
+			throw new ConfigError('HURON_WEB_SESSION_PROVIDER', 'must be valkey for shared sessions');
+		}
+		return { provider };
+	}
+	if (provider !== 'valkey')
+		throw new ConfigError('HURON_WEB_SESSION_PROVIDER', 'must be memory or valkey');
+	const key = required('HURON_WEB_SESSION_KEY');
+	if (!/^[a-fA-F0-9]{64}$/.test(key)) {
+		throw new ConfigError('HURON_WEB_SESSION_KEY', 'must contain exactly 64 hexadecimal digits');
+	}
+	const address = required('HURON_WEB_SESSION_URL');
+	let url: URL;
+	try {
+		url = new URL(address);
+		if (
+			!['redis:', 'rediss:'].includes(url.protocol) ||
+			!url.hostname ||
+			url.port === '0' ||
+			(url.username && !url.password) ||
+			/\s|[?#]/.test(address) ||
+			!['', '/', '/0'].includes(url.pathname)
+		)
+			throw new Error();
+		decodeURIComponent(url.username);
+		decodeURIComponent(url.password);
+		decodeURIComponent(url.hostname);
+	} catch {
+		throw new ConfigError(
+			'HURON_WEB_SESSION_URL',
+			'must be a redis or rediss URL for database zero'
+		);
+	}
+	return {
+		provider,
+		url,
+		key: Buffer.from(key, 'hex'),
+		timeoutMs: timeout(
+			'HURON_WEB_SESSION_TIMEOUT_MS',
+			read('HURON_WEB_SESSION_TIMEOUT_MS') ?? '1000'
+		)
+	};
 }

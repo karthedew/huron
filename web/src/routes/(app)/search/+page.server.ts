@@ -21,9 +21,13 @@ export const load = (async (event) => {
 		: params.size === 0;
 	const requestedOrganization = scopeName(params, 'organization');
 	const requestedCatalog = scopeName(params, 'catalog');
-	const visible = await guarded(event, client.organizations({ limit: ORGANIZATION_LIMIT }));
-	const catalog =
-		requestedCatalog === null ? null : await guarded(event, client.catalog(requestedCatalog));
+	const [visible, catalog] = await guarded(
+		event,
+		Promise.all([
+			client.organizations({ limit: ORGANIZATION_LIMIT }),
+			requestedCatalog === null ? null : client.catalog(requestedCatalog)
+		])
+	);
 	if (
 		catalog !== null &&
 		requestedOrganization !== null &&
@@ -59,7 +63,27 @@ export const load = (async (event) => {
 	if (!organizationList.some(({ id }) => id === selectedOrganization.id)) {
 		organizationList.push(shellOrganization(selectedOrganization));
 	}
-	const { catalogs, truncated } = await guarded(event, organizationCatalogs(client, organization));
+	const { search, errors, pendingLabel } = read;
+	const drafts = params.get('drafts') === '1';
+	const labels = search.labels.map(labelText);
+	if (ranked && new Set(search.labels.map((filter) => filter.key)).size < labels.length)
+		errors.label = 'Use each label key only once.';
+	const [{ catalogs, truncated }, results] = await guarded(
+		event,
+		Promise.all([
+			organizationCatalogs(client, organization),
+			!ranked || hasErrors(errors)
+				? null
+				: client.discover(organization, search.q, {
+						kind: type === 'all' ? '' : type,
+						catalog: catalog?.name,
+						drafts,
+						labels,
+						cursor: search.cursor,
+						limit: SEARCH_PAGE_SIZE
+					})
+		])
+	);
 	// A saved catalog link still works when its catalog falls beyond the first 50 choices.
 	const choices =
 		catalog !== null && !catalogs.some(({ name }) => name === catalog.name)
@@ -79,24 +103,6 @@ export const load = (async (event) => {
 		scope
 	};
 	if (ranked) {
-		const { search, errors, pendingLabel } = read;
-		const drafts = params.get('drafts') === '1';
-		const labels = search.labels.map(labelText);
-		if (new Set(search.labels.map((filter) => filter.key)).size < labels.length)
-			errors.label = 'Use each label key only once.';
-		const results = hasErrors(errors)
-			? null
-			: await guarded(
-					event,
-					client.discover(organization, search.q, {
-						kind: type === 'all' ? '' : type,
-						catalog: catalog?.name,
-						drafts,
-						labels,
-						cursor: search.cursor,
-						limit: SEARCH_PAGE_SIZE
-					})
-				);
 		return {
 			...common,
 			search,

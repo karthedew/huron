@@ -47,6 +47,7 @@ class Traffic:
     peak: int = 0
     sent: int = 0
     received: int = 0
+    conflicts: int = 0
 
 
 class Session:
@@ -95,7 +96,9 @@ class Session:
             )
             callback = _redirect(chosen, self.origin, "/auth/callback")
             result = await self.http.get(callback)
-            if result.status_code != 303 or not self.http.cookies.get("huron_session"):
+            if result.status_code != 303 or not self.http.cookies.get(
+                "__Host-huron_session" if self.origin.startswith("https://") else "huron_session"
+            ):
                 raise Incorrect("web sign-in failed")
         else:
             token = await self.http.post(
@@ -130,6 +133,14 @@ class Session:
                 await self._web_search(case)
             else:
                 await self._api_search(case)
+        elif operation == "schema":
+            response = await self._request(
+                "GET", "/api/v1/schemas/00000000-0000-0000-0000-00000000000b/resolved"
+            )
+            if response.json().get("required") != ["quality"]:
+                raise Incorrect("unexpected resolved schema")
+        elif operation == "publish":
+            await self.publish()
         elif operation == "edit":
             before = await self.prepare(self.index + 1)
             await self.save(self.index + 1, before)
@@ -152,6 +163,49 @@ class Session:
                     raise Incorrect("wrong collection detail")
             else:
                 _check(self.role, self._detail, [response.json()], None)
+
+    async def revocation(self, admin: Session) -> dict[str, float]:
+        """Warm an authorized schema, revoke the reader grant, then use the same token."""
+        path = "/api/v1/catalogs/atlas/grants/reader"
+        target = "/api/v1/schemas/00000000-0000-0000-0000-00000000000b/resolved"
+        elapsed = {}
+        for phase in ("cold", "warm"):
+            start = perf_counter()
+            await self.perform("schema", None)
+            elapsed[phase + "_ms"] = 1000 * (perf_counter() - start)
+        groups = ["perf-reader"]
+        await admin._request("PUT", path, json={"ldap_groups": [], "previous_groups": groups})
+        try:
+            for resource in (
+                target,
+                "/api/v1/search?org=survey&q=ob",
+                "/api/v1/search/suggestions?org=survey&q=ob",
+            ):
+                await self._request("GET", resource, allowed=(404,))
+        finally:
+            await admin._request("PUT", path, json={"ldap_groups": groups, "previous_groups": []})
+        await self.perform("schema", None)
+        return elapsed
+
+    async def publish(self) -> None:
+        """Race a reviewed schema version. A stale review must fail explicitly."""
+        path = "/api/v1/organizations/work/schemas"
+        name = "review"
+        listing = await self._request("GET", path, params={"name": name, "latest": "true"})
+        rows = listing.json()["items"]
+        current = rows[0]["version"] if rows else 0
+        result = await self._request(
+            "POST",
+            path,
+            json={"name": name, "document": {"type": "object"}, "expected_version": current},
+            allowed=(201, 412),
+        )
+        if result.status_code == 412:
+            if result.json()["code"] != "VERSION_CONFLICT":
+                raise Incorrect("unexpected publication conflict")
+            self.traffic.conflicts += 1
+        elif result.json()["version"] != current + 1 or result.json()["name"] != name:
+            raise Incorrect("wrong published version")
 
     async def prepare(self, row: int) -> dict[str, str]:
         """Read the original ETag or the BFF's signed fields before an edit."""
@@ -205,6 +259,8 @@ class Session:
 
     async def _api_search(self, case: Case) -> None:
         path = "/api/v1/catalogs/atlas/search" if case.catalog else "/api/v1/search"
+        if case.name.startswith("suggest"):
+            path += "/suggestions"
         params = dict(case.params)
         if case.second:
             first = await self._request("GET", path, params=params)

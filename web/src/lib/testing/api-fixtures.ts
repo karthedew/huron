@@ -1,6 +1,7 @@
 import type {
 	AuditEntry,
 	Catalog,
+	ExplorerProjection,
 	Collection,
 	Namespace,
 	Organization,
@@ -215,4 +216,22 @@ export function hangingAnswer(call: FetchCall): Promise<Response> {
 		if (!signal) return;
 		signal.addEventListener('abort', () => reject(signal.reason));
 	});
+}
+
+/** The compact explorer response retains names and visibility, never collection metadata. */
+export function projection(
+	folders: Namespace[] = [],
+	names: string[] = [],
+	next: string | null = null
+): ExplorerProjection {
+	return {
+		namespaces: folders.map(({ name, path, namespace_count, collection_count }) => ({
+			name,
+			path,
+			empty: namespace_count === 0 && collection_count === 0
+		})),
+		collections: names,
+		namespaces_next: null,
+		collections_next: next
+	};
 }

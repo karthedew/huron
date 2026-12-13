@@ -1,6 +1,12 @@
 // Generated from docs/openapi.json by web/scripts/generate-api-types.mjs — do not edit.
 // Regenerate with `npm run generate:api` after the API contract changes.
 
+/** The authenticated shell and the first page of visible organizations. */
+export interface ApplicationContext {
+	organizations: Page<OrganizationOut>;
+	whoami: WhoAmI;
+}
+
 /** The registry entry to assign to a catalog. */
 export interface AssignIn {
 	/** Format: uuid. */
@@ -42,6 +48,20 @@ export interface CapabilitiesOut {
 	modules: string[];
 	organizations_managed: boolean;
 	user_assignments: boolean;
+}
+
+/** A catalog link within the selected organization. */
+export interface CatalogChoice {
+	display_name: string;
+	name: string;
+}
+
+/** The selected catalog, sibling choices and root folders. */
+export interface CatalogExplorer {
+	catalog: CatalogOut;
+	choices: CatalogChoice[];
+	more_catalogs: boolean;
+	root: ExplorerLevel;
 }
 
 /** A new catalog. */
@@ -164,6 +184,21 @@ export interface ExchangeOut {
 	name: string;
 	subject: string;
 	token_type?: string;
+}
+
+/** A namespace and whether it has visible children. */
+export interface ExplorerFolder {
+	empty: boolean;
+	name: string;
+	path: string;
+}
+
+/** One folder's children, with continuation cursors for ordinary browsing. */
+export interface ExplorerLevel {
+	collections: string[];
+	collections_next: string | null;
+	namespaces: ExplorerFolder[];
+	namespaces_next: string | null;
 }
 
 /** One immediate item on the collection's read-only export. */

@@ -7,7 +7,7 @@ import {
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
-	pageFixture,
+	projection,
 	problemResponse,
 	type FetchAnswer
 } from '$lib/testing/api-fixtures';
@@ -168,17 +168,9 @@ describe('/catalogs/[catalog]/collections/[identifier] load', () => {
 	it('shares the read of the collection with the layout', async () => {
 		const ace = namespaceFixture({ name: 'ace', path: 'solar-wind.ace', parent: 'solar-wind' });
 		const api = routes({
-			'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-				pageFixture([ace])
-			),
-			'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=50': jsonResponse(
-				pageFixture([])
-			),
-			'/catalogs/heliophysics/namespaces?parent=solar-wind.ace&limit=50': jsonResponse(
-				pageFixture([])
-			),
-			'/catalogs/heliophysics/namespaces/solar-wind.ace/collections?limit=50': jsonResponse(
-				pageFixture([MAG])
+			'/catalogs/heliophysics/explorer/solar-wind?limit=10': jsonResponse(projection([ace])),
+			'/catalogs/heliophysics/explorer/solar-wind.ace?limit=50': jsonResponse(
+				projection([], [MAG.name])
 			)
 		});
 		const event = overviewEvent();

@@ -27,6 +27,7 @@ from huron.schema.loader import load_document
 if TYPE_CHECKING:
     import uuid
 
+    from huron.core.lake.discovery import SearchOptions
     from huron.core.lake.storage.models import Profile
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.pkg.clock import Clock
@@ -73,7 +74,9 @@ class BootstrapResult:
     organizations: Reconciliation = field(default_factory=Reconciliation)
 
 
-def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
+def build_lake(
+    uow: UnitOfWork, clock: Clock, settings: LakeSettings, *, search: SearchOptions | None = None
+) -> Lake:
     """Assemble the operations."""
     resolver = SchemaResolver()
     completeness = Completeness(resolver, clock)
@@ -86,7 +89,7 @@ def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
             settings.organizations,
             settings.platform_admin_user_id,
         ),
-        discovery=Discovery(uow),
+        discovery=Discovery(uow, search),
         storage=Storage(uow, clock, settings.profiles),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),

@@ -14,8 +14,10 @@ if TYPE_CHECKING:
     import asyncpg
 
 ROLES = ("admin", "contributor", "reader")
-_COUNTS = {10_000: 4, 100_000: 12, 1_000_000: 24}
+PROFILES = (*ROLES, "catalog", "platform")
+DISTRIBUTION = (*PROFILES, *("reader",) * 10, *("contributor",) * 5)
 _EDITS = 501
+_BATCH = 5_000
 _PIN = UUID(int=12)
 type Row = tuple[str, str]
 
@@ -39,15 +41,21 @@ class Dataset:
 
     size: int
     seed: int
+    users: int = 500
+    large_catalog: bool = False
 
     def __post_init__(self) -> None:
-        if self.size not in _COUNTS:
-            raise ValueError("Choose 10000, 100000 or 1000000 collections")
+        if self.size < 10_000 or self.users < 1:
+            raise ValueError("Choose at least 10000 collections and one user")
 
-    @staticmethod
-    def edit_id(index: int) -> str:
+    @property
+    def edits(self) -> int:
+        """Preserve existing scale fixtures. Add separate edit rows beyond 500 users."""
+        return max(_EDITS, self.users + 1)
+
+    def edit_id(self, index: int) -> str:
         """Reserve row zero for conflicts and one other row per active session."""
-        if not 0 <= index < _EDITS:
+        if not 0 <= index < self.edits:
             raise ValueError("Edit row outside the fixture")
         return str(UUID(int=1000 + index))
 
@@ -67,7 +75,7 @@ class Dataset:
         first = catalogs[0]
         common = first.page()
         catalog = atlas.page()
-        hidden = role != "admin"
+        hidden = role not in ("admin", "platform")
         return (
             _case("exact", self.detail, [atlas.row(1)]),
             _case("common", "observation", common),
@@ -109,25 +117,39 @@ class Dataset:
     def _catalogs(self, role: str = "admin") -> tuple[_Catalog, ...]:
         # Keep the same three grant boundaries at every scale. The "vault" canary
         # and the separate editing organization count toward the requested total.
-        count = _COUNTS[self.size]
+        count = 4 if self.size < 100_000 else (12 if self.size < 1_000_000 else 24)
         names = ["abyss", "archive", "atlas"] + [f"zone{i:02}" for i in range(3, count)]
         rows, extra = divmod(self.size - _EDITS - 1, count)
+        if self.large_catalog:
+            rows, extra = 1000, 0
+        role = {"platform": "admin", "catalog": "reader"}.get(role, role)
         start, end = {"admin": (0, count), "contributor": (1, 3), "reader": (2, 3)}[role]
         return tuple(
-            _Catalog(i, names[i], rows + (i < extra), self.seed) for i in range(start, end)
+            _Catalog(
+                i,
+                names[i],
+                self.size if i == 2 and self.large_catalog else rows + (i < extra),
+                self.seed,
+            )
+            for i in range(start, end)
         )
 
 
-async def seed(db: asyncpg.Connection, size: int, seed: int) -> None:
+async def seed(
+    db: asyncpg.Connection, size: int, seed: int, users: int = 500, *, large_catalog: bool = False
+) -> None:
     """Create the fixture atomically in an empty database made by migrated_database."""
-    data = Dataset(size, seed)
+    data = Dataset(size, seed, users, large_catalog)
     name = await db.fetchval("select current_database()")
     if not re.fullmatch(r"huron_test_[0-9a-f]{12}", name):
         raise ValueError("Use a fresh Huron test database")
     async with db.transaction():
         if await db.fetchval("select exists(select from huron.organizations)"):
             raise ValueError("The performance database already contains organizations")
-        await db.execute(_SETUP)
+        # Keep transition tables for the search projection small. These settings
+        # end with the seed transaction and never affect measured requests.
+        await db.execute("set local work_mem = '32MB'; set local statement_timeout = '90s'")
+        await db.execute(_SETUP.replace("EDIT_COUNT", str(data.edits)))
         for c in data._catalogs():
             await db.execute(
                 """insert into huron.catalogs
@@ -154,11 +176,31 @@ async def seed(db: asyncpg.Connection, size: int, seed: int) -> None:
                     ".".join(c.path.split(".")[: depth + 1]),
                 )
                 parent = uid
-            await db.execute(_ROWS, c.id, parent, c.name, c.path, c.count, c.offset, _PIN)
+            for start in range(1, c.count + 1, _BATCH):
+                end = min(c.count, start + _BATCH - 1)
+                await db.execute(
+                    _ROWS,
+                    c.id,
+                    parent,
+                    c.name,
+                    c.path,
+                    c.count,
+                    c.offset,
+                    _PIN,
+                    start,
+                    end,
+                )
+                if end % 100_000 == 0:
+                    print(f"Generated {end:,} collections in {c.name}", flush=True)
         await db.execute(_GRANTS)
-        if await db.fetchval("select count(*) from huron.collections") != size:
+        if (
+            await db.fetchval("select count(*) from huron.collections")
+            != sum(c.count for c in data._catalogs()) + data.edits + 1
+        ):
             raise RuntimeError("Unexpected fixture size")
     await db.execute("analyze huron.collections")
+    if await db.fetchval("select to_regclass('huron.search_documents') is not null"):
+        await db.execute("analyze huron.search_documents")
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,10 +220,14 @@ class _Catalog:
 
     @property
     def offset(self) -> int:
-        return ((self.seed % 2**32) * 32 + self.index + 1) * 100_000
+        # PostgreSQL adds a row number to this signed bigint. Reserve one block
+        # per catalog and use the low 24 seed bits so the largest block still fits.
+        return ((self.seed % 2**24) * 32 + self.index + 1) * 10_000_000_000
 
     def row(self, n: int) -> Row:
-        return str(UUID(int=self.offset + n)), f"{self.name}.{self.path}.tile{n:06}"
+        return str(
+            UUID(int=self.offset + n)
+        ), f"{self.name}.{self.path}.tile{n:0{max(6, len(str(self.count)))}}"
 
     def page(self, step: int = 1, *, drafts: bool = False) -> list[Row]:
         # Every catalog has enough matching rows to fill both pages.
@@ -245,8 +291,8 @@ insert into huron.collections (id,catalog_id,namespace_id,name,identifier,state,
                                metadata,created_at,created_by,updated_at,activated_at)
 select lpad(to_hex(1000+i),32,'0')::uuid,id,id,'row'||i,name||'.runs.row'||i,
        'active',1,'{}',now(),'seed',now(),now()
-from huron.catalogs cross join generate_series(0,501) as i
-where (i=501)=(name='hidden');
+from huron.catalogs cross join generate_series(0,EDIT_COUNT) as i
+where (i=EDIT_COUNT)=(name='hidden');
 """
 
 _ROWS = """
@@ -268,7 +314,8 @@ select lpad(to_hex($6::bigint+i),32,'0')::uuid,$1,$2,tile,$3::text||'.'||$4::tex
            || case when i%7=0 then '{}' else '{"quality":"checked"}' end::jsonb,
        case when i%13=0 then $7::uuid end,now(),'seed',now(),
        case when i%10<>0 then now() end
-from (select i,'tile'||lpad(i::text,6,'0') as tile from generate_series(1,$5::int) i) t
+from (select i,'tile'||lpad(i::text,greatest(6,length($5::int::text)),'0') as tile
+      from generate_series($8::int,$9::int) i) t
 """
 
 _GRANTS = """
@@ -278,6 +325,7 @@ from huron.organizations where name='survey'
 union all
 select gen_random_uuid(),'catalog',id,role,'perf-'||profile,now(),'seed'
 from huron.catalogs join (values
+    ('atlas','catalog','catalog_admin'),('edits','catalog','contributor'),
     ('atlas','reader','reader'),('atlas','contributor','contributor'),
     ('archive','contributor','contributor'),('edits','admin','contributor'),
     ('edits','reader','contributor'),('edits','contributor','contributor')

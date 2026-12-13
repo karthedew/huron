@@ -6,7 +6,9 @@ import { CookieJar } from '$lib/server/cookies';
 import { docsRoot, isDocsPath, serveDocs } from '$lib/server/docs';
 import { loginPath, safeReturnTo } from '$lib/server/return-to';
 import { setSecurityHeaders } from '$lib/server/security-headers';
-import { sessionStore } from '$lib/server/sessions';
+import { authenticate, revoked } from '$lib/server/guard';
+import { measured, metrics, readiness } from '$lib/server/metrics';
+import { SessionUnavailable } from '$lib/server/valkey';
 
 /**
  * Paths that answer without a session, besides the documentation under `/docs` (`isDocsPath`);
@@ -26,15 +28,34 @@ const NO_STORE_PATHS: ReadonlySet<string> = new Set(['/auth/login', '/auth/callb
 /** The header the explorer's tree fetch sends; such requests get JSON instead of a redirect. */
 const PROGRAMMATIC_HEADER = 'x-huron-fetch';
 
-export const handle: Handle = async ({ event, resolve }) => {
+export const handle: Handle = async (args) => {
+	const { event } = args;
 	// The documentation is public and static. It is answered before anything reads the settings
 	// or the session, so a docs request needs no cookie, writes none and calls no API.
 	if (isDocsPath(event.url.pathname)) return serveDocs(event.request, event.url, docsRoot());
 
-	const origin = publicOrigin(configuration(), event.url);
+	if (event.url.pathname === '/metrics')
+		return withSecurityHeaders(await metrics(event.request, configuration()), true);
+	if (event.url.pathname === '/readyz')
+		return withSecurityHeaders(await readiness(configuration()), true);
+	return application(args);
+};
+
+const application = measured(async ({ event, resolve }) => {
+	const config = configuration();
+	const origin = publicOrigin(config, event.url);
 	const jar = new CookieJar(event.cookies, origin);
-	const sessionId = jar.session();
-	const user = sessionId === undefined ? undefined : sessionStore().user(sessionId);
+	// Logout validates Origin before it touches the session store.
+	const sessionId = ['/logout', '/healthz'].includes(event.url.pathname)
+		? undefined
+		: jar.session();
+	let user;
+	try {
+		user = sessionId === undefined ? undefined : await authenticate(event, config, sessionId);
+	} catch (failure) {
+		if (failure instanceof SessionUnavailable) return unavailable();
+		throw failure;
+	}
 	event.locals.user = user ?? null;
 	if (sessionId !== undefined && user === undefined) jar.deleteSession();
 
@@ -63,11 +84,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	let response: Response | undefined;
 	try {
 		response = await resolve(event);
+		if (!(await revoked(event.locals))) return unavailable();
 		return response;
 	} finally {
 		if (response !== undefined) withSecurityHeaders(response, noStore);
 	}
-};
+});
 
 export const handleError: HandleServerError = ({ error: failure, event, status, message }) => {
 	// SvelteKit reports its own client errors here too, such as a 404 for a path no route
@@ -105,4 +127,8 @@ function withSecurityHeaders(response: Response, noStore: boolean): Response {
 	setSecurityHeaders(response.headers);
 	if (noStore) response.headers.set('cache-control', 'private, no-store');
 	return response;
+}
+
+function unavailable(): Response {
+	return withSecurityHeaders(json({ code: 'UNAVAILABLE' }, { status: 503 }), true);
 }

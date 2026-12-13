@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from huron.core.lake.collections.models import Collection, CollectionView
 from huron.core.lake.errors import VersionConflict
 from huron.core.security.rbac import Privilege, Scope
 from huron.pkg.errors import NotFound
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from huron.core.lake.catalogs.models import Catalog
+    from huron.core.lake.collections.models import Collection, CollectionView
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.lake.organizations.models import Organization
     from huron.core.lake.transaction import Transaction
@@ -91,20 +92,8 @@ async def collection_view(
     problems: Sequence[dict[str, str]] = (),
 ) -> CollectionView:
     """Assemble the API view of a collection."""
-    organization = await tx.organizations.get(catalog.organization_id)
-    namespace = await tx.namespaces.get(collection.namespace_id)
-    schema = await tx.schemas.get(collection.schema_id or catalog.schema_id)
-    assert organization is not None and namespace is not None and schema is not None
-    directory = await tx.directories.get(collection.id)
-    return CollectionView(
-        storage=directory.state if directory else None,
-        collection=collection,
-        organization=organization.name,
-        catalog=catalog.name,
-        namespace_path=namespace.path,
-        schema=schema.ref,
-        problems=list(problems),
-    )
+    view = (await tx.collections.views(catalog, [collection]))[0]
+    return replace(view, problems=list(problems)) if problems else view
 
 
 def check_version(current: int, expected: int) -> None:

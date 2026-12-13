@@ -35,6 +35,9 @@ export type SchemaComparison = import('./openapi').Comparison;
 export type SchemaPreview = Omit<import('./openapi').SchemaPreview, 'resolved'> & {
 	resolved: JsonSchemaDocument;
 };
+export type ApplicationContext = import('./openapi').ApplicationContext;
+export type CatalogExplorer = import('./openapi').CatalogExplorer;
+export type ExplorerProjection = import('./openapi').ExplorerLevel;
 export type Discovery = import('./openapi').DiscoveryOut;
 export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;

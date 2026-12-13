@@ -68,8 +68,10 @@ class Namespaces:
     async def get(self, actor: Actor, catalog: str, path: str) -> NamespaceView:
         """A namespace in a catalog the actor may read."""
         async with self._uow.transaction() as tx:
-            found = await self._catalog(tx, actor, catalog, Privilege.CATALOG_READ)
-            return await _view(tx, actor, found, await find_namespace(tx, found, path))
+            authz = Authorizer(tx.grants)
+            found = await find_catalog(tx, authz, actor, catalog)
+            await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
+            return await _view(tx, actor, found, await find_namespace(tx, found, path), authz)
 
     async def children(
         self,
@@ -85,11 +87,16 @@ class Namespaces:
         size = clamp_limit(limit)
         after = ordering.after(cursor)
         async with self._uow.transaction() as tx:
-            found = await self._catalog(tx, actor, catalog, Privilege.CATALOG_READ)
+            authz = Authorizer(tx.grants)
+            found = await find_catalog(tx, authz, actor, catalog)
+            scope = Scope.catalog(found.id)
+            await authz.require(actor, Privilege.CATALOG_READ, scope)
+            drafts = await authz.holds(actor, Privilege.COLLECTION_CREATE, scope)
             parent_id = (await find_namespace(tx, found, parent)).id if parent else None
             rows = await tx.namespaces.children(found.id, parent_id, after, size + 1, ordering)
-            views = [await _view(tx, actor, found, namespace) for namespace in rows]
-        return ordering.page(views, size, lambda view: view.namespace)
+            page = ordering.page(rows, size, lambda ns: ns)
+            views = await tx.namespaces.views(found, page.items, drafts)
+        return Page(views, page.next_cursor)
 
     async def configure(
         self,
@@ -176,17 +183,13 @@ class Namespaces:
 
 
 async def _view(
-    tx: Transaction, actor: Actor, catalog: Catalog, namespace: Namespace
+    tx: Transaction,
+    actor: Actor,
+    catalog: Catalog,
+    namespace: Namespace,
+    authz: Authorizer | None = None,
 ) -> NamespaceView:
-    organization = await tx.organizations.get(catalog.organization_id)
-    assert organization is not None
-    namespaces, collections = await tx.namespaces.child_counts(namespace.id)
-    drafts_visible = await Authorizer(tx.grants).holds(
+    drafts = await (authz or Authorizer(tx.grants)).holds(
         actor, Privilege.COLLECTION_CREATE, Scope.catalog(catalog.id)
     )
-    if not drafts_visible:
-        collections -= await tx.namespaces.draft_count(namespace.id)
-    storage = await tx.directories.get(namespace.id) is not None
-    return NamespaceView(
-        namespace, catalog.name, organization.name, namespaces, collections, storage
-    )
+    return (await tx.namespaces.views(catalog, [namespace], drafts))[0]

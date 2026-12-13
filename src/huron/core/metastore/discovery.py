@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.collections.models import State
 from huron.core.lake.discovery import Candidate
+from huron.core.lake.discovery.ranking import Ranking
+from huron.core.metastore.search.postgres import PostgresDiscovery
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncIterator, Iterator
 
     from huron.core.lake.catalogs.models import Catalog
-    from huron.core.lake.discovery import Query, SearchScope
+    from huron.core.lake.discovery import Query, Results, SearchPage, SearchScope
     from huron.core.metastore.memory import MemoryState
-    from huron.core.metastore.rows import Db
 
 __all__ = ["MemoryDiscovery", "PostgresDiscovery"]
 
@@ -25,7 +27,24 @@ class MemoryDiscovery:
     def __init__(self, state: MemoryState) -> None:
         self._state = state
 
-    async def candidates(self, scope: SearchScope, query: Query) -> AsyncIterator[Candidate]:
+    async def snapshot(self) -> None:
+        """The memory store already serializes transactions."""
+
+    async def search(self, scope: SearchScope, query: Query, page: SearchPage) -> Results:
+        """Rank the visible projections in memory."""
+        ranked = Ranking(
+            query, page.limit, page.after, suggestions=page.suggestions, fuzzy=page.options.fuzzy
+        )
+        digest = None if page.suggestions else hashlib.sha256()
+        async for item in self._candidates(scope, query):
+            if digest:
+                digest.update(item.id.bytes)
+                digest.update(item.version.to_bytes(8, "big"))
+            ranked.consider(item)
+        stamp = page.fingerprint(digest.hexdigest()) if digest else ""
+        return ranked.results(stamp, scope.drafts != ())
+
+    async def _candidates(self, scope: SearchScope, query: Query) -> AsyncIterator[Candidate]:
         """Return visible projections ordered by ID, matching the SQL stream."""
         catalogs = {
             c.id: c
@@ -51,7 +70,7 @@ class MemoryDiscovery:
                 "catalog",
                 cat.name,
                 cat.name,
-                cat.display_name,
+                cat.display_name or cat.name,
                 cat.description,
             )
         if schema_id:
@@ -104,37 +123,6 @@ class MemoryDiscovery:
             )
 
 
-class PostgresDiscovery:
-    """One permission-filtered query, streaming projected fields in stable order."""
-
-    def __init__(self, db: Db) -> None:
-        self._db = db
-
-    async def candidates(self, scope: SearchScope, query: Query) -> AsyncIterator[Candidate]:
-        """Exclude unreadable catalogs and drafts before returning any candidate."""
-        async for r in self._db.cursor(
-            _SQL,
-            scope.organization_id,
-            scope.catalogs,
-            scope.drafts if query.drafts else (),
-            dict(query.labels),
-            scope.include_schemas,
-            query.schema_id,
-            prefetch=32,
-        ):
-            yield Candidate(
-                r["id"],
-                r["version"],
-                r["kind"],
-                r["catalog"],
-                r["path"],
-                _text(r["title"]) or r["name"],
-                _text(r["description"]),
-                r["state"],
-                _keywords(r["keywords"]),
-            )
-
-
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
 
@@ -149,34 +137,3 @@ def _matches(labels: Any, query: Query) -> bool:
 
 def _include_draft(scope: SearchScope, query: Query, catalog_id: uuid.UUID) -> bool:
     return query.drafts and (scope.drafts is None or catalog_id in scope.drafts)
-
-
-_SQL = """
-with visible as (
- select * from huron.catalogs where organization_id=$1 and ($2::uuid[] is null or id=any($2))
-)
-select id,version,'catalog' as kind,name as catalog,name as path,name,
- to_jsonb(display_name) as title,to_jsonb(description) as description,'' as state,
- null::jsonb as keywords
-from visible where $4::jsonb='{}'::jsonb and ($6::uuid is null or schema_id=$6)
-union all
-select n.id,n.version,'namespace',c.name,c.name||'.'||n.path,n.name,
- to_jsonb(n.name),null,'',null
-from huron.namespaces n join visible c on c.id=n.catalog_id
-where $6::uuid is null and $4::jsonb='{}'::jsonb
-union all
-select a.id,a.version,'collection',c.name,a.identifier,a.name,a.metadata->'title',
- a.metadata->'description',a.state::text,a.metadata->'keywords'
-from huron.collections a join visible c on c.id=a.catalog_id
-where (a.state<>'draft' or $3::uuid[] is null or c.id=any($3))
-and ($6::uuid is null or a.schema_id=$6)
-and ($4::jsonb='{}'::jsonb or a.metadata->'labels' @> $4::jsonb)
-union all
-select s.id,s.version,'schema','',
- (case when s.organization_id is null then 'platform.' else 'organization.' end)
- ||s.name||'.v'||s.version,
- s.name,to_jsonb(s.name||' v'||s.version),s.document->'description','',null
-from huron.schemas s
-where $5 and $6::uuid is null and (s.organization_id is null or s.organization_id=$1)
-order by id,kind
-"""

@@ -7,8 +7,8 @@ can edit catalog details. Form actions use the same API as the CLI.
 
 The SvelteKit server is a backend for the browser. It runs the sign-in (code flow with PKCE),
 exchanges the ID token at `POST /api/v1/auth/exchange` for a Huron token, and keeps that token in
-an in-memory session behind an opaque `huron_session` cookie. The browser never sees a token;
-pages are rendered from the server's own API calls. The design, binding with its dated
+a server-side session behind an opaque `huron_session` cookie. The browser never sees a token.
+The server renders pages from its API calls. The design, binding with its dated
 amendments, is [docs/web-design.md](../docs/web-design.md); the rules for changing this code are
 in the [root AGENTS.md](../AGENTS.md#frontend-web).
 
@@ -259,12 +259,9 @@ Playwright project runs one test at a time. `paula` signs in only for the long w
   to `<ORIGIN>/login?status=signed-out`, so the IdP client lists exactly those; on https every
   cookie is `Secure` and carries the `__Host-` prefix. adapter-node listens on `HOST` and `PORT`
   (`web/Containerfile`: 0.0.0.0 and 3000).
-- **Secrets.** `HURON_WEB_OIDC_CLIENT_SECRET` is the only one: keep it in a secret store, never in
-  the image or a config map. The web has no other key to configure; it seals sign-ins in progress
-  with a random key it makes for itself.
-- **One replica, or sticky sessions.** Sessions live in the server's memory: a restart signs
-  everyone out, and a replica that did not create a session treats it as expired. Sign-ins in
-  progress fail the same way.
+- Keep `HURON_WEB_OIDC_CLIENT_SECRET` and all [shared session secrets](#shared-sessions) in a secret store.
+- By default, sessions and the OIDC key live in one process. A restart ends sessions and interrupts pending sign-ins.
+  Use [shared sessions](#shared-sessions) for rolling updates or several replicas.
 - A session ends with its Huron token (30 seconds before it expires); there is no refresh.
 - `POST /logout` answers 403 unless the request's `Origin` is the web's own origin (`ORIGIN`):
   SvelteKit checks the origin of form bodies only, and a bodiless POST from another origin of the
@@ -273,9 +270,9 @@ Playwright project runs one test at a time. `paula` signs in only for the long w
 - **Compression.** adapter-node compresses only the prebuilt static assets; pages and
   `__data.json` leave uncompressed. Compress `text/html` and `application/json` at the route,
   ingress or reverse proxy. No page holds a secret for a compression attack to extract.
-- **Memory.** One process holds every session and reads API answers of up to 64 MiB each
+- **Memory.** Each process reads API answers of up to 64 MiB each
   (`MAX_ANSWER_BYTES`), and list answers carry each collection's metadata whole. Leave the
-  container room above its working set: an out-of-memory kill signs everyone out.
+  container room above its working set: a restart ends all process-local sessions.
 - **Content Security Policy.** Every page carries the policy of `kit.csp` in `svelte.config.js`:
   `default-src 'self'`, scripts from the web's own origin and inline scripts only with SvelteKit's
   nonce, inline styles, `data:` images, no plugins and no framing. It sets no `form-action`,
@@ -297,3 +294,52 @@ Playwright project runs one test at a time. `paula` signs in only for the long w
   4xx answers, such as a 404 for a path no route matches, are neither logged nor given a
   reference.
 - `/healthz` answers `{"status":"ok"}` without a session, for probes.
+
+## Shared sessions
+
+Upgrade the API before the web. The web uses the context, Explorer and suggestions endpoints.
+For a single web process, keep the default settings. For replicas, give every pod the same settings.
+
+| Environment variable           | Default  | Purpose                                                                                       |
+| ------------------------------ | -------- | --------------------------------------------------------------------------------------------- |
+| `HURON_WEB_SESSION_PROVIDER`   | `memory` | Set `valkey` to share sessions.                                                               |
+| `HURON_WEB_SESSION_URL`        | unset    | Valkey only. Secret URL for the primary, such as `rediss://web:password@huron-sessions:6379`. |
+| `HURON_WEB_SESSION_KEY`        | unset    | Valkey only. Secret with 64 hexadecimal digits from 32 random bytes.                          |
+| `HURON_WEB_SESSION_TIMEOUT_MS` | `1000`   | Valkey command timeout in milliseconds, from 1 to 600000.                                     |
+| `HURON_WEB_METRICS_TOKEN`      | unset    | Optional secret. Send it as a bearer token to scrape `/metrics`.                              |
+
+1. Provision a dedicated Valkey primary with the `noeviction` policy. Keep it separate from disposable caches.
+   Use database zero. The client supports one endpoint and pipelined RESP2 commands.
+   It supports `rediss://` with certificate checks and `redis://` for isolated development. Percent-encode credentials.
+   Cluster redirections and Sentinel discovery are unsupported. Use a stable primary address for failover.
+2. Give the web identity access only to `huron:web:v1:*`. Permit GET, SET, DEL, INCR, PEXPIREAT, EVAL, TIME,
+   ZADD, ZCARD, ZCOUNT, ZRANGE, ZREM, ZREMRANGEBYSCORE and ZSCORE.
+   The mutation script enforces ten sessions per subject and 10,000 live sessions in total.
+3. Generate the shared key once with `openssl rand -hex 32`. Save it in a Secret, separate from the client secret.
+   Keep the key and primary unchanged during rollout. Each deployment needs its own key.
+   Huron derives separate keys for AES-256-GCM session records, index names and OIDC sign-ins.
+   A key replacement invalidates current sessions and pending sign-ins. Schedule that change explicitly.
+4. Check `/readyz` before routing traffic. The liveness probe at `/healthz` does not depend on Valkey.
+   Leave replicas read-only and fence the old primary during failover.
+   Each session read and readiness check verifies write access inside the same script as the read.
+   One temporary probe key per deployment expires after 30 seconds. Reads never extend a session.
+   A read-only response closes the connection. The next request resolves the primary address again.
+   During an outage, the web refuses authenticated requests and reports a failed logout.
+   Retry logout after recovery. The browser keeps its cookie until revocation succeeds.
+   A successful replacement sign-in revokes the previous credential in the same operation.
+   Rejected replacements preserve the old session. If the reply is lost after commit, sign in again.
+5. Test sign-in, callback, edits and logout on different pods. Replace one pod during the test.
+   Require zero session loss. Confirm the old cookie cannot access an authenticated page after logout.
+   Configure durable writes and test failover separately. Never restore a session snapshot that can revive revoked credentials.
+
+To run the optional live tests, set `HURON_TEST_WEB_VALKEY_URL` to a disposable primary.
+Each test uses a random key namespace.
+
+- Run `npm test -- src/lib/server/session-provider.test.ts` for the concurrent session cap.
+- Run `npm run test:e2e` for a rolling restart. A loopback proxy routes sign-in, callback and edits between two web processes.
+  The test replaces both processes. It checks that logout on one process revokes the cookie on the other.
+  Set `HURON_E2E_REPLICA_PORT` if the proxy cannot use port 4174.
+
+The metrics endpoint is disabled by default. Protect the scrape token with TLS and network policy.
+Use the maximum across replicas for shared session counts. They measure live sessions and distinct signed-in subjects.
+They do not measure users actively sending requests. Request durations stop when the server returns the response.

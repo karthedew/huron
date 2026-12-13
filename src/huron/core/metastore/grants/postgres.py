@@ -44,6 +44,28 @@ class PostgresGrants:
             found.setdefault(Role(row["role"]), []).append(row["ldap_group"])
         return found
 
+    async def assignments(
+        self, groups: Iterable[str], user_id: uuid.UUID | None
+    ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
+        """Read direct and group roles with the owning organization of each catalog."""
+        rows = await self._db.fetch(
+            """with assignments as (
+                select scope_type,scope_id,role from huron.grants where ldap_group=any($1)
+                union
+                select case when organization_id is not null then 'organization'
+                            when catalog_id is not null then 'catalog' else 'platform' end,
+                       coalesce(organization_id,catalog_id),role
+                from huron.user_grants where user_id=$2)
+            select a.*, c.organization_id from assignments a
+            left join huron.catalogs c on a.scope_type='catalog' and c.id=a.scope_id""",
+            list(groups),
+            user_id,
+        )
+        return [
+            (_scope(row["scope_type"], row["scope_id"]), Role(row["role"]), row["organization_id"])
+            for row in rows
+        ]
+
     async def enclosing(self, scope: Scope) -> Sequence[Scope]:
         """``scope`` and its enclosing scopes, innermost first."""
         if scope.type is ScopeType.PLATFORM:

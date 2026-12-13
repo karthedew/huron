@@ -9,9 +9,6 @@ export const GET: RequestHandler = async (event) => {
 	const org = query.get('organization') ?? '';
 	const q = (query.get('q') ?? '').trim();
 	if (!segment(org) || !q || Array.from(q).length > MAX_TEXT_LENGTH) error(400);
-	const result = await guarded(
-		event,
-		api(event).discover(org, q, { limit: 5 }, { signal: event.request.signal })
-	);
-	return json(result.items, { headers: { 'cache-control': 'private, no-store' } });
+	const result = await guarded(event, api(event).suggestions(org, q, event.request.signal));
+	return json(result.items.slice(0, 5), { headers: { 'cache-control': 'private, no-store' } });
 };

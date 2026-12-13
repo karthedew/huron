@@ -8,7 +8,7 @@ import {
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
-	pageFixture,
+	projection,
 	problemResponse,
 	type FetchAnswer
 } from '$lib/testing/api-fixtures';
@@ -64,17 +64,9 @@ function collectionEvent(identifier = 'solar-wind.ace.mag-l2-2024') {
 function routes(overrides: Record<string, FetchAnswer> = {}) {
 	const api = fakeApi({
 		[COLLECTION]: jsonResponse(MAG),
-		'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-			pageFixture([ACE])
-		),
-		'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=10': jsonResponse(
-			pageFixture([])
-		),
-		'/catalogs/heliophysics/namespaces?parent=solar-wind.ace&limit=50': jsonResponse(
-			pageFixture([])
-		),
-		'/catalogs/heliophysics/namespaces/solar-wind.ace/collections?limit=50': jsonResponse(
-			pageFixture([MAG], 'c2')
+		'/catalogs/heliophysics/explorer/solar-wind?limit=10': jsonResponse(projection([ACE])),
+		'/catalogs/heliophysics/explorer/solar-wind.ace?limit=50': jsonResponse(
+			projection([], [MAG.name], 'c2')
 		),
 		...overrides
 	});
@@ -105,7 +97,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 				collectionsNext: 'c2'
 			}
 		]);
-		expect(api.calls).toHaveLength(5);
+		expect(api.calls).toHaveLength(3);
 	});
 
 	it('returns page data SvelteKit can send, whatever keys the metadata holds', async () => {
@@ -138,7 +130,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(api.calls).toHaveLength(1);
 		find();
-		await vi.waitFor(() => expect(api.calls).toHaveLength(5));
+		await vi.waitFor(() => expect(api.calls).toHaveLength(3));
 		expect((await loaded).trail.map(({ parent }) => parent)).toEqual([
 			'solar-wind',
 			'solar-wind.ace'

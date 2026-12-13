@@ -76,3 +76,25 @@ def test_ids_are_reproducible_and_each_session_has_a_distinct_edit_target() -> N
             data.edit_id(index)
     with pytest.raises(ValueError, match="10000"):
         Dataset(0, 1)
+
+
+@pytest.mark.parametrize("seed", [-1, 28_823_037, 2**32 - 1, 2**96 + 1212])
+def test_large_and_negative_seeds_keep_ids_within_postgres_bigint(seed: int) -> None:
+    data = Dataset(1_000_000, seed, large_catalog=True)
+    rows = next(case for case in data.cases("admin") if case.name == "fanout")
+    assert len(set(rows.ids)) == 24 * 5
+    assert all(1_000_000 < UUID(uid).int < 2**63 - data.size for uid in rows.ids)
+
+
+@pytest.mark.parametrize("size", [10_000, 100_000, 1_000_000, 2_500_000])
+def test_single_catalog_size_excludes_neighbor_catalogs_and_scratch_rows(size: int) -> None:
+    data = Dataset(size, 1212, users=2000, large_catalog=True)
+    assert data.visible("reader") == size - size // 10
+    assert data.visible("contributor") == data.visible("reader") + 900
+    cases = {case.name: case for case in data.cases("admin")}
+    neighbors = len(cases["type"].ids) - 1
+    assert data.visible("admin") == data.visible("reader") + neighbors * 900
+    assert data.detail == f"atlas.runs.season.night.tile{1:0{max(6, len(str(size)))}}"
+    assert cases["exact"].paths == (data.detail,)
+    assert cases["catalog-text"].paths[-1] < cases["catalog-second"].paths[0]
+    assert data.edit_id(2000) not in cases["fanout"].ids

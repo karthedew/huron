@@ -1,4 +1,5 @@
 import { redirect, text } from '@sveltejs/kit';
+import { SessionUnavailable } from '$lib/server/valkey';
 import { publicOrigin } from '$lib/server/config';
 import { authDependencies, signOut } from '$lib/server/oidc';
 import type { RequestHandler } from './$types';
@@ -13,5 +14,11 @@ export const POST: RequestHandler = async ({ cookies, locals, request, url }) =>
 	if (request.headers.get('origin') !== publicOrigin(deps.config, url)) {
 		return text('Cross-site logout requests are forbidden', { status: 403 });
 	}
-	redirect(303, await signOut({ cookies, url, signedIn: locals.user !== null }, deps));
+	try {
+		redirect(303, await signOut({ cookies, url, signedIn: locals.user !== null }, deps));
+	} catch (failure) {
+		if (failure instanceof SessionUnavailable)
+			return text('Sign-out failed. Try again.', { status: 503 });
+		throw failure;
+	}
 };

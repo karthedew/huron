@@ -16,12 +16,18 @@ You can find catalogs, namespaces, collections and schema versions.
 Select **Include drafts** to include drafts in catalogs where you can create collections.
 Label filters select collections only. Keys and values must match exactly.
 An exact path ranks first. Next come names and title prefixes, then words in paths, titles, keywords and descriptions.
-All search words must match. You can change their order.
+For a word match, all words must match. You can change their order.
 If a word has no match, Huron can suggest a similar word from visible names.
 
-Each page contains up to 25 results. Start again if access or records change between pages.
-The service reads visible fields from PostgreSQL and ranks them in Huron.
-The work per request grows with the number of visible records.
+The toolbar uses `GET /api/v1/search/suggestions`. It searches visible paths, names and titles.
+It excludes drafts, spelling corrections and matches by meaning.
+
+Each page of a full search contains up to 25 results. Start again if access or records change between pages.
+PostgreSQL indexes the searchable fields when you save a change.
+Your administrator can also enable search by meaning for published collections.
+This option can find a relevant collection even when you use different words.
+Exact paths still come first. The same labels, permissions and scope apply to every match.
+You can still find a changed collection by its words while the service updates its match by meaning.
 
 ## Collection search
 

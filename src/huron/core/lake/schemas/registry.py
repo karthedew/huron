@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections import OrderedDict
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
@@ -11,7 +12,7 @@ from huron.core.lake.errors import NameTaken, VersionConflict
 from huron.core.lake.lookups import check_version, find_organization, page_of
 from huron.core.lake.schemas.changes import Comparison, SchemaPreview, compare
 from huron.core.lake.schemas.errors import SchemaScope
-from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
+from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry, SchemaIdentity
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import Invalid, NotFound
 from huron.pkg.identifiers import new_id
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from huron.core.lake.schemas.ports import SchemaStore
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
+    from huron.pkg.cache import Cache
     from huron.pkg.clock import Clock
 
 __all__ = ["SchemaRegistry", "SchemaResolver"]
@@ -214,14 +216,7 @@ class SchemaRegistry:
     async def get(self, actor: Actor, schema_id: uuid.UUID) -> SchemaEntry:
         """An entry the actor may see: platform entries are public, others need the organization."""
         async with self._uow.transaction() as tx:
-            entry = await tx.schemas.get(schema_id)
-            authz = Authorizer(tx.grants)
-            if entry is None or (
-                entry.organization_id is not None
-                and not await authz.can_see_organization(actor, entry.organization_id)
-            ):
-                raise NotFound("schema not found", {"schema": str(schema_id)})
-            return entry
+            return await _visible_schema(tx, actor, schema_id, await tx.schemas.get(schema_id))
 
     async def changes(
         self, actor: Actor, schema_id: uuid.UUID, previous_id: uuid.UUID | None = None
@@ -246,9 +241,32 @@ class SchemaRegistry:
                 await self._resolver.resolve(tx.schemas, current.id),
             )
 
-    async def resolved(self, actor: Actor, schema_id: uuid.UUID) -> dict[str, Any]:
-        """The composed document of an entry the actor may see."""
-        await self.get(actor, schema_id)
+    async def resolved(
+        self, actor: Actor, schema_id: uuid.UUID, *, cache: Cache | None = None
+    ) -> dict[str, Any]:
+        """Authorize each read before sharing immutable resolved documents."""
+        async with self._uow.transaction() as tx:
+            entry = await _visible_schema(
+                tx, actor, schema_id, await tx.schemas.identity(schema_id)
+            )
+            if cache is None or not cache.enabled:
+                return deepcopy(await self._resolver.resolve(tx.schemas, schema_id))
+
+        async def load() -> bytes:
+            return json.dumps(await self._document(schema_id)).encode()
+
+        key = f"resolved:1:{entry.organization_id}:{entry.id}:{entry.version}"
+        data = await cache.get_or_load(key, load)
+        try:
+            result = json.loads(data)
+            if isinstance(result, dict):
+                return result
+        except (ValueError, RecursionError):
+            pass
+        await cache.invalidate(key)
+        return await self._document(schema_id)
+
+    async def _document(self, schema_id: uuid.UUID) -> dict[str, Any]:
         async with self._uow.transaction() as tx:
             return deepcopy(await self._resolver.resolve(tx.schemas, schema_id))
 
@@ -364,3 +382,14 @@ def _schema_cursor(cursor: str | None) -> tuple[str, int] | None:
     if len(values) != 2 or not isinstance(values[0], str) or not isinstance(values[1], int):
         raise InvalidCursor("the cursor does not belong to this listing", {"cursor": cursor})
     return values[0], values[1]
+
+
+async def _visible_schema[T: (SchemaEntry, SchemaIdentity)](
+    tx: Transaction, actor: Actor, schema_id: uuid.UUID, entry: T | None
+) -> T:
+    if entry is None or (
+        entry.organization_id is not None
+        and not await Authorizer(tx.grants).can_see_organization(actor, entry.organization_id)
+    ):
+        raise NotFound("schema not found", {"schema": str(schema_id)})
+    return entry

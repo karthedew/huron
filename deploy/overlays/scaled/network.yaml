@@ -1,0 +1,35 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: huron-api
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: api}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: http, protocol: TCP}]
+      from:
+        - podSelector:
+            matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: web}
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [openshift-ingress, openshift-monitoring, openshift-user-workload-monitoring]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: huron-web
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: web}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{port: http, protocol: TCP}]
+      from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: [openshift-ingress, openshift-monitoring, openshift-user-workload-monitoring]

@@ -39,6 +39,13 @@ namespaces = Table(
     Column("created_by", Text, nullable=False),
     UniqueConstraint("catalog_id", "id"),
     UniqueConstraint("catalog_id", "path"),
-    Index(None, "catalog_id", "parent_id"),
+    # Keep name a column: Alembic reflects the collation as a column modifier.
+    Index(
+        "ix_namespaces_browse",
+        "catalog_id",
+        "parent_id",
+        "name",
+        postgresql_ops={"name": 'COLLATE "C"'},
+    ),
     Index(None, "parent_id"),
 )

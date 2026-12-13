@@ -1,0 +1,93 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: huron-web
+spec:
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: &labels {app.kubernetes.io/name: huron, app.kubernetes.io/component: web}
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: *labels}
+      containers:
+        - name: web
+          image: huron-web
+          ports: [{name: http, containerPort: 3000}]
+          env:
+            - {name: ORIGIN, value: "https://huron-web.apps.example.org"}
+            - {name: HURON_API_URL, value: "http://huron:8080"}
+            - {name: HURON_WEB_OIDC_ISSUER, value: "https://login.example.org/realms/company"}
+            - {name: HURON_WEB_OIDC_CLIENT_ID, value: huron-web}
+            - {name: HURON_WEB_SESSION_PROVIDER, value: valkey}
+            - name: HURON_WEB_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: huron-web-oidc, key: HURON_WEB_OIDC_CLIENT_SECRET}
+            - name: HURON_WEB_SESSION_URL
+              valueFrom:
+                secretKeyRef: {name: huron-sessions, key: HURON_WEB_SESSION_URL}
+            - name: HURON_WEB_SESSION_KEY
+              valueFrom:
+                secretKeyRef: {name: huron-sessions, key: HURON_WEB_SESSION_KEY}
+            - name: HURON_WEB_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: huron-web-metrics, key: HURON_WEB_METRICS_TOKEN, optional: true}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 20
+          securityContext:
+            seccompProfile: {type: RuntimeDefault}
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 350m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: huron-web
+spec:
+  selector: {app.kubernetes.io/name: huron, app.kubernetes.io/component: web}
+  ports: [{name: http, port: 3000, targetPort: http}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: huron-web
+spec:
+  host: huron-web.apps.example.org
+  to: {kind: Service, name: huron-web}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: huron-web
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: web}

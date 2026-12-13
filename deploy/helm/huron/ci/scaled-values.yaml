@@ -1,0 +1,29 @@
+# Layer over example-values.yaml. Replace all service addresses and Secret names.
+database:
+  maxConnections: 120
+  reservedConnections: 10
+resources:
+  requests: {cpu: 500m, memory: 256Mi}
+  limits: {cpu: "1", memory: 512Mi}
+config:
+  pool_size: 8
+  cache: {provider: valkey}
+  search:
+    ranking: hybrid
+    endpoint: http://huron-embeddings:8080/embed
+    model: science-v1
+    dimensions: 384
+cacheSecret: huron-cache
+metricsSecret: huron-api-metrics
+autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 6, targetCPU: 70}
+networkPolicy: {enabled: true}
+worker: {enabled: true, replicaCount: 1}
+web:
+  resources:
+    requests: {cpu: 350m, memory: 384Mi}
+    limits: {cpu: "1", memory: 768Mi}
+  metricsSecret: huron-web-metrics
+  sessions:
+    provider: valkey
+    existingSecret: huron-sessions
+  autoscaling: {enabled: true, minReplicas: 2, maxReplicas: 8, targetCPU: 70}

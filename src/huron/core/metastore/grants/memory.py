@@ -36,6 +36,26 @@ class MemoryGrants:
                 found.setdefault(role, []).append(group)
         return found
 
+    async def assignments(
+        self, groups: Iterable[str], user_id: uuid.UUID | None
+    ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
+        """Read direct and group roles with the owning organization of each catalog."""
+        roles = set(await self.roles_for_groups(groups))
+        if user_id:
+            roles.update(await self.roles_for_user(user_id))
+        return [
+            (
+                scope,
+                role,
+                self._state.catalogs[scope.id].organization_id
+                if scope.type is ScopeType.CATALOG
+                and scope.id is not None
+                and scope.id in self._state.catalogs
+                else None,
+            )
+            for scope, role in sorted(roles)
+        ]
+
     async def enclosing(self, scope: Scope) -> Sequence[Scope]:
         """``scope`` and its enclosing scopes, innermost first."""
         if scope.type is ScopeType.PLATFORM:

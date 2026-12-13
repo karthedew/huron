@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from huron.applications.api import observability
 from huron.applications.api.logs import configure_logging
 from huron.applications.api.problems import install_problem_handlers
 from huron.applications.api.routes import discovery, health
@@ -49,6 +50,8 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
     )
     if runtime is not None:
         app.state.runtime = runtime
+    app.add_middleware(observability.Instrumentation)
+    app.include_router(observability.router)
     install_problem_handlers(app)
     app.include_router(health.router)
     app.include_router(discovery.router)

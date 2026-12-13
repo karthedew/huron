@@ -9,9 +9,18 @@ if TYPE_CHECKING:
     import uuid
     from datetime import datetime
 
-__all__ = ["BASE_SCHEMA_NAME", "SchemaEntry", "SchemaRef", "SchemaUsage"]
+__all__ = ["BASE_SCHEMA_NAME", "SchemaEntry", "SchemaIdentity", "SchemaRef", "SchemaUsage"]
 
 BASE_SCHEMA_NAME = "huron-base"
+
+
+@dataclass(frozen=True, slots=True)
+class SchemaIdentity:
+    """The immutable key and permission scope of a published document."""
+
+    id: uuid.UUID
+    organization_id: uuid.UUID | None
+    version: int
 
 
 @dataclass(frozen=True, slots=True)

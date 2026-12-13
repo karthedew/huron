@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from huron.core.lake.collections.models import Collection, Search, State
+from huron.core.lake.collections.models import Collection, CollectionView, Search, State
 from huron.core.lake.listing import ListOrder, Position
+from huron.core.lake.schemas.models import SchemaRef
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
 
@@ -15,6 +16,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     import asyncpg
+
+    from huron.core.lake.catalogs.models import Catalog
 
 __all__ = ["PostgresCollections"]
 
@@ -119,6 +122,54 @@ class PostgresCollections:
             *sorting.values(after, limit),
         )
         return [_row(row) for row in rows]
+
+    async def views(
+        self, catalog: Catalog, collections: Sequence[Collection]
+    ) -> Sequence[CollectionView]:
+        """Attach names, exact schema references and storage status in the supplied order."""
+        if not collections:
+            return ()
+        rows = await self._db.fetch(
+            """select o.name as owner, n.path, s.id, s.name, s.version, d.state
+               from unnest($1::uuid[], $2::uuid[], $3::uuid[])
+                   with ordinality as c(id, namespace_id, schema_id, position)
+               join huron.organizations o on o.id = $4
+               join huron.namespaces n on n.id = c.namespace_id and n.catalog_id = $5
+               join huron.schemas s on s.id = c.schema_id
+               left join huron.directories d on d.id = c.id
+               order by c.position""",
+            [c.id for c in collections],
+            [c.namespace_id for c in collections],
+            [c.schema_id or catalog.schema_id for c in collections],
+            catalog.organization_id,
+            catalog.id,
+        )
+        return tuple(
+            CollectionView(
+                c,
+                row["owner"],
+                catalog.name,
+                row["path"],
+                SchemaRef(row["id"], row["name"], row["version"]),
+                storage=row["state"],
+            )
+            for c, row in zip(collections, rows, strict=True)
+        )
+
+    async def names(
+        self, namespace_id: uuid.UUID, states: Container[State], after: str | None, limit: int
+    ) -> Sequence[str]:
+        """List only the visible names for the explorer, in default browse order."""
+        rows = await self._db.fetch(
+            """select name from huron.collections where namespace_id = $1 and state = any($2)
+               and ($3::text is null or name collate "C" > $3)
+               order by name collate "C" limit $4""",
+            namespace_id,
+            _states(states),
+            after,
+            limit,
+        )
+        return [row["name"] for row in rows]
 
     async def list_in_catalog(
         self, catalog_id: uuid.UUID, states: Container[State]

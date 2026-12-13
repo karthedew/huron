@@ -37,6 +37,8 @@ const NOW_SECONDS = NOW / 1000;
 const KEY = new Uint8Array(32).fill(7);
 
 const CONFIG: Config = {
+	sessions: { provider: 'memory' },
+	metricsToken: null,
 	origin: ORIGIN,
 	apiUrl: 'http://127.0.0.1:8197',
 	oidc: {
@@ -808,6 +810,24 @@ describe('finishSignIn', () => {
 		expect(await callback(h, { code: 'c', state })).toBe(
 			'/login?error=service_unavailable&returnTo=%2Forgs%2Fhelio'
 		);
+	});
+
+	it('keeps the old cookie usable when a replacement token expires too soon', async () => {
+		const h = harness({
+			exchange: async () => ({ ...EXCHANGED, expires_at: new Date(NOW + 1000).toISOString() })
+		});
+		const previous = h.sessions.create({
+			...EXCHANGED,
+			huronToken: 'old',
+			tokenExpiresAt: EXCHANGED.expires_at
+		});
+		h.cookies.values.set('huron_session', previous.id);
+		const { state } = await begin(h);
+		expect(await callback(h, { code: 'c', state })).toBe(
+			'/login?error=service_unavailable&returnTo=%2Forgs%2Fhelio'
+		);
+		expect(h.cookies.get('huron_session')).toBe(previous.id);
+		expect(h.sessions.token(previous.id)).toBe('old');
 	});
 
 	it('logs failures without tokens, codes or verifiers', async () => {

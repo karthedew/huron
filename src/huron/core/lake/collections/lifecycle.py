@@ -149,8 +149,25 @@ class Collections:
             rows = await tx.collections.list_in_namespace(
                 parent.id, states, after, size + 1, ordering
             )
-            views = [await collection_view(tx, row, found) for row in rows]
-        return ordering.page(views, size, lambda view: view.collection)
+            page = ordering.page(rows, size, lambda row: row)
+            views = await tx.collections.views(found, page.items)
+        return Page(views, page.next_cursor)
+
+    async def names(
+        self, actor: Actor, catalog: str, namespace: str, limit: int, cursor: str | None = None
+    ) -> Page[str]:
+        """Visible names for the explorer, with the same cursor as default namespace browsing."""
+        size = clamp_limit(limit)
+        after = ListOrder().after(cursor)
+        assert after is None or isinstance(after, str)
+        async with self._uow.transaction() as tx:
+            authz = Authorizer(tx.grants)
+            found = await find_catalog(tx, authz, actor, catalog)
+            await authz.require(actor, Privilege.CATALOG_READ, Scope.catalog(found.id))
+            parent = await find_namespace(tx, found, namespace)
+            states = await self._visible_states(authz, actor, found)
+            names = await tx.collections.names(parent.id, states, after, size + 1)
+        return page_of(names, size, lambda name: name)
 
     async def search(
         self,
@@ -172,8 +189,9 @@ class Collections:
             rows = await tx.collections.search(
                 found.id, narrowed, None if after is None else str(after), size + 1
             )
-            views = [await collection_view(tx, row, found) for row in rows]
-        return page_of(views, size, lambda view: view.collection.identifier)
+            page = page_of(rows, size, lambda row: row.identifier)
+            views = await tx.collections.views(found, page.items)
+        return Page(views, page.next_cursor)
 
     async def update(
         self, actor: Actor, collection_id: uuid.UUID, expected_version: int, update: Update

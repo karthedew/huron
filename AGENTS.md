@@ -126,10 +126,10 @@ and design tokens.
 
 ### The BFF
 
-- The browser talks only to the SvelteKit server. The server keeps each session in its own memory
-  (`web/src/lib/server/sessions.ts`) and calls the API with that session's Huron token, which
-  never leaves the server: `locals.user` holds plain data, `api(event)` is the only way to the
-  token, and no load returns a client, a session or a token.
+- The browser talks only to the SvelteKit server. The server loads the session through
+  `sessionsFor(config)` (`web/src/lib/server/session-provider.ts`). Keep Huron tokens on the
+  server. `locals.user` holds plain data. Use `api(event)` for authenticated requests.
+  No load returns a client, a session or a token.
 - Use named server form actions and the request's `HuronApi` for edits. Follow the
   [editing workflow](docs/proposals/huron-platform/editing.md) for origin checks, CSRF tokens,
   version checks and conflicts. Keep writes out of the GET cache and retry loop.
@@ -138,8 +138,9 @@ and design tokens.
   remembered organization) takes its name and attributes from `web/src/lib/organization-cookie.ts`,
   which both sides import: only the browser writes it, in `afterNavigate`. All three carry
   `Path=/` and `SameSite=Lax`, and on https `Secure` and the `__Host-` prefix.
-- One process holds every session, so a deployment runs one replica or sticky sessions, and a
-  restart or an out-of-memory kill signs everyone out.
+- Use memory for a single process. For replicas and rolling restarts, use
+  [shared sessions](web/README.md#shared-sessions) with the same Valkey primary and secret.
+  If the store fails, return 503 for protected requests and logout. Preserve the cookie for retry.
 - `POST /logout` answers 403 unless `Origin` is the web's own: every sign-out control is a plain
   same-origin form POST, and a proxy in front of the web passes `Origin` through.
 - `/docs` and `/docs/**` are public: `handle` answers them first, from the Starlight build

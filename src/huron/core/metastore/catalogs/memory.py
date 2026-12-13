@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import TYPE_CHECKING
 
+from huron.core.lake.catalogs.models import CatalogView
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
 
@@ -61,6 +63,20 @@ class MemoryCatalogs:
     async def delete(self, catalog_id: uuid.UUID) -> None:
         """Remove a catalog."""
         self._state.catalogs.pop(catalog_id, None)
+
+    async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
+        """Attach the owner, exact schema reference, namespace count and storage flag in order."""
+        counts = Counter(n.catalog_id for n in self._state.namespaces.values())
+        return tuple(
+            CatalogView(
+                c,
+                self._state.organizations[c.organization_id].name,
+                self._state.schemas[c.schema_id].ref,
+                counts[c.id],
+                c.id in self._state.directories,
+            )
+            for c in catalogs
+        )
 
     async def namespace_count(self, catalog_id: uuid.UUID) -> int:
         """How many namespaces the catalog has."""

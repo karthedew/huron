@@ -7,6 +7,7 @@ spec:
   ttlSecondsAfterFinished: 3600
   template:
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       containers:
         - name: migrate
@@ -16,9 +17,15 @@ spec:
           envFrom:
             - secretRef: {name: huron}
           securityContext:
+            seccompProfile: {type: RuntimeDefault}
             allowPrivilegeEscalation: false
             runAsNonRoot: true
+            readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
           resources:
             requests: {cpu: 100m, memory: 128Mi}
             limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {}}

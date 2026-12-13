@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+import asyncpg
 import httpx
 
 if TYPE_CHECKING:
@@ -31,6 +32,8 @@ class Stack:
     issuer: str
     web: str
     pids: dict[str, int]
+    login_batch: int = 1
+    large_catalog: bool = False
 
 
 def server_url() -> str:
@@ -51,9 +54,27 @@ def server_url() -> str:
     return value
 
 
+async def require_disposable(server: str) -> None:
+    """Reject a server without the disposable cluster marker before any DDL."""
+    db = await asyncpg.connect(server, timeout=5, command_timeout=5)
+    try:
+        if await db.fetchval("show cluster_name") != "huron-perf-disposable":
+            raise ValueError("Use an isolated cluster named huron-perf-disposable")
+    finally:
+        await db.close()
+
+
 @asynccontextmanager
 async def deployment(
-    database: str, accounts: dict[str, str], metrics: Path, pool: int, web: bool
+    database: str,
+    accounts: dict[str, str],
+    metrics: Path,
+    pool: int,
+    web: bool,
+    *,
+    cache: str = "disabled",
+    login_batch: int = 1,
+    large_catalog: bool = False,
 ) -> AsyncGenerator[Stack]:
     """Start the seeded test issuer, API and optional adapter-node process."""
     if not urlsplit(database).path.startswith("/huron_test_"):
@@ -88,11 +109,13 @@ async def deployment(
                 await asyncio.sleep(0.1)
             raise RuntimeError(f"{name} did not become ready")
 
+        identities = metrics.with_name("accounts.json")
+        identities.write_text(json.dumps(accounts))
         await start(
             "issuer",
             ["node", "scripts/performance/idp.mjs", str(idp_port), api, origin],
             issuer + "/.well-known/openid-configuration",
-            PERF_ACCOUNTS=json.dumps(accounts),
+            PERF_ACCOUNTS=str(identities),
         )
         health = await start(
             "api",
@@ -108,8 +131,9 @@ async def deployment(
             HURON_COMPANY_ISSUER=issuer,
             HURON_COMPANY_AUDIENCE="huron-cli",
             HURON_GROUP_DIRECTORY_URL=issuer,
-            HURON_PLATFORM_ADMIN_GROUP="unused",
+            HURON_PLATFORM_ADMIN_GROUP="perf-platform",
             HURON_POOL_SIZE=str(pool),
+            HURON_CACHE=json.dumps({"provider": cache}),
             HURON_LOG_LEVEL="WARNING",
         )
         if health.json()["instance_id"] != instance:
@@ -128,7 +152,7 @@ async def deployment(
                 HURON_WEB_OIDC_CLIENT_SECRET="e2e-secret",
                 HURON_WEB_API_TIMEOUT_MS="10000",
             )
-        yield Stack(api, issuer, origin, pids)
+        yield Stack(api, issuer, origin, pids, login_batch, large_catalog)
 
 
 def _ports() -> tuple[int, int, int]:

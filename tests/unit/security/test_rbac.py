@@ -276,3 +276,19 @@ async def test_exclusive_sources_and_scopes_do_not_widen_legacy_grants() -> None
     assert await authz.grant_sources(membership, groups) == [
         GrantSource(Role.CONTRIBUTOR, "team", membership)
     ]
+
+
+async def test_direct_catalog_privileges_are_confined_to_their_organization() -> None:
+    grants = [
+        Grant(Scope.catalog(CAT_A1), Role.CONTRIBUTOR, "writers"),
+        Grant(Scope.catalog(CAT_A2), Role.READER, "writers"),
+        Grant(Scope.catalog(CAT_B1), Role.CATALOG_ADMIN, "writers"),
+        Grant(Scope.organization(ORG_A), Role.ORG_ADMIN, "admins"),
+    ]
+    auth = Authorizer(FakeGrantReader(grants, CATALOGS))
+    writer = Actor("user", "User", frozenset({"writers"}))
+    assert await auth.catalog_grants(writer, ORG_A, P.COLLECTION_CREATE) == (CAT_A1,)
+    assert await auth.catalog_grants(writer, ORG_B, P.COLLECTION_CREATE) == (CAT_B1,)
+    assert not await auth.catalog_grants(writer, uuid.uuid4(), P.COLLECTION_CREATE)
+    admin = Actor("admin", "Admin", frozenset({"admins"}))
+    assert not await auth.catalog_grants(admin, ORG_A, P.COLLECTION_CREATE)

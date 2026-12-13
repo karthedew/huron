@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
@@ -17,10 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import asyncpg
+from scripts.performance.browser import measure_browser
 from scripts.performance.client import Incorrect
-from scripts.performance.data import ROLES, Dataset, seed
+from scripts.performance.data import DISTRIBUTION, PROFILES, Dataset, seed
 from scripts.performance.generator import TIMEOUT, Driver, driver
-from scripts.performance.stack import deployment, server_url
+from scripts.performance.stack import deployment, require_disposable, server_url
 from scripts.performance.telemetry import Telemetry
 from scripts.performance.workload import TARGETS, Step, Stop
 from tests.support.postgres import migrated_database
@@ -35,19 +37,50 @@ USERS = (1, 10, 25, 50, 100, 200, 500)
 def options(argv: list[str]) -> argparse.Namespace:
     """Preview the full schedule by default. Running a test requires an explicit mode."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["plan", "smoke", "run"], nargs="?", default="plan")
-    parser.add_argument("--sizes", type=int, nargs="+", choices=SIZES, default=SIZES)
-    parser.add_argument("--users", type=int, nargs="+", choices=USERS, default=USERS)
+    parser.add_argument(
+        "mode", choices=["plan", "smoke", "run", "performance", "stress"], nargs="?", default="plan"
+    )
+    parser.add_argument("--sizes", type=int, nargs="+", default=SIZES)
+    parser.add_argument(
+        "--large-catalog", action="store_true", help="Apply each size to the atlas catalog alone"
+    )
+    parser.add_argument("--users", type=int, nargs="+", default=USERS)
     parser.add_argument("--surfaces", nargs="+", choices=["api", "web"], default=["api", "web"])
     parser.add_argument(
-        "--workloads", nargs="+", choices=["search", "mixed"], default=["search", "mixed"]
+        "--workloads",
+        nargs="+",
+        choices=[
+            "search",
+            "mixed",
+            "browse",
+            "detail",
+            "edit",
+            "schema",
+            "publish",
+            "suggest",
+            "search-write",
+        ],
+        default=["search", "mixed"],
     )
+    parser.add_argument(
+        "--browser-users", type=int, default=0, help="Additional real Chromium sessions"
+    )
+    parser.add_argument("--visibility", choices=["realistic", "admin"], default="realistic")
     parser.add_argument("--warmup", type=int, default=120)
     parser.add_argument("--seconds", type=int, default=600)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--pool", type=int, default=10)
+    parser.add_argument("--login-batch", type=int, default=1, help="Simultaneous OIDC sign-ins")
+    parser.add_argument("--cache", choices=["disabled", "local"], default="disabled")
     parser.add_argument("--seed", type=int, default=1212)
     parser.add_argument("--rates", nargs="+", type=float, help="Separate open loop in actions/s")
+    parser.add_argument(
+        "--endurance-seconds",
+        nargs=3,
+        type=int,
+        default=[3600, 60, 600],
+        metavar=("SOAK", "SPIKE", "RECOVERY"),
+    )
     parser.add_argument("--soak", action="store_true", help="Add soak, spike and recovery")
     parser.add_argument("--generator-host", help="Optional SSH alias of a dedicated test host")
     parser.add_argument("--checkout", default="huron", help="Huron checkout on the generator")
@@ -57,10 +90,20 @@ def options(argv: list[str]) -> argparse.Namespace:
         args.sizes, args.users = [10000], [1]
         args.warmup, args.seconds, args.repeats = 0, 10, 1
         args.rates, args.soak = [1.0], False
-    if args.warmup < 0 or min(args.seconds, args.repeats, args.pool) < 1:
+    if args.browser_users < 0 or (args.browser_users and "web" not in args.surfaces):
+        parser.error("Browser checks require the web surface and a positive user count")
+    if min(args.sizes) < 10000 or min(args.users) < 1:
+        parser.error("Choose at least 10000 collections and one user")
+    if "web" in args.surfaces and set(args.workloads) & {"publish", "schema"}:
+        parser.error("Use --surfaces api for schema workloads")
+    if "publish" in args.workloads and args.visibility != "admin":
+        parser.error("Use --visibility admin for publication")
+    if args.warmup < 0 or min(args.seconds, args.repeats, args.pool, args.login_batch) < 1:
         parser.error("Use positive settings. Warmup can be zero.")
     if args.rates and any(not math.isfinite(r) or r <= 0 for r in args.rates):
         parser.error("Rates must be finite and positive")
+    if min(args.endurance_seconds) < 1:
+        parser.error("Use positive durations for endurance steps")
     if args.soak and not args.rates:
         parser.error("Choose --rates to establish a passing rate before the soak")
     args.users = sorted({1, *args.users})
@@ -90,11 +133,14 @@ def main(argv: list[str]) -> int:
         print(json.dumps(config, indent=2))
         return 0
     server = server_url()
+    asyncio.run(require_disposable(server))
     report: dict[str, Any] = {
         "started": datetime.now(UTC).isoformat(),
         "settings": config,
         "commit": _git("rev-parse", "HEAD"),
         "dirty": bool(_git("status", "--porcelain")),
+        "diff_sha256": hashlib.sha256(_git("diff", "HEAD").encode()).hexdigest(),
+        "source_sha256": _fingerprint(),
         "system": platform.platform(),
         "cores": os.cpu_count(),
         "ram_bytes": _memory(),
@@ -131,6 +177,28 @@ def _git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
+def _fingerprint() -> str:
+    """Include untracked implementation files without retaining source or credentials."""
+    digest = hashlib.sha256()
+    for name in sorted(
+        _git(
+            "ls-files",
+            "-co",
+            "--exclude-standard",
+            "-z",
+            "src",
+            "scripts/performance",
+            "migrations",
+            "web/src",
+            "uv.lock",
+            "web/package-lock.json",
+        ).split("\0")
+    ):
+        if name and Path(name).is_file():
+            digest.update(name.encode() + b"\0" + hashlib.sha256(Path(name).read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def _memory() -> int:
     if sys.platform == "darwin":
         return int(subprocess.check_output(["sysctl", "-n", "hw.memsize"]))
@@ -145,14 +213,27 @@ async def _trial(
     report: dict[str, Any],
     save: Callable[[], None],
 ) -> None:
-    accounts = {f"perf{i:03}": ROLES[i % len(ROLES)] for i in range(max(3, max(args.users)))}
+    distribution = ("platform",) if args.visibility == "admin" else DISTRIBUTION
+    accounts = {
+        f"perf{i:03}": distribution[i % len(distribution)]
+        for i in range(max(len(PROFILES), max(args.users), args.browser_users))
+    }
     metrics = temp / "requests.jsonl"
-    dataset = Dataset(size, args.seed)
-    async with deployment(database, accounts, metrics, args.pool, "web" in args.surfaces) as stack:
+    dataset = Dataset(size, args.seed, len(accounts), args.large_catalog)
+    async with deployment(
+        database,
+        accounts,
+        metrics,
+        args.pool,
+        "web" in args.surfaces,
+        cache=args.cache,
+        login_batch=args.login_batch,
+        large_catalog=args.large_catalog,
+    ) as stack:
         db = await asyncpg.connect(database)
         try:
             print(f"Generating {size:,} collections", flush=True)
-            await seed(db, size, args.seed)
+            await seed(db, size, args.seed, len(accounts), large_catalog=args.large_catalog)
             settings = await db.fetch("""select name,setting,unit from pg_settings where name in
                 ('server_version','max_connections','shared_buffers','work_mem','effective_cache_size',
                  'max_parallel_workers','statement_timeout','track_io_timing')""")
@@ -162,17 +243,33 @@ async def _trial(
             for surface in args.surfaces:
                 trial: dict[str, Any] = {
                     "size": size,
+                    "total_collections": await db.fetchval(
+                        "select count(*) from huron.collections"
+                    ),
                     "surface": surface,
                     "database": [dict(row) for row in settings],
-                    "visible": {role: dataset.visible(role) for role in ROLES},
+                    "visible": {role: dataset.visible(role) for role in PROFILES},
                     "queries": {
-                        role: [asdict(case) for case in dataset.cases(role)] for role in ROLES
+                        role: [asdict(case) for case in dataset.cases(role)] for role in PROFILES
                     },
                     "steps": [],
                     "limits": [],
                 }
                 report["trials"].append(trial)
                 save()
+                if surface == "web" and args.browser_users:
+                    sampler = Telemetry(db, metrics, pids)
+                    await sampler.start()
+                    try:
+                        trial["browser"] = await measure_browser(
+                            stack, dataset, accounts, args.browser_users, args.repeats
+                        )
+                    finally:
+                        resources = await sampler.finish()
+                    trial["browser"]["resources"] = resources
+                    save()
+                    if resources["exhausted"]:
+                        raise Stop(resources["exhaustion_reason"])
                 async with driver(
                     stack,
                     size,
@@ -183,22 +280,31 @@ async def _trial(
                     args.checkout,
                 ) as load:
 
-                    async def interval(step: Step | None) -> dict[str, Any]:
+                    async def interval(
+                        step: Step | None, current: dict[str, Any] = trial
+                    ) -> dict[str, Any]:
                         sampler = Telemetry(db, metrics, pids)
                         await sampler.start()
                         try:
                             result = await load.run(step, lambda: sampler.exhausted)
-                        finally:
-                            resources = await sampler.finish()
-                        result["resources"] = resources
+                        except BaseException:
+                            current["interrupted"] = {
+                                "step": asdict(step) if step else None,
+                                "resources": await sampler.finish(),
+                            }
+                            save()
+                            raise
+                        result["resources"] = await sampler.finish()
                         return result
 
                     print(
                         f"Checking {surface} query results, roles and competing writes", flush=True
                     )
-                    trial["login"] = await load.login(3)
+                    trial["login"] = await load.login(len(PROFILES))
                     trial["baseline"] = await interval(None)
                     save()
+                    if trial["baseline"]["resources"]["exhausted"]:
+                        raise Stop(trial["baseline"]["resources"]["exhaustion_reason"])
                     if trial["baseline"]["errors"]:
                         raise Stop("baseline contained errors")
                     for workload in args.workloads:
@@ -218,14 +324,30 @@ async def _series(
     async def measure(phase: str, step: Step, repeat: int) -> bool:
         # Keep the same sessions through the soak, spike and recovery.
         login = None if phase in {"spike", "recovery"} else await load.login(step.users)
+        warmup = None
         if args.warmup and phase in ("users", "rate"):
-            await interval(Step(workload, step.users, args.warmup, step.seed, step.rate))
+            initial = Step(workload, step.users, args.warmup, step.seed, step.rate)
+            warmup = await interval(initial)
+            if warmup["resources"]["exhausted"]:
+                trial["interrupted"] = dict(
+                    phase="warmup", login=login, result=warmup, **asdict(initial)
+                )
+                save()
+                raise Stop(warmup["resources"]["exhaustion_reason"])
         result = await interval(step)
-        if result["resources"]["exhausted"]:
-            raise Stop(result["resources"]["exhaustion_reason"])
         trial["steps"].append(
-            dict(phase=phase, repeat=repeat, login=login, **asdict(step), result=result)
+            dict(
+                phase=phase,
+                repeat=repeat,
+                login=login,
+                warmup_result=warmup,
+                **asdict(step),
+                result=result,
+            )
         )
+        if result["resources"]["exhausted"]:
+            save()
+            raise Stop(result["resources"]["exhaustion_reason"])
         print(
             trial["surface"],
             workload,
@@ -254,29 +376,35 @@ async def _series(
         trial["limits"].append(limit)
         for level in levels:
             users, rate = (level, 0) if phase == "users" else (max(args.users), level)
+            passed = True
             for repeat in range(1, args.repeats + 1):
                 step = Step(workload, users, args.seconds, args.seed + repeat, rate)
                 if not await measure(phase, step, repeat):
-                    limit["first_failing"] = level
-                    measured = trial["steps"][-1]["result"]
-                    limit["failed_targets"] = measured["failures"]
-                    limit["limiting_resource"] = _pressure(measured)
-                    break
-            if limit["first_failing"] is not None:
+                    passed = False
+                    if limit["first_failing"] is None:
+                        limit["first_failing"] = level
+                        measured = trial["steps"][-1]["result"]
+                        limit["failed_targets"] = measured["failures"]
+                        limit["limiting_resource"] = _pressure(measured)
+                    if args.mode != "stress":
+                        break
+            if passed:
+                limit["highest_passing"] = level
+            elif args.mode != "stress":
                 break
-            limit["highest_passing"] = level
         save()
         if phase == "rate" and args.soak and limit["highest_passing"]:
             normal = limit["highest_passing"] * 0.8
-            for kind, rate, seconds in (
-                ("soak", normal, 3600),
-                ("spike", 2 * normal, 60),
-                ("recovery", normal, 600),
+            for kind, rate, seconds in zip(
+                ("soak", "spike", "recovery"),
+                (normal, 2 * normal, normal),
+                args.endurance_seconds,
+                strict=True,
             ):
                 ok = await measure(
                     kind, Step(workload, max(args.users), seconds, args.seed, rate), 1
                 )
-                if kind == "soak" and not ok:
+                if kind == "soak" and not ok and args.mode != "stress":
                     break
 
 

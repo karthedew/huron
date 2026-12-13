@@ -71,32 +71,38 @@ class Authorizer:
 
     def __init__(self, grants: GrantReader) -> None:
         self._grants = grants
+        self._owners: dict[uuid.UUID, uuid.UUID] = {}
+        self._visible: dict[Actor, Visibility] = {}
+        self._enclosing: dict[Scope, frozenset[Scope]] = {}
         self._roles: dict[Actor, frozenset[tuple[Scope, Role]]] = {}
 
     async def roles_for(self, actor: Actor) -> frozenset[tuple[Scope, Role]]:
         """Every scope and role the actor holds."""
         cached = self._roles.get(actor)
-        if cached is None:
-            cached = frozenset()
-            if actor.authorization_mode != "internal":
-                cached = frozenset(await self._grants.roles_for_groups(sorted(actor.groups)))
-            if actor.user_id is not None and actor.authorization_mode != "oidc_groups":
-                cached = cached.union(await self._grants.roles_for_user(actor.user_id))
-            if actor.authorization_mode != "directory":
-                cached = frozenset(
-                    (scope, role) for scope, role in cached if scope.type == role_scope(role)
-                )
-            if actor.configured_admin:
-                cached = cached.union({(PLATFORM, Role.PLATFORM_ADMIN)})
-            self._roles[actor] = cached
-        return cached
+        if cached is not None:
+            return cached
+        groups = sorted(actor.groups) if actor.authorization_mode != "internal" else []
+        user_id = actor.user_id if actor.authorization_mode != "oidc_groups" else None
+        assignments = await self._grants.assignments(groups, user_id)
+        assigned = set()
+        for scope, role, owner in assignments:
+            if actor.authorization_mode != "directory" and scope.type != role_scope(role):
+                continue
+            assigned.add((scope, role))
+            if owner and scope.id:
+                self._owners[scope.id] = owner
+                self._enclosing[scope] = frozenset((scope, Scope.organization(owner), PLATFORM))
+        if actor.configured_admin:
+            assigned.add((PLATFORM, Role.PLATFORM_ADMIN))
+        self._roles[actor] = frozenset(assigned)
+        return self._roles[actor]
 
     async def holds(self, actor: Actor, privilege: Privilege, scope: Scope) -> bool:
         """Whether a role held at ``scope`` or an enclosing scope carries ``privilege``."""
         held = await self.roles_for(actor)
         if not held:
             return False
-        scopes = set(await self._grants.enclosing(scope))
+        scopes = await self._scopes(scope)
         return any(
             privilege in ROLE_PRIVILEGES[role] for granted, role in held if granted in scopes
         )
@@ -111,8 +117,12 @@ class Authorizer:
 
     async def visibility(self, actor: Actor) -> Visibility:
         """The organizations and catalogs the actor may see."""
+        if actor not in self._visible:
+            self._visible[actor] = await self._visibility(actor)
+        return self._visible[actor]
+
+    async def _visibility(self, actor: Actor) -> Visibility:
         managed: set[uuid.UUID] = set()
-        organizations: set[uuid.UUID] = set()
         catalogs: set[uuid.UUID] = set()
         for scope, _ in await self.roles_for(actor):
             if scope.type is ScopeType.PLATFORM:
@@ -122,9 +132,27 @@ class Authorizer:
                 managed.add(scope.id)
             else:
                 catalogs.add(scope.id)
-                organizations.update(await self._organization_of(scope))
+        organizations = {self._owners[key] for key in catalogs if key in self._owners}
         return Visibility(
             False, frozenset(organizations | managed), frozenset(catalogs), frozenset(managed)
+        )
+
+    async def catalog_grants(
+        self, actor: Actor, organization: uuid.UUID, privilege: Privilege
+    ) -> tuple[uuid.UUID, ...]:
+        """Catalog-specific grants in an organization, excluding inherited privileges."""
+        held = await self.roles_for(actor)
+        return tuple(
+            sorted(
+                {
+                    scope.id
+                    for scope, role in held
+                    if scope.type is ScopeType.CATALOG
+                    and scope.id is not None
+                    and self._owners.get(scope.id) == organization
+                    and privilege in ROLE_PRIVILEGES[role]
+                }
+            )
         )
 
     async def can_see_organization(self, actor: Actor, organization_id: uuid.UUID) -> bool:
@@ -137,7 +165,7 @@ class Authorizer:
         held = {scope for scope, _ in await self.roles_for(actor)}
         if not held:
             return False
-        enclosing = await self._grants.enclosing(Scope.catalog(catalog_id))
+        enclosing = await self._scopes(Scope.catalog(catalog_id))
         return any(scope in held for scope in enclosing)
 
     async def manages_grants(self, actor: Actor, scope: Scope) -> bool:
@@ -183,12 +211,11 @@ class Authorizer:
                 found.update(GrantSource(role, group, enclosing) for group in groups)
         return found
 
-    async def _organization_of(self, scope: Scope) -> set[uuid.UUID]:
-        return {
-            enclosing.id
-            for enclosing in await self._grants.enclosing(scope)
-            if enclosing.type is ScopeType.ORGANIZATION and enclosing.id is not None
-        }
+    async def _scopes(self, scope: Scope) -> frozenset[Scope]:
+        # Scope ownership is immutable. Keep this lookup local to one authorization check.
+        if scope not in self._enclosing:
+            self._enclosing[scope] = frozenset(await self._grants.enclosing(scope))
+        return self._enclosing[scope]
 
 
 _ROLE_RANK = {role: rank for rank, role in enumerate(Role)}

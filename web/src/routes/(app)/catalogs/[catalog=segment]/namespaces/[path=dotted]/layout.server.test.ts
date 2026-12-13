@@ -6,7 +6,7 @@ import {
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
-	pageFixture,
+	projection,
 	problemResponse
 } from '$lib/testing/api-fixtures';
 import { serializePageData } from '$lib/testing/page-data';
@@ -49,11 +49,8 @@ describe('namespace shared layout', () => {
 			'fetch',
 			fakeApi({
 				'/catalogs/heliophysics/namespaces/solar-wind': jsonResponse(namespace),
-				'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-					pageFixture([])
-				),
-				'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=50': jsonResponse(
-					pageFixture([collection])
+				'/catalogs/heliophysics/explorer/solar-wind?limit=50': jsonResponse(
+					projection([], [collection.name])
 				)
 			}).fetch
 		);

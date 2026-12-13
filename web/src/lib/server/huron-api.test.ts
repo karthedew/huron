@@ -672,3 +672,61 @@ describe('edits', () => {
 		expect(calls[1].init?.body).toBe('{"metadata":{"title":"Sun"}}');
 	});
 });
+
+describe('web request budgets', () => {
+	it('shares one context read with the shell, the organization and the search page', async () => {
+		const org = organizationFixture(),
+			identity = whoamiFixture();
+		const first = pageFixture([org], 'next');
+		const { api, calls } = client(
+			[jsonResponse({ organizations: first, whoami: identity }), jsonResponse(pageFixture([]))],
+			{ memoize: true }
+		);
+		api.useContext();
+		expect(
+			await Promise.all([
+				api.whoami(),
+				api.organizations({ limit: 500 }),
+				api.organization(org.name)
+			])
+		).toEqual([identity, first, org]);
+		expect(calls.map(({ url }) => url)).toEqual([BASE + '/api/v1/context']);
+		await api.organizations({ limit: 500, cursor: 'next' });
+		expect(calls[1].url).toBe(BASE + '/api/v1/organizations?cursor=next&limit=500');
+	});
+	it('uses one cancellable request for each suggestion search', async () => {
+		const { api, calls } = client(
+			[
+				hangingAnswer,
+				jsonResponse({ items: [], suggestion: null, next_cursor: null, drafts_allowed: false })
+			],
+			{ memoize: true }
+		);
+		const controller = new AbortController();
+		const superseded = api.suggestions('helio', 'a+b', controller.signal);
+		const latest = api.suggestions('helio', 'a+b', new AbortController().signal);
+		controller.abort();
+		expect(await failure(superseded)).toMatchObject({ status: 503 });
+		expect((await latest).items).toEqual([]);
+		expect(calls.map(({ url }) => url)).toEqual(
+			Array(2).fill(BASE + '/api/v1/search/suggestions?org=helio&q=a%2Bb&limit=5')
+		);
+	});
+});
+
+describe('trace context forwarding', () => {
+	const valid = '00-' + 'a'.repeat(32) + '-' + 'b'.repeat(16) + '-01';
+	it.each([
+		valid,
+		'not a trace',
+		valid + ',private',
+		valid.replaceAll('a', '0'),
+		valid.replaceAll('b', '0')
+	])('filters trace context %s', async (traceparent) => {
+		const { api, calls } = client([jsonResponse(whoamiFixture())], { traceparent });
+		await api.whoami();
+		expect(new Headers(calls[0].init?.headers).get('traceparent')).toEqual(
+			traceparent === valid ? valid : null
+		);
+	});
+});

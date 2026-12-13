@@ -393,9 +393,10 @@ Use the same checks for the web, CLI and API. Keep catalog assignment separate f
 Keep PostgreSQL authoritative for metadata, permissions and audit history.
 Use PostgreSQL full-text search and pg_trgm for lexical search. Use pgvector for optional semantic search.
 Choose Valkey for shared caching and web sessions. Isolate sessions from cache eviction.
-Defer Apache Solr and Neon. Neither is a dependency for this phase.
+Defer Apache Solr, Neon and Microsoft Garnet.
 
-The [search design](docs/proposals/huron-platform/search.md#engine-choice) describes the planned changes.
+The [search design](docs/proposals/huron-platform/search.md#engine-choice) explains the engine choice.
+See the [index and worker guide](docs/proposals/indexed-search.md) and the [scaling report](docs/proposals/scaling.md).
 Verify [OpenShift capacity](docs/proposals/performance-tests.md#openshift-validation) at 100 active users, then at 500.
 These are acceptance goals. The local trials do not establish either capacity.
 

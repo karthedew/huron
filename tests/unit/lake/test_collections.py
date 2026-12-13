@@ -14,6 +14,7 @@ from huron.core.lake.collections.models import Search, State, Update
 from huron.core.lake.errors import NameTaken, VersionConflict
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.pkg.errors import Conflict, Forbidden, NotFound
+from huron.pkg.paging import InvalidCursor
 from huron.schema.composition import SchemaIncompatible
 from huron.schema.naming import NamingError
 from huron.schema.validator import SchemaInvalid
@@ -91,6 +92,28 @@ async def test_drafts_are_hidden_from_readers(seeded: World) -> None:
         await lake.collections.get(STRANGER, identifier="heliophysics.solar-wind.a")
     with pytest.raises(NotFound):
         await lake.collections.get(READER, uuid.uuid4())
+
+
+async def test_explorer_names_keep_draft_visibility_and_listing_cursors(seeded: World) -> None:
+    lake = seeded.lake
+    cat, path = "heliophysics", "solar-wind"
+    assert not (await lake.collections.names(READER, cat, path, 1)).items
+    await lake.collections.create(CONTRIBUTOR, cat, path, "b")
+    await active(seeded, "c")
+    await active(seeded, "a")
+    for actor, visible in [(READER, ("c",)), (CONTRIBUTOR, ("b", "c"))]:
+        first = await lake.collections.names(actor, cat, path, 1)
+        assert first.items == ("a",) and first.next_cursor
+        listing = await lake.collections.list(actor, cat, path, limit=1)
+        assert first.next_cursor == listing.next_cursor
+        more = await lake.collections.names(actor, cat, path, 10, first.next_cursor)
+        assert more.items == visible and more.next_cursor is None
+    with pytest.raises(InvalidCursor):
+        await lake.collections.names(READER, cat, path, 1, "bad")
+    with pytest.raises(NotFound):
+        await lake.collections.names(STRANGER, cat, path, 1)
+    with pytest.raises(NotFound):
+        await lake.collections.names(READER, cat, "missing", 1)
 
 
 async def test_settled_collections_refuse_invalid_metadata(seeded: World) -> None:

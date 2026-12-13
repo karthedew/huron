@@ -7,7 +7,7 @@ from itertools import groupby
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
-from huron.core.lake.schemas.models import SchemaUsage
+from huron.core.lake.schemas.models import SchemaIdentity, SchemaUsage
 
 if TYPE_CHECKING:
     import uuid
@@ -39,6 +39,15 @@ class MemorySchemas:
     async def get(self, schema_id: uuid.UUID) -> SchemaEntry | None:
         """The entry with ``schema_id``."""
         return deepcopy(self._state.schemas.get(schema_id))
+
+    async def identity(self, schema_id: uuid.UUID) -> SchemaIdentity | None:
+        """Read a version and its scope without transferring the schema document."""
+        entry = self._state.schemas.get(schema_id)
+        return (
+            None
+            if entry is None
+            else SchemaIdentity(entry.id, entry.organization_id, entry.version)
+        )
 
     async def latest(self, organization_id: uuid.UUID | None, name: str) -> SchemaEntry | None:
         """The highest version of ``name``."""

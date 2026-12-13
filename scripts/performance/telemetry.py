@@ -15,7 +15,10 @@ from time import monotonic, perf_counter_ns
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
+from scripts.performance.workload import percentiles
+
 from huron.core.lake.discovery.ranking import Ranking
+from huron.pkg.metrics import Metrics
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Generator
@@ -190,6 +193,20 @@ def _instrumented(app: ASGIApp, output: TextIO) -> Generator[ASGIApp]:
             original = getattr(Ranking, name)
             restore.callback(setattr, Ranking, name, original)
             setattr(Ranking, name, _timed_rank(original, trace, name == "consider"))
+        count = Metrics.count
+
+        def record(self: Metrics, name: str, amount: int = 1, operation: str = "") -> None:
+            counters = trace.get()
+            if counters is not None:
+                if name == "search_candidates":
+                    counters["candidate_rows"] += amount
+                if name == "cache_requests":
+                    counters["cache_" + operation] += amount
+            count(self, name, amount, operation)
+
+        attribute = "count"
+        restore.callback(setattr, Metrics, attribute, count)
+        setattr(Metrics, attribute, record)
         yield _Recorder(app, output, trace)
 
 
@@ -259,14 +276,17 @@ def _routes(metrics: Path, offset: int) -> dict[str, dict[str, Any]]:
     if not metrics.exists():
         return {}
     totals: dict[str, Counter[str]] = defaultdict(Counter)
+    times: dict[str, list[float]] = defaultdict(list)
     with metrics.open("rb") as stream:
         stream.seek(offset)
         for line in stream:
             if line.endswith(b"\n"):
                 route, fields = json.loads(line)
                 totals[route].update(fields)
+                times[route].append(fields["elapsed_ns"] / 1e6)
     return {
         route: {
+            **percentiles(times[route]),
             **{
                 k: values[k]
                 for k in (
@@ -275,6 +295,9 @@ def _routes(metrics: Path, offset: int) -> dict[str, dict[str, Any]]:
                     "acquisitions",
                     "query_calls",
                     "candidate_rows",
+                    "cache_hit",
+                    "cache_miss",
+                    "cache_error",
                 )
             },
             **{

@@ -1,7 +1,7 @@
 # Search performance and API capacity
 
 Use the [suite](#run-the-suite) to compare search and API performance after application changes.
-The plan defines the workloads and targets. The [local trial](#local-trial-on-2026-12-12) records the first measurements.
+The [scaling report](scaling.md) tracks delivery, benchmark evidence and production targets. The [local trial](#local-trial-on-2026-12-12) records the first measurements.
 
 ## Test environment
 
@@ -36,7 +36,7 @@ Track incomplete organization results separately, even when the web response suc
    Use separate disposable collections for normal edits. Test simultaneous edits to one collection separately.
 3. Simulate 1, 10, 25, 50, 100, 200 and 500 active users. Pause 2 to 5 seconds between actions per user.
    Warm up for 2 minutes and measure for 10 minutes per step. Increase the load while targets hold.
-   At 200 and 500 users, verify the active session count throughout the measurement period.
+   At 200 users and above, verify the active session count throughout the measurement period.
    Monitor CPU, memory and network use on the load generator. If it limits the load, split the users across hosts and repeat the step.
 4. Separately increase the request rate independently of response time. Count requests the generator could not start.
    Record completed requests per second, simultaneous requests and active users separately.
@@ -46,8 +46,8 @@ Track incomplete organization results separately, even when the web response suc
 
 ## Report
 
-Proposed starting targets are p95 below 250 ms for suggestions, 1 second for full search and 500 ms for ordinary reads.
-Keep unexpected errors and timeouts below 1% per operation. Report intentional edit conflicts separately.
+The original trial used p95 below 250 ms for suggestions, 1 second for full search and 500 ms for ordinary reads.
+It allowed fewer than 1% errors per operation. Use the stricter targets below for new runs. Report intentional edit conflicts separately.
 Record p50, p95, p99, throughput, timeouts, CPU, memory, connection waits, database locks and disk activity.
 Report the largest load that meets all targets in every repeat, the first failing step and the limiting resource.
 Include the data size, visible record count and workload mix with each capacity figure.
@@ -58,14 +58,14 @@ Use the same queries and access checks to evaluate any later indexing changes.
 
 The first release goal is 100 active users. The scale target is at least 500 active users.
 The [local trial](#local-trial-on-2026-12-12) measured up to ten active API users and one active web user.
-The current runner starts local services even with a remote generator.
-The following steps require an isolated staging deployment and changes to the runner.
+The local runner starts private services even with a remote generator.
+Use the [staging driver](#distributed-staging) for a separate, isolated deployment.
 
 1. Establish a baseline through the staging Route with a separate load generator. Stagger user starts.
    In stress mode, record latency misses and continue to the next load level.
    Retain the correctness, authorization, error and resource stops. Keep the existing acceptance mode.
 2. Compare batched database reads and indexed suggestions against the baseline.
-   Test the [planned stack](huron-platform/search.md#engine-choice) with caching disabled, cold and warm.
+   Test the [search stack](huron-platform/search.md#engine-choice) with caching disabled, cold and warm.
    Record hit rates, backend calls per action and permission changes during a cache hit.
 3. Compare lexical and hybrid search with the same queries, roles and datasets.
    Measure embedding time, indexing delay and relevance separately. Repeat with the embedding service unavailable.
@@ -75,7 +75,7 @@ The following steps require an isolated staging deployment and changes to the ru
 5. Test both search and mixed workloads at 100 and 500 users. Measure browser journeys separately from HTTP requests.
    Report active users, simultaneous requests and throughput separately. Include the sustained load and recovery tests.
 
-Proposed production p95 goals are below 100 ms for suggestions after debounce and 500 ms for full search.
+Production p95 goals are below 100 ms for suggestions after debounce and 500 ms for full search.
 Aim for less than 250 ms for browsing and detail reads, and 500 ms for metadata edits.
 Keep unexpected errors below 0.1% per operation. Require zero unauthorized results, lost edits and sessions lost during scaling.
 These goals are stricter than the local trial thresholds. Report both sets separately.
@@ -90,7 +90,9 @@ uv run --offline --no-sync python -m scripts.performance plan
 uv run --offline --no-sync pytest tests/unit/test_perf*.py
 ```
 
-1. Reserve a disposable PostgreSQL 16 server. Use an account that can create databases.
+1. Reserve a disposable PostgreSQL 16 server. Start it with `-c cluster_name=huron-perf-disposable`.
+   Use an account that can create databases. Make pg_trgm available.
+   The runner verifies the cluster marker before it creates a database.
    Set `HURON_PERF_DATABASE_URL` to its maintenance URL, such as `postgresql://bench@127.0.0.1:36727/postgres`.
    Never use an application server. The runner rejects the configured application host and port when they match.
 2. Build the web app with `(cd web && npm run build)`. Skip this step for `--surfaces api`.
@@ -110,6 +112,34 @@ After a forced kill, check the disposable server for a remaining `huron_test_*` 
 The smoke test uses 10,000 collections. It checks all roles in sequence before it measures one user.
 Each workload has a ten-second user trial and a ten-second trial at one action per second.
 Use smoke results to check the runner. Short trials may omit operations and cannot establish capacity.
+
+### Modes and workloads
+
+- `performance` (alias `run`) stops a series on a missed objective.
+  `stress` continues the remaining repeats and higher levels. Both keep the error, safety and correctness stops.
+  Only levels that pass every repeat count as passing. Examine coverage before quoting a limit.
+- Choose positive user counts with `--users`. Choose sizes of 10,000 or more with `--sizes`.
+  By default each size covers the whole fixture at up to 500 users. Extra users get extra edit targets.
+  Use `--large-catalog` to put that many collections in `atlas` alone.
+  Other search catalogs then contain 1,000 collections each. The report includes the actual total.
+  The seed transaction uses batches of up to 5,000 survey records, 32 MiB of work memory and a 90-second statement timeout.
+  A timeout rolls back the fixture. These settings end before the test and do not affect application connections.
+  All levels include a one-user check. Closed-loop arrivals spread over the first 3.5 seconds or half the interval, whichever is shorter.
+- Choose `--visibility realistic` for the repeating group of 20 users.
+  This group has one Platform Admin, one Org Admin, one Catalog Admin, six contributors and eleven readers.
+  Smaller steps start with an Org Admin. Use `--visibility admin` for Platform Admins only.
+- Use `--workloads search mixed suggest browse detail edit search-write` or any subset.
+  The last workload alternates search and metadata changes. Each user edits a separate record.
+  Preflight races two editors on the same record. The API also checks grant revocation and restoration with the same session.
+- With `--surfaces api`, use `--workloads schema` to read the same immutable version.
+  Compare `--cache disabled` and `--cache local`. Check cold and warm preflight timings under `revoke_restore`.
+  To race publication, use `--visibility admin --workloads publish`. Check intentional version conflicts under `traffic.conflicts`.
+  Use the [relevance suite](../../scripts/performance/relevance.py) for simultaneous indexing and search.
+- Set `--login-batch` to measure simultaneous sign-ins separately from user operations. The default is one.
+  Add `--browser-users 3` to the web surface for separate Chromium sign-in, typing and full search measurements.
+  Browser timings include debounce and visible rendering. Each journey checks suggestion order and signs out.
+- Set `--endurance-seconds 60 15 45` with `--soak` for a short rehearsal.
+  Use the full default durations for acceptance. A rehearsal cannot verify sustained capacity.
 
 ### Capacity runs
 
@@ -133,21 +163,22 @@ uv run --offline --no-sync python -m scripts.performance run \
 
 The example rates are starting points. Select a range that brackets the first target failure.
 The runner always starts with one user. Each user pauses two to five seconds between actions.
-The mixed workload repeats a ten-action sequence. A separate catalog holds 500 edit targets and one row for conflicts.
+The mixed workload repeats a ten-action sequence. A separate catalog holds at least 500 edit targets and one conflict row.
 The API uses If-Match. The web signs in through OIDC and submits the original form with its version and CSRF token.
 Before each trial, the runner measures sign-in and verifies each identity.
-At 200 and 500 users it repeats the checks in batches during the trial.
+At 200 users and above it repeats the checks in batches during the trial.
 
 With `--rates`, the runner also schedules actions independently of response time.
 It uses the largest requested session pool. It counts missed arrivals when all sessions are busy or the generator falls behind.
 A missed arrival fails that rate. With `--soak`, the highest passing rate determines three additional trials.
 The same sessions run at 80% for an hour, twice that load for 60 seconds and 80% again for ten minutes.
-Compare the recovery interval with the soak. A failed soak cancels the spike.
+Compare the recovery interval with the soak. In performance mode a failed soak cancels the spike.
 
 ### Check the report
 
 - `settings` records the schedule. Each trial records the scale, surface, PostgreSQL settings and visible survey counts.
   The fixture reserves one hidden record and 501 edit rows within each total.
+  Above 500 users it adds one edit row per additional account. See `total_collections`.
   Administrators see all survey catalogs, contributors see two and readers see one.
   The [fixture](../../scripts/performance/data.py) predicts ordered IDs, paths and spelling suggestions independently of Huron.
 - `baseline` records the first action of each kind per role, before warmup.
@@ -166,12 +197,80 @@ Compare the recovery interval with the soak. A failed soak cancels the spike.
   PostgreSQL statistics can lag, especially on short runs. Check `track_io_timing` before interpreting disk times.
   CPU percentages use one core as 100%. Check generator CPU and memory before interpreting a limit.
 - `limits` records the last passing step and the first failure per workload and schedule.
-  A result must meet every sampled target in every repeat to advance.
+  Performance mode requires every sampled target in every repeat to advance.
   Review each operation's sample count. An unobserved target has no measurement.
   The runner reports observed resource pressure and leaves the cause open when evidence is insufficient.
   The run stops above 5% errors in a minute or after a minute of continuous lock waits or CPU saturation.
   CPU saturation means at least 95% of one core on a sampled process.
   The report preserves completed intervals on an early stop.
+
+## Distributed staging
+
+Use [the staging driver](../../scripts/performance/staging.py) only in a dedicated benchmark namespace.
+Never enable its admission service on a normal installation.
+Each invocation measures one coordinated step. An external controller schedules the next step after reviewing all shards.
+The controller must withdraw approval on any failed shard, resource alarm or unsafe database condition.
+
+1. Prepare a new `huron_test_<12 lowercase hex digits>` database on a dedicated disposable cluster.
+   Run the schema migrations and start Huron with a fresh UUIDv4 instance ID.
+   Run `scripts.performance.data.seed` with the size, seed, total users and `large_catalog` from the manifest.
+   Use `large_catalog: true` to apply the size to Atlas alone. Each neighboring survey catalog then holds 1,000 additional rows.
+   The fixture uses the low 24 bits of the seed for row IDs. The full seed controls user timing.
+   Configure the synthetic issuer with the union of `Admission.accounts(shard)` for all shards.
+   Use isolated HTTPS origins for the API, web and synthetic issuer. The issuer must support the test login flow.
+2. Share a temporary admission key of at least 32 random bytes with the staging controller and generators.
+   Set `HURON_PERF_ADMISSION_KEY` to its hex encoding. Keep this key out of the manifest.
+   The controller must verify the database identity and cluster marker before signing the exact schedule.
+3. Create the following JSON manifest. Replace the example instance, database, hosts and start.
+   Use a UTC epoch start within the next hour. Synchronize the clocks and allow time for login and preflight.
+
+```json
+{
+  "api":"https://api.bench.example.org", "web":"https://web.bench.example.org",
+  "issuer":"https://idp.bench.example.org", "database":"huron_test_0123456789ab",
+  "instance":"725be6ad-dc75-47cd-987c-075ffb34f225",
+  "size":100000, "seed":1212, "users":500, "shards":2, "start":0,
+  "warmup":120, "seconds":600, "workload":"mixed", "surface":"web",
+  "api_replicas":4, "web_replicas":3, "pool":8, "cache":"disabled",
+  "visibility":"realistic", "large_catalog":false
+}
+```
+
+4. Serve `/.well-known/huron-benchmark` on each test origin through the staging controller.
+   Use the controller's approved manifest and the configured origin for that Route.
+   Do not accept the manifest, origin or status from the caller.
+   After the isolation checks, use this helper to prepare the JSON response from current cluster measurements.
+
+   ```python
+   import json
+   import os
+   from pathlib import Path
+
+   from scripts.performance.staging import Admission
+
+   plan = Admission(**json.loads(Path("manifest.json").read_text()))
+   key = bytes.fromhex(os.environ["HURON_PERF_ADMISSION_KEY"])
+
+   def response(route_origin, approved, sample):
+       return plan.attest(
+           route_origin, key, safe=approved, timestamp=sample.epoch_seconds,
+           cpu_cores=sample.cpu_cores, memory_bytes=sample.memory_bytes,
+           database_connections=sample.database_connections,
+       )
+   ```
+
+   Set `Cache-Control: no-store`. Use the measurement time in epoch seconds.
+   Sign each origin separately. The HMAC-SHA256 covers the full manifest, origin, safety flag, timestamp and resource counts.
+   Withdraw approval if you cannot verify isolation or get a fresh sample.
+   The generator checks all three origins and the API instance before login and every five seconds during the run.
+   A missing or invalid signature, a clock difference above 15 seconds or an unsafe report stops the test.
+5. On each generator run `python -m scripts.performance.staging manifest.json --shard 0 --output shard-0.json`.
+   Assign a different zero-based shard number and report path per generator.
+   Login and preflight checks occur before the scheduled start.
+   Only `mixed`, `edit` and `search-write` authorize metadata edits, including preflight edits to isolated scratch rows.
+   On a safety stop, keep the shard report. It records the failed phase, completed phases and verified resource samples.
+   Preserve the shard reports, infrastructure settings and Prometheus data. Never average percentiles.
+   Sum counts over aligned intervals. Use the server histogram and gauge for aggregate latency and concurrent requests.
 
 ## Local trial on 2026-12-12
 

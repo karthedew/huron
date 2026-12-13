@@ -35,6 +35,8 @@ function failure(overrides: Record<string, string | undefined>, dev = false): Co
 describe('parseConfig', () => {
 	it('reads the required settings and applies the defaults', () => {
 		expect(parse()).toEqual({
+			sessions: { provider: 'memory' },
+			metricsToken: null,
 			origin: 'https://huron-web.apps.example.org',
 			apiUrl: 'http://127.0.0.1:8080',
 			oidc: {
@@ -161,5 +163,52 @@ describe('publicOrigin', () => {
 		const url = new URL('http://localhost:5173/catalogs');
 		expect(publicOrigin(parse(), url)).toBe('https://huron-web.apps.example.org');
 		expect(publicOrigin(parse({}, true), url)).toBe('http://localhost:5173');
+	});
+});
+
+describe('session settings', () => {
+	const shared = {
+		HURON_WEB_SESSION_PROVIDER: 'valkey',
+		HURON_WEB_SESSION_KEY: 'ab'.repeat(32),
+		HURON_WEB_SESSION_URL: 'rediss://svc:private@valkey:6379'
+	};
+	it('requires the shared secret and a validated URL only for Valkey', () => {
+		expect(parse(shared).sessions).toMatchObject({
+			provider: 'valkey',
+			key: Buffer.alloc(32, 0xab),
+			timeoutMs: 1000
+		});
+		const settings = parse({
+			...shared,
+			HURON_WEB_SESSION_TIMEOUT_MS: '500',
+			HURON_WEB_METRICS_TOKEN: 'monitor'
+		});
+		expect(settings.sessions).toMatchObject({ timeoutMs: 500 });
+		expect(settings.metricsToken).toBe('monitor');
+	});
+	it.each([
+		['HURON_WEB_SESSION_PROVIDER', 'bad'],
+		['HURON_WEB_SESSION_PROVIDER', 'memory'],
+		['HURON_WEB_SESSION_KEY', ''],
+		['HURON_WEB_SESSION_KEY', 'g'.repeat(64)],
+		['HURON_WEB_SESSION_KEY', '9'.repeat(63)],
+		['HURON_WEB_SESSION_TIMEOUT_MS', '0'],
+		['HURON_WEB_SESSION_TIMEOUT_MS', '-1'],
+		...[
+			'',
+			'https://private',
+			'redis://',
+			'redis://private@server',
+			'redis://server:0',
+			'redis://server/4',
+			'rediss://server?private',
+			'rediss://server/#private',
+			'redis://:private%XZ@host'
+		].map((url) => ['HURON_WEB_SESSION_URL', url])
+	])('rejects invalid settings for %s without quoting their values', (name, value) => {
+		const problem = failure({ ...shared, [name]: value });
+		expect(problem.variable).toBe(name);
+		expect(problem.message).not.toContain('private');
+		expect(problem.message).not.toContain(shared.HURON_WEB_SESSION_KEY);
 	});
 });

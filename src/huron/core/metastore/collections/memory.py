@@ -6,6 +6,7 @@ import copy
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from huron.core.lake.collections.models import CollectionView
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
 from huron.pkg.errors import Invalid
@@ -15,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection as Container
     from collections.abc import Sequence
 
+    from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.collections.models import Collection, Search, State
     from huron.core.metastore.memory import MemoryState
 
@@ -101,6 +103,36 @@ class MemoryCollections:
             if c.namespace_id == namespace_id and c.state in states
         )
         return [_copy(c) for c in (ordering or ListOrder()).rows(rows, after, limit)]
+
+    async def views(
+        self, catalog: Catalog, collections: Sequence[Collection]
+    ) -> Sequence[CollectionView]:
+        """Attach names, exact schema references and storage status in the supplied order."""
+        return tuple(
+            CollectionView(
+                c,
+                self._state.organizations[catalog.organization_id].name,
+                catalog.name,
+                self._state.namespaces[c.namespace_id].path,
+                self._state.schemas[c.schema_id or catalog.schema_id].ref,
+                storage=directory.state
+                if (directory := self._state.directories.get(c.id))
+                else None,
+            )
+            for c in collections
+        )
+
+    async def names(
+        self, namespace_id: uuid.UUID, states: Container[State], after: str | None, limit: int
+    ) -> Sequence[str]:
+        """List only the visible names for the explorer, in default browse order."""
+        return sorted(
+            c.name
+            for c in self._state.collections.values()
+            if c.namespace_id == namespace_id
+            and c.state in states
+            and (after is None or c.name > after)
+        )[:limit]
 
     async def list_in_catalog(
         self, catalog_id: uuid.UUID, states: Container[State]

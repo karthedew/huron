@@ -20,6 +20,7 @@ async def current_actor(request: Request, runtime: RuntimeDep) -> Actor:
     if scheme.lower() != "bearer" or not token.strip():
         raise Unauthenticated("the request has no Huron bearer token")
     claims = (await runtime.verifier()).verify(token.strip())
+    runtime.metrics.active(claims.sub)
     configured_admin = (
         claims.user_id is not None and claims.user_id == runtime.settings.platform_admin_user_id
     )

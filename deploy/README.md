@@ -4,7 +4,8 @@ Two supported ways to deploy the same thing: the Helm chart [`helm/huron`](helm/
 kustomize base [`openshift`](openshift). Each one gives you the API Deployment, its Service, an
 edge-terminated Route (or, with Helm, an Ingress), the migration Job and the service configuration
 `huron.yaml` in a ConfigMap, mounted at `/etc/huron/huron.yaml` and named by `HURON_CONFIG_FILE`.
-The Helm chart can also deploy the read-only web. The service needs PostgreSQL and the company OIDC provider.
+The Helm chart and Kustomize overlays can also deploy the web and indexing workers.
+The service needs PostgreSQL and the company OIDC provider.
 Configure a group directory only if you use LDAP groups.
 
 ## The service configuration
@@ -40,6 +41,21 @@ Each entry has these fields:
 
 During upgrade, the API accepts and ignores existing `root` and `export` fields.
 See [Direct user grants](../docs/operator.md#direct-user-grants) to bootstrap an administrator without LDAP.
+
+## Upgrade the API before the web
+
+Use a two-stage upgrade for releases that predate `/api/v1/context`.
+The new web also needs `/api/v1/search/suggestions` and `/api/v1/catalogs/{catalog}/explorer`.
+An older API pod can return 404 to the new web during a simultaneous rollout.
+
+1. Complete the database migration, then roll out the new API image.
+   Keep the current web image, settings and probes. Older web images lack `/readyz`.
+   For a single Helm release, first use the installed chart version and values with only the API image tag changed.
+   Check that the migration hook uses the new API image. With Kustomize, apply the API resources before the web resources.
+2. Wait for all API pods to update. For the example deployment, run `oc rollout status deployment/huron`.
+   Check `/readyz` and make an authenticated request to `/api/v1/context` through the API Service.
+3. Apply the new chart and values or the remaining Kustomize resources. Check web login, catalog navigation and suggestions.
+   If you must roll back, restore the previous web version and probes before reverting the API.
 
 ## With Helm
 
@@ -82,13 +98,138 @@ It talks to the release's API Service unless `web.apiUrl` says otherwise.
    Configure the optional directory and declare organizations, or omit `organizations` for unmanaged mode. The `configMapGenerator`
    in `kustomization.yaml` turns the file into the ConfigMap `huron-config-<hash>`. An edit changes
    the hash, so `oc apply -k` rolls the API pods.
-4. Run the migration: `oc apply -k deploy/openshift` creates the Job; wait for it with
-   `oc wait --for=condition=complete job/huron-migrate`.
-5. The Deployment starts once the Job succeeds; check `/readyz` through the Route.
+4. Render the selected directory with `oc kustomize`. Apply the migration Job from that output first.
+   Wait with `oc wait --for=condition=complete --timeout=30m job/huron-migrate`.
+   Increase the timeout for a large backfill.
+5. Apply the remaining resources after migration succeeds. Check `/readyz` through the Route.
+   A single apply can start pods before the Job finishes.
 
 Preview the manifests with `kubectl kustomize deploy/openshift`. For a new release, delete the
 finished Job (`oc delete job huron-migrate`) before applying again so the migration runs for the
 new image.
+
+## Scaling the services
+
+Run `uv run --offline --no-sync python scripts/check_deployments.py` with Helm and kubectl available.
+The check renders seven examples and exercises the Helm guards without contacting a cluster.
+Use these commands to review the examples individually.
+
+```sh
+chart=deploy/helm/huron
+helm template huron "$chart" -f "$chart/ci/example-values.yaml" -f "$chart/ci/scaled-values.yaml"
+kubectl kustomize deploy/openshift
+kubectl kustomize deploy/overlays/scaled
+kubectl kustomize deploy/overlays/hybrid
+```
+
+The defaults retain PostgreSQL and lexical search. Enable `pg_trgm` before migration if the migration role cannot install extensions.
+Allow a maintenance window to create the search projection and browse indexes.
+Measure lock time, free disk and WAL on a disposable copy first.
+
+| Deployment | Helm | Kustomize |
+| --- | --- | --- |
+| API only | Chart defaults plus service settings | `deploy/openshift` |
+| Single web process | `ci/example-values.yaml` | Use Helm or add a web Deployment |
+| Independent web and API scaling | Enable both autoscalers and Valkey sessions | `deploy/overlays/scaled` |
+| Hybrid indexing | Layer `ci/scaled-values.yaml` over the example | `deploy/overlays/hybrid` |
+
+Replace all example hostnames and image tags. Match the web Route host to `ORIGIN`.
+Select an internal embedding endpoint and a versioned model before enabling hybrid search.
+Install the PostgreSQL `vector` extension first. Start the worker with the same configuration as the API.
+The example uses one worker. Increase `worker.replicaCount` only after checking inference capacity and PostgreSQL headroom.
+For the Kustomize hybrid overlay, edit the `HURON_SEARCH` literal in its generator.
+See the [search design](../docs/proposals/huron-platform/search.md) for discovery behavior.
+
+### Secrets and network access
+
+Create these Secrets outside the release. The table uses the example names.
+
+| Secret | Keys | Purpose |
+| --- | --- | --- |
+| `huron-db` in Helm or `huron` in Kustomize | `HURON_DATABASE_URL` | PostgreSQL |
+| `huron-web-oidc` | `HURON_WEB_OIDC_CLIENT_SECRET` | Confidential web client |
+| `huron-sessions` | `HURON_WEB_SESSION_URL`, `HURON_WEB_SESSION_KEY` | Shared web sessions and sign-in keys |
+| `huron-cache` | `HURON_CACHE_URL` | Optional disposable API cache |
+| `huron-api-metrics` | `HURON_METRICS_TOKEN` | Optional API and worker scrapes |
+| `huron-web-metrics` | `HURON_WEB_METRICS_TOKEN` | Optional web scrapes |
+
+For shared sessions, set `web.sessions.provider: valkey` and `web.sessions.existingSecret: huron-sessions`.
+Generate 32 random bytes once and store the 64 hexadecimal digits as the session key.
+Keep it identical across replicas and rollouts. Replacing it invalidates existing sign-ins.
+The default timeout is 1,000 ms (`web.sessions.timeoutMs`). Use a dedicated durable Valkey service with `noeviction`.
+Use database zero and a TLS URL such as `rediss://user:password@huron-sessions:6379`.
+Deploy the disposable cache separately with its own ACL, memory limit and eviction policy.
+Set `config.cache.provider: valkey` and `cacheSecret: huron-cache` in Helm.
+For Kustomize, set `cache: {provider: valkey}` in `huron.yaml` and supply `huron-cache` to the scaled overlay.
+The default `disabled` and optional `local` providers require no cache Secret.
+
+Enable `networkPolicy.enabled` for the Helm ingress rules. Both overlays include ingress rules.
+Adapt the ingress and monitoring namespace lists to the cluster before rollout.
+Allow the web pods to contact the API. Only monitoring namespaces need worker port 9090.
+Use the matching bearer token to scrape each pod at `/metrics`. Keep the worker off public Routes.
+The API and web share their HTTP ports with metrics. Filter that path at the public ingress.
+Egress inherits the cluster policy unless you supply `networkPolicy.egress` rules in Helm.
+Include DNS, PostgreSQL, Valkey, identity, directory, telemetry, embedding and read-only storage endpoints as applicable.
+Account for the separate migration Job in a namespace with default-deny egress.
+
+### Replicas and connection budget
+
+Run one Uvicorn process per API pod. Keep a single fenced directory owner per storage profile.
+No API, web or indexing pod mounts NFS. Give readers separate credentials and a read-only mount.
+Include the owner, readers and maintenance jobs when reserving database connections.
+
+Enable the cluster resource metrics API before using the CPU autoscalers.
+In Helm, use `autoscaling` for the API and `web.autoscaling` for the web.
+Each accepts `enabled`, `minReplicas`, `maxReplicas` and `targetCPU` as a percentage of the requested CPU.
+The default range is 2–6 pods with a 70% target. Both autoscalers default to off.
+Adjust requests and limits under `resources`, `web.resources` and `worker.resources`.
+Use the two `disruptionBudget` switches to control the API and web budgets.
+Each permits one unavailable replica during eviction. A single replica cannot ensure availability.
+Pods spread across hostnames by default. Set `topologyKey` for another topology.
+Rolling updates allow one extra pod with no planned unavailability. Termination allows 45 seconds for shutdown.
+The in-memory web uses a replacement rollout and loses sessions on restart.
+For disposable tests, `config.store: memory` requires one API replica and at most one web replica.
+Disable both autoscalers and the worker. The API uses `Recreate` to prevent two independent stores from serving traffic together.
+Expect downtime and loss of all in-memory data and signing keys on restart.
+
+Set the store and pool size with `config.store` and `config.pool_size`.
+Helm rejects API `extraEnv` entries for `HURON_STORE`, `HURON_POOL_SIZE`, `HURON_CONFIG_FILE`, `WEB_CONCURRENCY` and `UVICORN_WORKERS` in any letter case.
+The Helm guard requires `database.maxConnections` for API autoscaling. Zero disables the check for fixed replicas.
+Set it to the real limit. Set `database.reservedConnections` to include all other clients and administrative slots.
+The default reserve of ten is only an example. The API uses `config.pool_size` connections per pod at most, ten by default.
+Use the following conservative budget for one rollout at a time.
+
+```text
+API     = (2 × maximum API replicas + 1) × pool_size
+workers = 2 × worker replicas + 1, or 0 when disabled
+total   = API + workers + 1 migration + reservedConnections
+```
+
+This allows an entire previous deployment to drain and one surge pod per service.
+For six API pods, eight connections each, one worker and ten reserved connections, the total is 118.
+The scaled example sets 120. The Kustomize overlays need the same manual calculation before application.
+
+The scaled examples request 500m CPU and 256 MiB per API pod, and 350m and 384 MiB per web pod.
+One local web process reached 308 MiB resident memory during a short 500-user trial.
+The scaled web limit is 768 MiB. Review the [local scaling report](../docs/proposals/scaling.md) before sizing a deployment.
+Validate these estimates with your session store, page sizes, connection latency and workload.
+Do not overlap releases. Recalculate with the larger old or new values on a downsize.
+Monitor pool waits, database activity and pending connections before raising either limit.
+
+### PgBouncer evaluation
+
+Start with direct asyncpg pools. Consider PgBouncer when many replicas hold idle connections.
+[Session pooling](https://www.pgbouncer.org/features.html) retains prepared statements and session state but keeps a backend for each connected client.
+Do not use statement pooling. Huron uses multi-statement transactions, row locks and transaction-scoped advisory locks.
+Discovery also sets transaction isolation and a local trigram threshold.
+
+For a transaction-pooling trial, start with `config.statement_cache_size: 0` on the API.
+The default is 100. The [asyncpg guidance](https://magicstack.github.io/asyncpg/current/faq.html) explains the prepared-statement failure mode.
+Only test caching after you verify protocol tracking with [max_prepared_statements](https://www.pgbouncer.org/config.html#max_prepared_statements).
+Keep migrations on a direct DSN via `migrate.existingSecret` using the same key as `database.key`.
+Use direct connections for storage services unless you verify their specific pool behavior.
+Repeat the race, search, rollback, reconnect and rollout tests against the selected pooler.
+Budget frontend clients and database backends separately. These examples do not certify a PgBouncer deployment.
 
 ## Signing-key rotation
 

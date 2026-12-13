@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import RuntimeDep
@@ -12,13 +13,16 @@ from huron.applications.api.routes.v1.endpoints import (
     catalogs,
     collections,
     discovery,
+    explorer,
     grants,
     namespaces,
     organizations,
     schemas,
     storage,
 )
-from huron.applications.api.routes.v1.schema.auth import CapabilitiesOut
+from huron.applications.api.routes.v1.schema.auth import CapabilitiesOut, WhoAmI
+from huron.applications.api.routes.v1.schema.common import Page
+from huron.applications.api.routes.v1.schema.organizations import OrganizationOut
 
 __all__ = ["router"]
 
@@ -27,6 +31,7 @@ for module in (
     auth,
     organizations,
     discovery,
+    explorer,
     grants,
     schemas,
     storage,
@@ -50,4 +55,20 @@ async def capabilities(actor: ActorDep, runtime: RuntimeDep) -> CapabilitiesOut:
         group_assignments=mode != "internal",
         user_assignments=mode != "oidc_groups",
         collection_files=bool(settings.raw_profiles),
+    )
+
+
+class ApplicationContext(BaseModel):
+    """The authenticated shell and the first page of visible organizations."""
+
+    whoami: WhoAmI
+    organizations: Page[OrganizationOut]
+
+
+@router.get("/context", tags=["deployment"])
+async def application_context(actor: ActorDep, runtime: RuntimeDep) -> ApplicationContext:
+    """Read the caller's current roles and visible organizations together."""
+    return ApplicationContext(
+        whoami=await auth.whoami(actor, runtime),
+        organizations=await organizations.list_organizations(actor, runtime.lake, limit=500),
     )

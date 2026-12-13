@@ -25,7 +25,9 @@ from huron.core.security.broker import (
     TokenIssuer,
     TokenVerifier,
 )
+from huron.pkg.cache import Cache
 from huron.pkg.clock import Clock, SystemClock
+from huron.pkg.metrics import Metrics
 
 __all__ = ["VERSION", "ClosableStore", "Runtime", "build_runtime"]
 
@@ -54,6 +56,8 @@ class Runtime:
     http: httpx.AsyncClient
     company: CompanyTokenVerifier
     groups: GroupDirectory | None
+    metrics: Metrics = field(default_factory=Metrics)
+    cache: Cache = field(default_factory=Cache)
     owns_http: bool = False
     declarations: Declarations = UNMANAGED
     _ring: KeyRing | None = field(default=None, repr=False)
@@ -104,6 +108,7 @@ class Runtime:
 
     async def close(self) -> None:
         """Release the store and the HTTP client the runtime created."""
+        await self.cache.close()
         await self.store.close()
         if self.owns_http:
             await self.http.aclose()
@@ -119,8 +124,10 @@ async def build_runtime(
 ) -> Runtime:
     """Connect the store, bootstrap the lake and assemble the runtime."""
     clock = clock or SystemClock()
+    metrics = Metrics()
+    cache = settings.cache.build(str(settings.instance_id), settings.cache_url, metrics)
     if store is None:
-        store = await _store(settings)
+        store = await _store(settings, metrics)
     declarations = settings.declarations
     lake_settings = LakeSettings(
         settings.platform_admin_group,
@@ -136,7 +143,11 @@ async def build_runtime(
         settings=settings,
         store=store,
         clock=clock,
-        lake=build_lake(store, clock, lake_settings),
+        lake=build_lake(
+            store, clock, lake_settings, search=settings.search.options(client, cache, metrics)
+        ),
+        cache=cache,
+        metrics=metrics,
         http=client,
         company=CompanyTokenVerifier(
             client,
@@ -180,9 +191,14 @@ def _report(result: BootstrapResult) -> None:
         )
 
 
-async def _store(settings: Settings) -> ClosableStore:
+async def _store(settings: Settings, metrics: Metrics) -> ClosableStore:
     if settings.store == "memory":
         return MemoryStore()
-    store = PostgresStore(settings.database_url, settings.pool_size)
+    store = PostgresStore(
+        settings.database_url,
+        settings.pool_size,
+        metrics=metrics,
+        statement_cache_size=settings.statement_cache_size,
+    )
     await store.connect()
     return store

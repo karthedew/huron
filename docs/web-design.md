@@ -1605,3 +1605,26 @@ Review version shows the resolved rules, changes and counts of direct uses of th
 Bind the review to the draft and the expected latest version. Require a new review after a conflict.
 Only Publish version writes a registry entry. No assignment, pin or child follows a publication automatically.
 New catalogs use the latest local huron-base or the platform default until adoption.
+
+## Shared sessions and compact reads
+
+**Accepted amendment (2026-12-12).** This update changes sections 3.1, 3.3–3.6, 4.1–4.2, 5 and 9.
+
+- The [web settings](../web/README.md#shared-sessions) select memory for one process or Valkey for multiple replicas.
+  Keep opaque session cookies, the 30-second expiry margin and the existing session caps.
+  Shared deployments use a dedicated primary and derive separate keys for OIDC transactions, session encryption and index names.
+  The hook loads each session once. It puts the credential in the request's private client and only user data in locals.
+  Session reads and readiness check write access atomically. A read-only store cannot authorize a stale session.
+  A store outage returns 503 on session reads and logout. Keep the cookie so the user can retry.
+  Replace a previous credential in the same mutation that accepts the new session.
+  An API 401 requires session deletion before the response reaches the browser.
+- The application layout requests `GET /api/v1/context`. Child loads can share its identity and first 500 visible organizations.
+  A write clears these reads. The next request checks access again.
+  The toolbar requests up to five matches from `GET /api/v1/search/suggestions`. Pass the browser's cancellation signal.
+  Ranked search can run alongside the catalog selector request. Existing exact text searches retain their scope and limits.
+- `GET /api/v1/catalogs/{catalog}/explorer` supplies the current catalog, up to 100 sibling choices and up to 50 root folders.
+  Append `/{parent}` for a folder. Each level retains its browse cursors and only the names of visible collections.
+  The web still limits requests to four concurrent levels. One failed folder does not block other folders.
+- Use `/healthz` for liveness and `/readyz` to check the configured session store.
+  The optional `/metrics` route requires a separate bearer secret. It exposes fixed operation names and aggregate counts only.
+  Forward valid version 00 `traceparent` headers to the API. Omit baggage and other client headers.

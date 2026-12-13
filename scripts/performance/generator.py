@@ -8,7 +8,9 @@ import os
 import platform
 import resource
 import shlex
+import ssl
 import sys
+import time
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Protocol
@@ -41,35 +43,75 @@ class Driver(Protocol):
 class Generator:
     """Keep all sessions in this process. No credentials cross the control channel."""
 
-    def __init__(self, stack: Stack, size: int, seed: int, accounts: dict[str, str], web: bool):
+    def __init__(
+        self,
+        stack: Stack,
+        size: int,
+        seed: int,
+        accounts: dict[str, str],
+        web: bool,
+        *,
+        population: int | None = None,
+    ):
         self.stack = stack
-        self.dataset = Dataset(size, seed)
+        self.dataset = Dataset(size, seed, population or len(accounts), stack.large_catalog)
         self.accounts = accounts
         self.web = web
         self.clients = AsyncExitStack()
         self.users: list[Session] = []
+        self._tls = ssl.create_default_context()
 
     async def login(self, count: int) -> dict[str, Any]:
         """Measure a fresh set of logins outside the load interval."""
         await self.clients.aclose()
         self.users = []
-        times = []
+        started = time.monotonic()
+        times: list[float] = []
         for index, (name, role) in enumerate(self.accounts.items()):
             if index == count:
                 break
             client = await self.clients.enter_async_context(
-                httpx.AsyncClient(timeout=TIMEOUT, trust_env=False)
+                httpx.AsyncClient(
+                    timeout=TIMEOUT,
+                    trust_env=False,
+                    verify=self._tls,
+                    limits=httpx.Limits(keepalive_expiry=3),
+                )
             )
             session = Session(
-                self.stack, self.dataset, self.web, index, name, role, client, Traffic()
+                self.stack,
+                self.dataset,
+                self.web,
+                int(name.removeprefix("perf")),
+                name,
+                role,
+                client,
+                Traffic(),
             )
-            times.append(await session.login())
-            if self.web:
-                self.clients.push_async_callback(
-                    client.post, self.stack.web + "/logout", headers={"origin": self.stack.web}
-                )
             self.users.append(session)
-        return {"sessions": len(times), **percentiles(times)}
+        for i in range(0, len(self.users), self.stack.login_batch):
+            group = self.users[i : i + self.stack.login_batch]
+            async with asyncio.TaskGroup() as tasks:
+                attempts = [tasks.create_task(user.login()) for user in group]
+            times.extend(task.result() for task in attempts)
+            if self.web:
+                self.clients.push_async_callback(self._logout, group)
+        return {
+            "sessions": len(times),
+            "seconds": time.monotonic() - started,
+            "peak_logins": min(len(times), self.stack.login_batch),
+            **percentiles(times),
+        }
+
+    async def _logout(self, group: list[Session]) -> None:
+        replies = await asyncio.gather(
+            *(
+                s.http.post(self.stack.web + "/logout", headers={"origin": self.stack.web})
+                for s in group
+            )
+        )
+        if any(r.status_code != 303 for r in replies):
+            raise Incorrect("web sign-out failed")
 
     async def run(self, step: Step | None, exhausted: Callable[[], bool]) -> dict[str, Any]:
         """Run the checks or a single timed interval."""
@@ -77,6 +119,9 @@ class Generator:
         if step is None:
             result = await baseline(self.users)
             result["race"] = await race(self.users)
+            by_role = {s.role: s for s in self.users}
+            if not self.web and "reader" in by_role and "admin" in by_role:
+                result["revoke_restore"] = await by_role["reader"].revocation(by_role["admin"])
         else:
             result = await exercise(step, self.users, exhausted)
         after = resource.getrusage(resource.RUSAGE_SELF)

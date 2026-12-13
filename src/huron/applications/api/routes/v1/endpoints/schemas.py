@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, status
 
 from huron.applications.api.authorization import ActorDep
-from huron.applications.api.dependencies import LakeDep
+from huron.applications.api.dependencies import LakeDep, RuntimeDep
 from huron.applications.api.routes.pagination import Cursor, Limit
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.applications.api.routes.v1.schema.schemas import SchemaIn, SchemaOut
@@ -69,10 +69,10 @@ async def get_schema(schema_id: uuid.UUID, actor: ActorDep, lake: LakeDep) -> Sc
 
 @router.get("/schemas/{schema_id}/resolved")
 async def get_resolved_schema(
-    schema_id: uuid.UUID, actor: ActorDep, lake: LakeDep
+    schema_id: uuid.UUID, actor: ActorDep, runtime: RuntimeDep
 ) -> dict[str, Any]:
     """The entry composed with everything it extends."""
-    return await lake.schemas.resolved(actor, schema_id)
+    return await runtime.lake.schemas.resolved(actor, schema_id, cache=runtime.cache)
 
 
 @router.post("/platform/schemas/validate")

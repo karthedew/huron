@@ -36,6 +36,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 # Where src/lib/server/docs.ts looks by default (HURON_WEB_DOCS_DIR is unset), relative to /app.
 COPY --from=docs-site /app/docs-site/dist ./docs-site/dist
-USER node
+# The node image assigns 1000 to node. Kubernetes can verify a numeric non-root user.
+USER 1000
 EXPOSE 3000
 CMD ["node", "build/index.js"]

@@ -46,6 +46,15 @@ collections = Table(
     Column("activated_at", DateTime(timezone=True), nullable=True),
     UniqueConstraint("namespace_id", "name"),
     CheckConstraint("state in ('draft', 'active', 'incomplete')", name="state"),
+    Index(None, "catalog_id", "identifier"),
+    # Keep name a column: Alembic reflects the collation as a column modifier.
+    Index(
+        "ix_collections_browse",
+        "namespace_id",
+        "name",
+        postgresql_ops={"name": 'COLLATE "C"'},
+        postgresql_include=["state"],
+    ),
     Index(None, "catalog_id", "state"),
     Index(
         "ix_collections_metadata",

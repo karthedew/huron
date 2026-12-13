@@ -6,7 +6,7 @@ import {
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
-	pageFixture,
+	projection,
 	problemResponse,
 	type FetchAnswer
 } from '$lib/testing/api-fixtures';
@@ -52,15 +52,18 @@ function catalogEvent(catalog = 'heliophysics') {
 	});
 }
 
-function routes(overrides: Record<string, FetchAnswer> = {}) {
-	return fakeApi({
-		'/catalogs/heliophysics': jsonResponse(HELIOPHYSICS),
-		'/catalogs?organization=helio&limit=100': jsonResponse(
-			pageFixture([HELIOPHYSICS, SPACE_WEATHER])
-		),
-		'/catalogs/heliophysics/namespaces?limit=50': jsonResponse(pageFixture([SOLAR_WIND])),
-		...overrides
+const projectionPath = '/catalogs/heliophysics/explorer';
+function explorer(more = false) {
+	return jsonResponse({
+		catalog: HELIOPHYSICS,
+		choices: [HELIOPHYSICS, SPACE_WEATHER],
+		more_catalogs: more,
+		root: projection([SOLAR_WIND])
 	});
+}
+
+function routes(overrides: Record<string, FetchAnswer> = {}) {
+	return fakeApi({ [projectionPath]: explorer(), ...overrides });
 }
 
 describe('/catalogs/[catalog] layout load', () => {
@@ -84,32 +87,20 @@ describe('/catalogs/[catalog] layout load', () => {
 		});
 	});
 
-	it('reads the catalog and the root together, and the catalogs once the organization is known', async () => {
-		let release = () => {};
-		const held = new Promise<void>((resolve) => (release = resolve));
-		const api = routes({
-			'/catalogs/heliophysics': async () => {
-				await held;
-				return jsonResponse(HELIOPHYSICS);
-			}
-		});
+	it('requests the catalog and explorer in a single read', async () => {
+		const api = routes();
 		vi.stubGlobal('fetch', api.fetch);
-		const loaded = load(catalogEvent().event);
-		await vi.waitFor(() => expect(api.calls).toHaveLength(2));
+		await load(catalogEvent().event);
 		expect(api.calls.map(({ url }) => new URL(url).pathname)).toEqual([
-			'/api/v1/catalogs/heliophysics',
-			'/api/v1/catalogs/heliophysics/namespaces'
+			'/api/v1/catalogs/heliophysics/explorer'
 		]);
-		release();
-		await loaded;
-		expect(api.calls).toHaveLength(3);
 	});
 
 	it('says when the organization has more catalogs than the explorer lists', async () => {
 		vi.stubGlobal(
 			'fetch',
 			routes({
-				'/catalogs?organization=helio&limit=100': jsonResponse(pageFixture([HELIOPHYSICS], 'c2'))
+				[projectionPath]: explorer(true)
 			}).fetch
 		);
 		const data = await load(catalogEvent().event);
@@ -120,8 +111,7 @@ describe('/catalogs/[catalog] layout load', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'/catalogs/exoplanets': problemResponse(404, 'NOT_FOUND'),
-				'/catalogs/exoplanets/namespaces?limit=50': problemResponse(404, 'NOT_FOUND')
+				'/catalogs/exoplanets/explorer': problemResponse(404, 'NOT_FOUND')
 			}).fetch
 		);
 		const outcome = await load(catalogEvent('exoplanets').event).catch((thrown: unknown) => thrown);
@@ -134,27 +124,22 @@ describe('/catalogs/[catalog] layout load', () => {
 		[500, 'INTERNAL', 500]
 	])('turns a %i %s into the %i page', async (status, code, expected) => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
-		vi.stubGlobal(
-			'fetch',
-			routes({ '/catalogs/heliophysics/namespaces?limit=50': problemResponse(status, code) }).fetch
-		);
+		vi.stubGlobal('fetch', routes({ [projectionPath]: problemResponse(status, code) }).fetch);
 		const outcome = await load(catalogEvent().event).catch((thrown: unknown) => thrown);
 		expect(isHttpError(outcome, expected)).toBe(true);
 	});
 
-	it('ends the session once when the catalog and the root both meet a 401', async () => {
+	it('ends the session once when the shared read meets a 401', async () => {
 		const { event, cookies, sessionId } = catalogEvent();
 		const api = fakeApi({
-			'/catalogs/heliophysics': () => problemResponse(401, 'TOKEN_INVALID'),
-			'/catalogs/heliophysics/namespaces?limit=50': () => problemResponse(401, 'TOKEN_INVALID')
+			[projectionPath]: () => problemResponse(401, 'TOKEN_INVALID')
 		});
 		vi.stubGlobal('fetch', api.fetch);
 		const outcome = await load(event).catch((thrown: unknown) => thrown);
 		expect(isRedirect(outcome) && outcome.location).toBe(
 			'/login?status=expired&returnTo=%2Fcatalogs%2Fheliophysics'
 		);
-		// Both reads have met the 401 by now; only the first found the cookie to delete.
-		await vi.waitFor(() => expect(api.calls).toHaveLength(2));
+		await vi.waitFor(() => expect(api.calls).toHaveLength(1));
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(sessionStore().user(sessionId)).toBeUndefined();
 		expect(cookies.writes.filter(({ name }) => name === 'huron_session')).toHaveLength(1);

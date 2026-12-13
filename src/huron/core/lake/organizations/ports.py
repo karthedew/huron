@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Sequence
 
     from huron.core.lake.organizations.models import Organization
+    from huron.core.security.rbac import Visibility
 
 __all__ = ["OrganizationStore"]
 
@@ -40,6 +41,12 @@ class OrganizationStore(Protocol):
 
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
+        ...
+
+    async def visible_catalog_counts(
+        self, ids: Collection[uuid.UUID], visible: Visibility
+    ) -> dict[uuid.UUID, int]:
+        """Count visible catalogs by requested organization, omitting zero counts."""
         ...
 
     async def catalog_count(self, organization_id: uuid.UUID) -> int:

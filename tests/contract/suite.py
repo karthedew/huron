@@ -8,102 +8,84 @@ import uuid
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
-from typing import Any
 
 import pytest
 
 from huron.core.lake.audit.models import Action, AuditEntry, ObjectType
-from huron.core.lake.catalogs.models import Catalog
-from huron.core.lake.collections.models import Collection, Search, State
+from huron.core.lake.collections.models import Search, State
 from huron.core.lake.discovery import Discovery, Query
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
-from huron.core.lake.namespaces.models import Namespace
-from huron.core.lake.organizations.models import Organization
-from huron.core.lake.schemas.models import SchemaEntry, SchemaUsage
+from huron.core.lake.schemas.models import SchemaIdentity, SchemaUsage
 from huron.core.lake.storage.models import Directory, Profile
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
-from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
+from huron.core.security.rbac import PLATFORM, Actor, Role, Scope, Visibility
 from huron.pkg.canonical import canonical_bytes
 from huron.pkg.errors import Conflict, Invalid
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import InvalidCursor
+from tests.support.catalog import catalog, collection, namespace, organization, schema, tree
 from tests.support.clock import START, frozen
 
 SHA = "f" * 64
 
 
-def organization(name: str = "helio") -> Organization:
-    return Organization(new_id(), name, name.title(), "", 1, START, "test")
-
-
-def schema(
-    org: uuid.UUID | None = None,
-    name: str = "huron-base",
-    version: int = 1,
-    extends: uuid.UUID | None = None,
-) -> SchemaEntry:
-    return SchemaEntry(new_id(), org, name, version, extends, {"type": "object"}, START, "test")
-
-
-def catalog(org: Organization, schema_id: uuid.UUID, name: str = "heliophysics") -> Catalog:
-    return Catalog(new_id(), org.id, name, name, "", schema_id, 1, START, "test")
-
-
-def namespace(
-    cat: Catalog, path: str, parent: Namespace | None = None, allowed: bool = True
-) -> Namespace:
-    return Namespace(
-        new_id(),
-        cat.id,
-        None if parent is None else parent.id,
-        path.rsplit(".", 1)[-1],
-        path,
-        allowed,
-        1,
-        START,
-        "test",
+async def test_ordered_views_include_exact_pins_counts_and_storage(uow: UnitOfWork) -> None:
+    """Both adapters use the same order, schema references and draft policy."""
+    org, cat, ns = await tree(uow)
+    other = catalog(org, cat.schema_id, "hidden")
+    pin = schema(org.id, "pin")
+    child = namespace(cat, f"{ns.path}.child", ns)
+    draft = collection(cat, ns, "draft", state=State.DRAFT)
+    huge = 2**100 + 1
+    first = replace(
+        collection(cat, ns, "a", metadata={"amount": huge}),
+        schema_id=pin.id,
+        schema_override={"amount": huge},
     )
-
-
-def collection(
-    cat: Catalog,
-    ns: Namespace,
-    name: str,
-    *,
-    state: State = State.ACTIVE,
-    metadata: dict[str, Any] | None = None,
-) -> Collection:
-    return Collection(
-        id=new_id(),
-        catalog_id=cat.id,
-        namespace_id=ns.id,
-        name=name,
-        identifier=f"{cat.name}.{ns.path}.{name}",
-        state=state,
-        version=1,
-        metadata=metadata or {"title": name},
-        schema_override=None,
-        created_at=START,
-        created_by="test",
-        updated_at=START,
-    )
-
-
-async def tree(uow: UnitOfWork) -> tuple[Organization, Catalog, Namespace]:
-    """Seed an organization, a base schema, a catalog and one namespace."""
-    org = organization()
-    base = schema()
-    cat = catalog(org, base.id)
-    ns = namespace(cat, "solar-wind")
+    second = collection(cat, child, "b")
+    visible = Visibility(False, frozenset({org.id}), frozenset({cat.id}))
     async with uow.transaction() as tx:
-        await tx.schemas.insert(base)
-        await tx.organizations.insert(org)
-        await tx.catalogs.insert(cat)
-        await tx.namespaces.insert(ns)
-    return org, cat, ns
+        await tx.catalogs.insert(other)
+        await tx.schemas.insert(pin)
+        await tx.namespaces.insert(child)
+        for row in [draft, first, second]:
+            await tx.collections.insert(row)
+        for uid, kind in [(cat.id, "catalog"), (ns.id, "namespace"), (first.id, "collection")]:
+            await tx.directories.insert(Directory(uid, org.id, cat.id, kind, "main", "sig", kind))
+        assert not await tx.grants.assignments([], None)
+        for granted in (cat, other):
+            await tx.grants.replace(Scope.catalog(granted.id), Role.READER, ["vis"], "seed")
+        assert set(await tx.grants.assignments(["vis"], new_id())) == {
+            (Scope.catalog(granted.id), Role.READER, org.id) for granted in (cat, other)
+        }
+        assert await tx.organizations.visible_catalog_counts([], visible) == {}
+        assert await tx.organizations.visible_catalog_counts([org.id], visible) == {org.id: 1}
+        full = replace(visible, managed_organization_ids=frozenset({org.id}))
+        assert await tx.organizations.visible_catalog_counts([org.id], full) == {org.id: 2}
+        assert not await tx.catalogs.views([])
+        assert not await tx.namespaces.views(cat, [], False)
+        assert not await tx.collections.views(cat, [])
+        catalogs = await tx.catalogs.views([other, replace(cat, schema_id=pin.id)])
+        assert [v.namespace_count for v in catalogs] == [0, 2]
+        assert [v.storage for v in catalogs] == [False, True]
+        assert catalogs[1].schema == pin.ref
+        rows = await tx.namespaces.views(cat, [child, ns], False)
+        assert [(r.collection_count, r.namespace_count, r.storage) for r in rows] == [
+            (1, 0, False),
+            (1, 1, True),
+        ]
+        assert (await tx.namespaces.views(cat, [ns], True))[0].collection_count == 2
+        assert await tx.collections.names(ns.id, {State.ACTIVE}, None, 1) == ["a"]
+        assert await tx.collections.names(ns.id, set(State), "a", 1) == ["draft"]
+        assert await tx.collections.names(ns.id, set(), None, 10) == []
+        collections = await tx.collections.views(cat, [second, first])
+        assert [v.namespace_path for v in collections] == [child.path, ns.path]
+        assert [v.schema.id for v in collections] == [cat.schema_id, pin.id]
+        assert [v.storage for v in collections] == [None, "pending"]
+        assert collections[1].collection == first
 
 
 async def test_direct_grants_are_idempotent_and_independent_of_groups(uow: UnitOfWork) -> None:
@@ -353,6 +335,9 @@ async def test_schemas(uow: UnitOfWork) -> None:
             await tx.schemas.insert(entry)
     async with uow.transaction() as tx:
         assert await tx.schemas.get(entries[0].id) == entries[0]
+        assert await tx.schemas.identity(entries[1].id) == SchemaIdentity(entries[1].id, org.id, 2)
+        assert await tx.schemas.identity(base.id) == SchemaIdentity(base.id, None, base.version)
+        assert await tx.schemas.identity(new_id()) is None
         latest = await tx.schemas.latest(org.id, "b")
         assert latest is not None and latest.version == 2
         assert await tx.schemas.latest(org.id, "zzz") is None
@@ -653,3 +638,52 @@ async def test_directories_are_durable_exclusive_and_transactional(uow: UnitOfWo
         row = await tx.directories.get(cat.id, lock=True)
         assert row and row.path == "helio/heliophysics" and row.parents == (2**63 + 7,)
         assert row == await tx.directories.pending(profile)
+
+
+async def test_discovery_isolates_names_titles_drafts_and_cursors(uow: UnitOfWork) -> None:
+    """Both adapters normalize words, restrict spelling and protect each page."""
+    org, cat, ns = await tree(uow)
+    reader = Actor("reader", "Reader", frozenset({"team"}))
+    other = catalog(org, cat.schema_id, "private")
+    hidden = namespace(other, "secret")
+    first = collection(cat, ns, "a", metadata={"title": "Café α-ray", "description": "Infrared"})
+    second = collection(cat, ns, "b", metadata={"title": "Café β-ray", "keywords": ["Nadir"]})
+    draft = collection(cat, ns, "c", state=State.DRAFT, metadata={"title": "Café γ-ray"})
+    async with uow.transaction() as tx:
+        await tx.catalogs.insert(other)
+        await tx.namespaces.insert(hidden)
+        await tx.grants.replace(Scope.catalog(cat.id), Role.READER, ["team"], "admin")
+        for record in [first, second, draft, collection(other, hidden, "quarantine")]:
+            await tx.collections.insert(record)
+    search = Discovery(uow)
+    for term in ["café", "CAFE\u0301", "ray café"]:
+        results = await search.suggest(reader, org.name, term)
+        assert [item.id for item in results.items] == [first.id, second.id]
+        assert all(not item.excerpt for item in results.items)
+        assert results.next_cursor is results.suggestion is None
+    for term in ["infrare", "nadir", "quarant", "cafeet", "γ"]:
+        assert not (await search.suggest(reader, org.name, term)).items
+    partial_path = await search.suggest(reader, org.name, f"{cat.name}.solar-")
+    assert [(hit.id, hit.reason) for hit in partial_path.items] == [
+        (ns.id, "Name"),
+        (first.id, "Name"),
+        (second.id, "Name"),
+    ]
+    assert not (await search.search(reader, Query(org.name, "quarantien"))).suggestion
+    for term in ["infrared", "nadir", "α", "β"]:
+        assert len((await search.search(reader, Query(org.name, term))).items) == 1
+    query = Query(org.name, "café")
+    page = await search.search(reader, query, limit=1)
+    assert page.next_cursor
+    async with uow.transaction() as tx:
+        await tx.collections.update(replace(draft, version=2, metadata={"title": "Distant"}))
+    more = await search.search(reader, query, page.next_cursor, 1)
+    assert more.items[0].id == second.id and more.next_cursor is None
+    async with uow.transaction() as tx:
+        await tx.collections.update(replace(first, version=2, metadata={"title": "Distant"}))
+    with pytest.raises(InvalidCursor):
+        await search.search(reader, query, page.next_cursor, 1)
+    assert (await search.suggest(reader, org.name, "dis")).items[0].id == first.id
+    async with uow.transaction() as tx:
+        await tx.collections.delete(first.id)
+    assert not (await search.suggest(reader, org.name, "dis")).items

@@ -360,18 +360,21 @@ example, from the repository root:
   the `HURON_COMPANY_ISSUER` of the API, byte for byte. The optional settings are
   `HURON_WEB_OIDC_SCOPES`, `HURON_WEB_OIDC_LOGOUT` and `HURON_WEB_API_TIMEOUT_MS`.
   [web/.env.example](../web/.env.example) explains each setting.
-- **The client secret** is the only secret of the web. Keep it in a Secret, never in a ConfigMap
-  or in the image.
+- Keep the OIDC client secret, shared session credentials and metrics token in Secrets.
+  Do not put them in the image or ConfigMap.
 - **`ORIGIN`** is the exact public origin that browsers use, such as
   `https://huron-web.apps.example.org`. The redirect URIs come from it. On https, it also makes
   every cookie `Secure`, with the `__Host-` prefix. A proxy in front of the web must pass the
   `Origin` header through. If it does not, sign-out answers 403.
-- **One replica, or sticky sessions.** Sessions are in the memory of the process. The process seals
-  the sign-ins in progress with a key that it makes for itself. Another replica can use neither.
-  A restart or an out-of-memory kill signs out every user.
+- **Single replica.** The default web process stores sessions and sign-in keys in memory.
+  A restart signs out every user.
+- **Multiple replicas.** Set `HURON_WEB_SESSION_PROVIDER=valkey`.
+  Give every replica the same `HURON_WEB_SESSION_URL` and `HURON_WEB_SESSION_KEY`.
+  Use a dedicated Valkey instance with eviction disabled. Keep the key stable during upgrades.
+  See the [deployment examples](../deploy/README.md#scaling-the-services).
 - **Compression** of `text/html` and `application/json` belongs at the Route, the ingress or the
   reverse proxy. The server compresses only its static assets.
-- `/healthz` answers without a session, for probes.
+- Use `/healthz` for liveness and `/readyz` for readiness.
 
 ## First steps after deployment
 
@@ -430,3 +433,60 @@ compose project with a fresh database. It signs in as development users, creates
 publishes, searches and deletes a collection record. It removes the project and its temporary database afterwards.
 
 The script needs the ports of `make app` and `make up`. Stop both first with `make down`.
+
+## Performance settings and monitoring
+
+Use the existing service YAML file for non-secret settings. Environment variables take precedence.
+Set a complete JSON object for `HURON_CACHE` or `HURON_SEARCH`.
+Keep database URLs, Valkey URLs, session keys and scrape credentials in Secrets.
+The [deployment guide](../deploy/README.md#scaling-the-services) covers replica limits and connection budgets.
+Use the [monitoring guide](../deploy/monitoring/README.md) for Prometheus, Grafana and tracing.
+
+```yaml
+pool_size: 10
+statement_cache_size: 100
+cache:
+  provider: disabled
+  ttl_seconds: 300
+  entries: 512
+  max_bytes: 262144
+  pool_size: 4
+  timeout_seconds: 0.05
+search:
+  fuzzy: true
+  ranking: lexical
+  endpoint: null
+  model: ""
+  dimensions: 384
+  min_similarity: 0.5
+  rrf_k: 60
+  timeout_seconds: 0.25
+```
+
+These are the defaults. Use PostgreSQL 16 with pg_trgm for the persistent store.
+Apply Alembic migrations before routing traffic. Migration 0006 installs pg_trgm and builds the search projection.
+Allow space for indexes, temporary files and write-ahead logs. Rehearse the migration on a separate copy.
+Schedule a maintenance window for the backfill. Readiness requires the projection and queue tables.
+
+- `pool_size` limits connections per API process. `statement_cache_size` controls asyncpg prepared statements per connection.
+- `cache.provider` accepts `disabled`, `local` and `valkey`. The local store evicts the least recently used entry at capacity.
+  `entries` limits the local store. `max_bytes` limits each serialized value. `ttl_seconds` limits its lifetime.
+  In Valkey mode, supply `HURON_CACHE_URL` as `rediss://user:password@host:6379`.
+  Use `redis://` only on a trusted private transport. Select a dedicated standalone primary and database zero.
+  Configure a memory limit and an eviction policy for this disposable store.
+  The client bounds concurrent connections by `cache.pool_size`. Its timeout covers waiting, connection, authentication and command execution.
+- The cache shares immutable resolved schema documents and query embeddings.
+  Schema reads check current permissions before each lookup. A new version has a new key.
+  Embedding keys include the endpoint, model version, dimensions and input digest.
+  Requests for one key share a fill within a process. Other replicas can fill the same key concurrently.
+  Timeouts and connection failures bypass the cache. No response cache holds tokens, role decisions, suggestions or search pages.
+- For hybrid search, set `ranking` to `hybrid`, configure the internal endpoint and model, and enable pgvector and the worker.
+  The [indexing guide](proposals/indexed-search.md) describes the service contract, reindexing, thresholds and failure modes.
+  Keep default lexical ranking to run without the worker or an embedding service.
+- Web session storage is independent of caching and search. One replica can use the default memory store.
+  Set `HURON_WEB_SESSION_PROVIDER=valkey` for multiple replicas.
+  Use a dedicated primary with no eviction and a separate `HURON_WEB_SESSION_URL`.
+  Share one secret `HURON_WEB_SESSION_KEY` of 64 random hexadecimal digits across all replicas.
+  `HURON_WEB_SESSION_TIMEOUT_MS` defaults to 1000.
+  Keep the key and the store stable through rolling upgrades. Replacing the key invalidates sessions and pending sign-ins.
+  A session-store outage makes the web service unavailable. It never switches to an empty local store.

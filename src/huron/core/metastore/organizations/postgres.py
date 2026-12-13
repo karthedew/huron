@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Collection, Sequence
 
+    from huron.core.security.rbac import Visibility
 
 __all__ = ["PostgresOrganizations"]
 
@@ -82,6 +83,24 @@ class PostgresOrganizations:
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
         await self._db.execute("delete from huron.organizations where id = $1", organization_id)
+
+    async def visible_catalog_counts(
+        self, ids: Collection[uuid.UUID], visible: Visibility
+    ) -> dict[uuid.UUID, int]:
+        """Count visible catalogs by requested organization, omitting zero counts."""
+        if not ids:
+            return {}
+        rows = await self._db.fetch(
+            """select organization_id, count(*) as total
+               from huron.catalogs where organization_id = any($1::uuid[])
+                 and ($2 or organization_id = any($3::uuid[]) or id = any($4::uuid[]))
+               group by organization_id""",
+            list(ids),
+            visible.everything,
+            list(visible.managed_organization_ids),
+            list(visible.catalog_ids),
+        )
+        return {row["organization_id"]: row["total"] for row in rows}
 
     async def catalog_count(self, organization_id: uuid.UUID) -> int:
         """How many catalogs the organization has."""

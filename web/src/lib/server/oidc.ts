@@ -13,7 +13,9 @@ import { CookieJar, TRANSACTION_MAX_AGE_SECONDS, transactionCookieBase } from '.
 import { HuronApiError, exchange } from './huron-api';
 import { isJsonObject, parseJson } from './json';
 import { loginPath, safeReturnTo } from './return-to';
-import { SessionError, sessionStore, type SessionStore } from './sessions';
+import { SessionError, type SessionBackend, type CreatedSession } from './sessions';
+import { sessionKey, sessionsFor } from './session-provider';
+import { SessionUnavailable } from './valkey';
 
 export const SIGN_IN_ERROR_CODES = [
 	'state_mismatch',
@@ -110,8 +112,11 @@ declare global {
 	var huronWebTransactionKey: Uint8Array | undefined;
 }
 
-/** The sealer of this process, with a random key made at first use. */
-export function transactionSealer(): TransactionSealer {
+/** Replicas share the OIDC key. A memory-only process creates its own key at first use. */
+export function transactionSealer(config: Config): TransactionSealer {
+	if (config.sessions.provider === 'valkey') {
+		return new TransactionSealer(sessionKey(config.sessions.key, 'oidc'));
+	}
 	globalThis.huronWebTransactionKey ??= randomBytes(32);
 	return new TransactionSealer(globalThis.huronWebTransactionKey);
 }
@@ -348,7 +353,7 @@ export interface AuthDependencies {
 	config: Config;
 	oidc: OidcClient;
 	sealer: TransactionSealer;
-	sessions: SessionStore;
+	sessions: SessionBackend;
 	exchange: (companyToken: string) => Promise<ExchangeOut>;
 	now: () => number;
 }
@@ -364,7 +369,7 @@ export interface AuthRequest {
 let production: { config: Config; oidc: OidcClient } | undefined;
 
 /** The dependencies of this process. */
-export function authDependencies(): AuthDependencies {
+export function authDependencies(traceparent?: string | null): AuthDependencies {
 	const config = getConfig();
 	if (production?.config !== config) {
 		production = {
@@ -375,10 +380,14 @@ export function authDependencies(): AuthDependencies {
 	return {
 		config,
 		oidc: production.oidc,
-		sealer: transactionSealer(),
-		sessions: sessionStore(),
+		sealer: transactionSealer(config),
+		sessions: sessionsFor(config),
 		exchange: (companyToken) =>
-			exchange(companyToken, { baseUrl: config.apiUrl, timeoutMs: config.exchangeTimeoutMs }),
+			exchange(companyToken, {
+				baseUrl: config.apiUrl,
+				timeoutMs: config.exchangeTimeoutMs,
+				traceparent
+			}),
 		now: Date.now
 	};
 }
@@ -455,9 +464,7 @@ export async function finishSignIn(request: AuthRequest, deps: AuthDependencies)
 			nowSeconds
 		});
 		const exchanged = await exchangeIdToken(deps, idToken);
-		const previous = jar.session();
-		if (previous !== undefined) deps.sessions.delete(previous);
-		const session = createSession(deps.sessions, exchanged);
+		const session = await createSession(deps.sessions, exchanged, jar.session());
 		jar.setSession(session.id, session.maxAgeSeconds);
 	} catch (failure) {
 		return failedSignIn(failure, returnTo);
@@ -470,7 +477,7 @@ export async function signOut(request: AuthRequest, deps: AuthDependencies): Pro
 	const origin = publicOrigin(deps.config, request.url);
 	const jar = new CookieJar(request.cookies, origin);
 	const sessionId = jar.session();
-	if (sessionId !== undefined) deps.sessions.delete(sessionId);
+	if (sessionId !== undefined) await deps.sessions.delete(sessionId);
 	jar.deleteSession();
 	const signedOut = loginPath({ status: 'signed-out' });
 	if (!deps.config.oidc.logout) return signedOut;
@@ -526,18 +533,22 @@ async function exchangeIdToken(deps: AuthDependencies, idToken: string): Promise
 	}
 }
 
-function createSession(
-	sessions: SessionStore,
-	exchanged: ExchangeOut
-): { id: string; maxAgeSeconds: number } {
+async function createSession(
+	sessions: SessionBackend,
+	exchanged: ExchangeOut,
+	previousId?: string
+): Promise<CreatedSession> {
 	try {
-		return sessions.create({
-			huronToken: exchanged.huron_token,
-			tokenExpiresAt: exchanged.expires_at,
-			subject: exchanged.subject,
-			name: exchanged.name,
-			groups: exchanged.groups
-		});
+		return await sessions.create(
+			{
+				huronToken: exchanged.huron_token,
+				tokenExpiresAt: exchanged.expires_at,
+				subject: exchanged.subject,
+				name: exchanged.name,
+				groups: exchanged.groups
+			},
+			previousId
+		);
 	} catch (failure) {
 		if (failure instanceof SessionError) {
 			throw new SignInError('service_unavailable', `no session: ${failure.message}`);
@@ -550,6 +561,8 @@ function failedSignIn(failure: unknown, returnTo: string): string {
 	let signIn: SignInError;
 	if (failure instanceof SignInError) {
 		signIn = failure;
+	} else if (failure instanceof SessionUnavailable) {
+		signIn = new SignInError('service_unavailable', 'could not save the session');
 	} else {
 		console.error('huron-web sign-in failed unexpectedly', failure);
 		signIn = new SignInError('service_unavailable', 'unexpected failure');

@@ -29,6 +29,12 @@ class GrantReader(Protocol):
         """The groups granted each role exactly at ``scope``."""
         ...
 
+    async def assignments(
+        self, groups: Iterable[str], user_id: uuid.UUID | None
+    ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
+        """Read direct and group roles with the owning organization of each catalog."""
+        ...
+
     async def enclosing(self, scope: Scope) -> Sequence[Scope]:
         """``scope`` and every scope enclosing it, innermost first, ending with the platform."""
         ...

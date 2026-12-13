@@ -17,7 +17,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -25,6 +33,8 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
+from huron.applications.api.caching import CacheSettings
+from huron.applications.api.search import SearchSettings
 from huron.applications.storage.volume import Volume
 from huron.core.lake.organizations.declarations import Declarations, DeclaredOrganization
 from huron.core.lake.organizations.models import OrganizationGroups
@@ -195,7 +205,13 @@ class Settings(BaseSettings):
     groups_pointer: str | None = None
     platform_admin_group: str = ""
     platform_admin_user_id: uuid.UUID | None = None
-    pool_size: int = 10
+    pool_size: int = Field(10, ge=1)
+    statement_cache_size: int = Field(100, ge=0)
+    search: SearchSettings = SearchSettings()
+    cache: CacheSettings = CacheSettings()
+    cache_url: SecretStr = SecretStr("")
+    metrics_token: SecretStr = SecretStr("")
+
     log_level: LogLevel = "INFO"
     organizations: list[OrganizationEntry] | None = None
 

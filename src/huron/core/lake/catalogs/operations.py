@@ -117,8 +117,9 @@ class Catalogs:
                 else (visible.managed_organization_ids, visible.catalog_ids)
             )
             rows = await tx.catalogs.list(owner_id, filters, after, size + 1, ordering)
-            views = [await _view(tx, catalog) for catalog in rows]
-        return ordering.page(views, size, lambda view: view.catalog)
+            page = ordering.page(rows, size, lambda catalog: catalog)
+            views = await tx.catalogs.views(page.items)
+        return Page(views, page.next_cursor)
 
     async def update(
         self,
@@ -251,14 +252,4 @@ class Catalogs:
 
 
 async def _view(tx: Transaction, catalog: Catalog) -> CatalogView:
-    organization = await tx.organizations.get(catalog.organization_id)
-    schema = await tx.schemas.get(catalog.schema_id)
-    assert organization is not None and schema is not None
-    count = await tx.catalogs.namespace_count(catalog.id)
-    return CatalogView(
-        catalog,
-        organization.name,
-        schema.ref,
-        count,
-        await tx.directories.get(catalog.id) is not None,
-    )
+    return (await tx.catalogs.views([catalog]))[0]
