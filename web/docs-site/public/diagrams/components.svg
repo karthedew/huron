@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="584" viewBox="0 0 720 584" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="648" viewBox="0 0 720 648" role="img" aria-labelledby="title desc">
   <title id="title">Huron components</title>
-  <desc id="desc">The CLI and web use the catalog API. The API verifies company tokens and optionally reads LDAP groups. The API can use a read-only service for downloads. Writers copy directly over NFS.</desc>
+  <desc id="desc">Web replicas share sessions through Valkey. The CLI and web use the API. Each API process pools PostgreSQL connections and can use a separate cache. The API checks company tokens and can read directory groups. Downloads go through a private reader. Writers copy directly to NFS.</desc>
   <style>
     svg { --panel: #f5f8f8; --card: #ffffff; --ink: #18282c; --muted: #4e6269; --border: #b4c7c9; --accent: #00766a; --tint: #e2faf6; font-family: system-ui, sans-serif; }
     .panel { fill: var(--panel); stroke: var(--border); }
@@ -10,8 +10,7 @@
     .arrow { fill: var(--accent); }
     text { fill: var(--ink); text-anchor: middle; font-size: 17px; font-weight: 600; }
     .heading { fill: var(--accent); text-anchor: start; font-size: 13px; letter-spacing: 1.4px; }
-    .detail { fill: var(--muted); font-size: 12px; font-weight: 400; }
-    .note { fill: var(--muted); font-size: 13px; font-weight: 400; text-anchor: start; }
+    .detail { fill: var(--muted); font-size: 13px; font-weight: 400; }
     @media (prefers-color-scheme: dark) {
       svg { --panel: #1b2029; --card: #242b36; --ink: #edf4f5; --muted: #bacbd0; --border: #52616c; --accent: #8ff0e2; --tint: #0e3834; }
     }
@@ -24,50 +23,72 @@
       <path class="arrow" d="M 1 1 L 9 5 L 1 9 Z" />
     </marker>
   </defs>
-  <rect class="panel" x="8" y="8" width="704" height="220" rx="16" />
-  <text class="heading" x="28" y="40">01 · CATALOG REQUESTS</text>
-  <path class="edge" d="M 160 106 H 202" />
-  <path class="edge" d="M 336 106 H 378" />
-  <path class="edge" d="M 512 106 H 554" />
-  <path class="edge" d="M 336 174 H 358 V 124 H 378" />
-  <rect class="card" x="28" y="76" width="132" height="60" rx="10" />
-  <text x="94" y="102">Browser</text>
-  <text class="detail" x="94" y="121">Session cookie</text>
-  <rect class="card" x="204" y="76" width="132" height="60" rx="10" />
-  <text x="270" y="102">Huron web</text>
-  <text class="detail" x="270" y="121">Read and change</text>
-  <rect class="card" x="204" y="152" width="132" height="44" rx="10" />
-  <text x="270" y="180">Huron CLI</text>
-  <rect class="primary" x="380" y="76" width="132" height="60" rx="10" />
-  <text x="446" y="102">Huron API</text>
-  <text class="detail" x="446" y="121">Roles and records</text>
-  <rect class="card" x="556" y="76" width="128" height="60" rx="10" />
-  <text x="620" y="102">PostgreSQL</text>
-  <text class="detail" x="620" y="121">Catalog of record</text>
-  <text class="note" x="28" y="214">Both clients use HTTPS. The API can stream downloads through a private reader.</text>
-  <rect class="panel" x="8" y="248" width="704" height="148" rx="16" />
-  <text class="heading" x="28" y="280">02 · IDENTITY AT TOKEN EXCHANGE</text>
-  <path class="edge" d="M 292 340 H 214" />
-  <path class="edge" d="M 428 340 H 506" />
-  <text class="detail" x="252" y="325">Verify token</text>
-  <text class="detail" x="468" y="325">Read groups</text>
-  <rect class="card" x="28" y="310" width="184" height="60" rx="10" />
-  <text x="120" y="336">Company OIDC</text>
-  <text class="detail" x="120" y="355">Identity provider</text>
-  <rect class="primary" x="292" y="310" width="136" height="60" rx="10" />
-  <text x="360" y="336">Huron API</text>
-  <text class="detail" x="360" y="355">Issues Huron tokens</text>
-  <rect class="card" x="508" y="310" width="176" height="60" rx="10" />
-  <text x="596" y="336">Group directory</text>
-  <text class="detail" x="596" y="355">Optional LDAP groups</text>
-  <rect class="panel" x="8" y="416" width="704" height="152" rx="16" />
-  <text class="heading" x="28" y="450">03 · DIRECT COPIES</text>
-  <path class="edge" d="M 212 508 H 506" />
-  <text class="detail" x="360" y="494">Writer permissions</text>
-  <rect class="card" x="28" y="478" width="184" height="60" rx="10" />
-  <text x="120" y="504">Writer client</text>
-  <text class="detail" x="120" y="523">NFS group</text>
-  <rect class="primary" x="508" y="478" width="176" height="60" rx="10" />
-  <text x="596" y="504">Raw storage</text>
-  <text class="detail" x="596" y="523">Bytes and permissions</text>
+  <g>
+    <rect class="panel" x="8" y="8" width="704" height="236" rx="16" />
+    <text class="heading" x="28" y="40">01 · CATALOG REQUESTS</text>
+    <path class="edge" d="M 160 97 H 202" />
+    <path class="edge" d="M 336 97 H 378" />
+    <path class="edge" d="M 512 97 H 554" />
+    <path class="edge" d="M 270 128 V 160" />
+    <path class="edge" d="M 446 162 V 130" />
+    <path class="edge" d="M 512 112 H 534 V 193 H 554" />
+    <rect class="card" x="28" y="66" width="132" height="62" rx="10" />
+    <text x="94" y="93">Browser</text>
+    <text class="detail" x="94" y="113">Session cookie</text>
+    <rect class="card" x="204" y="66" width="132" height="62" rx="10" />
+    <text x="270" y="93">Huron web</text>
+    <text class="detail" x="270" y="113">Web replicas</text>
+    <rect class="primary" x="380" y="66" width="132" height="62" rx="10" />
+    <text x="446" y="93">Huron API</text>
+    <text class="detail" x="446" y="113">Connection pool</text>
+    <rect class="card" x="556" y="66" width="136" height="62" rx="10" />
+    <text x="624" y="93">PostgreSQL</text>
+    <text class="detail" x="624" y="113">Catalog and index</text>
+    <rect class="card" x="204" y="162" width="132" height="62" rx="10" />
+    <text x="270" y="189">Valkey</text>
+    <text class="detail" x="270" y="209">Shared sessions</text>
+    <rect class="card" x="380" y="162" width="132" height="62" rx="10" />
+    <text x="446" y="189">Huron CLI</text>
+    <text class="detail" x="446" y="209">Huron token</text>
+    <rect class="card" x="556" y="162" width="136" height="62" rx="10" />
+    <text x="624" y="189">API cache</text>
+    <text class="detail" x="624" y="209">Local or Valkey</text>
+  </g>
+  <g>
+    <rect class="panel" x="8" y="264" width="704" height="148" rx="16" />
+    <text class="heading" x="28" y="296">02 · IDENTITY AT TOKEN EXCHANGE</text>
+    <path class="edge" d="M 280 353 H 206" />
+    <path class="edge" d="M 440 353 H 514" />
+    <rect class="card" x="28" y="322" width="176" height="62" rx="10" />
+    <text x="116" y="349">Company OIDC</text>
+    <text class="detail" x="116" y="369">Identity provider</text>
+    <rect class="primary" x="280" y="322" width="160" height="62" rx="10" />
+    <text x="360" y="349">Huron API</text>
+    <text class="detail" x="360" y="369">Issues Huron tokens</text>
+    <rect class="card" x="516" y="322" width="176" height="62" rx="10" />
+    <text x="604" y="349">Group directory</text>
+    <text class="detail" x="604" y="369">Optional LDAP groups</text>
+    <text class="detail" x="242" y="341">Get keys</text>
+    <text class="detail" x="478" y="341">Get groups</text>
+  </g>
+  <g>
+    <rect class="panel" x="8" y="432" width="704" height="208" rx="16" />
+    <text class="heading" x="28" y="464">03 · FILE ACCESS</text>
+    <path class="edge" d="M 204 517 H 278" />
+    <path class="edge" d="M 440 517 H 478 V 560 H 514" />
+    <path class="edge" d="M 204 595 H 478 V 578 H 514" />
+    <rect class="primary" x="28" y="486" width="176" height="62" rx="10" />
+    <text x="116" y="513">Huron API</text>
+    <text class="detail" x="116" y="533">Downloads</text>
+    <rect class="card" x="280" y="486" width="160" height="62" rx="10" />
+    <text x="360" y="513">File reader</text>
+    <text class="detail" x="360" y="533">Read-only mount</text>
+    <rect class="card" x="516" y="538" width="176" height="62" rx="10" />
+    <text x="604" y="565">Raw storage</text>
+    <text class="detail" x="604" y="585">NFS permissions</text>
+    <rect class="card" x="28" y="564" width="176" height="62" rx="10" />
+    <text x="116" y="591">Writer client</text>
+    <text class="detail" x="116" y="611">NFS group</text>
+    <text class="detail" x="347" y="583">Direct copies</text>
+  </g>
 </svg>

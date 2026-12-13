@@ -286,7 +286,8 @@ without a scope flag. `huron get user-grants --platform` lists platform assignme
 
 ### Adding an organization
 
-Add an entry under `organizations`. Deploy it with `helm upgrade` or `oc apply -k deploy/openshift`.
+Add an entry under `organizations`. For Helm, use `helm upgrade` with the current values.
+For Kustomize, use `oc apply -k` with the same base or overlay as the current deployment.
 The new organization and its declared groups become available when the API restarts.
 
 ### Logging
@@ -343,7 +344,8 @@ The API mounts no share in either one. On the first start, the service does thes
 
 The web app (`web/`) is an optional browser client for catalog management. Build its image
 from `web/Containerfile` (Node, a non-root user, port 3000) and run it next to the API. The Helm
-chart can deploy it (off by default). The Kustomize base does not deploy it.
+chart can deploy it (off by default). The Kustomize base omits the web.
+The `scaled` and `hybrid` overlays include it.
 
 The image also holds this documentation as a website at `<ORIGIN>/docs/`, without sign-in. The
 image builds the website from `docs/`. Give that directory as the build context `docs`. For
@@ -357,8 +359,9 @@ example, from the repository root:
   audience mapper on the ID token.
 - **Settings** are environment variables: `ORIGIN`, `HURON_API_URL`, `HURON_WEB_OIDC_ISSUER`,
   `HURON_WEB_OIDC_CLIENT_ID` and `HURON_WEB_OIDC_CLIENT_SECRET`. `HURON_WEB_OIDC_ISSUER` must be
-  the `HURON_COMPANY_ISSUER` of the API, byte for byte. The optional settings are
+  the `HURON_COMPANY_ISSUER` of the API, byte for byte. Optional settings include
   `HURON_WEB_OIDC_SCOPES`, `HURON_WEB_OIDC_LOGOUT` and `HURON_WEB_API_TIMEOUT_MS`.
+  See [Performance settings and monitoring](#performance-settings-and-monitoring) for session and metrics settings.
   [web/.env.example](../web/.env.example) explains each setting.
 - Keep the OIDC client secret, shared session credentials and metrics token in Secrets.
   Do not put them in the image or ConfigMap.
@@ -439,8 +442,8 @@ The script needs the ports of `make app` and `make up`. Stop both first with `ma
 Use the existing service YAML file for non-secret settings. Environment variables take precedence.
 Set a complete JSON object for `HURON_CACHE` or `HURON_SEARCH`.
 Keep database URLs, Valkey URLs, session keys and scrape credentials in Secrets.
-The [deployment guide](../deploy/README.md#scaling-the-services) covers replica limits and connection budgets.
-Use the [monitoring guide](../deploy/monitoring/README.md) for Prometheus, Grafana and tracing.
+Check the [connection budget](architecture.md#database-connections) before you change replica limits.
+The [deployment guide](../deploy/README.md#scaling-the-services) gives the Helm and Kustomize settings.
 
 ```yaml
 pool_size: 10
@@ -467,8 +470,9 @@ search:
 
 These are the defaults. Use PostgreSQL 16 with pg_trgm for the persistent store.
 Apply Alembic migrations before routing traffic. Migration 0006 installs pg_trgm and builds the search projection.
-Allow space for indexes, temporary files and write-ahead logs. Rehearse the migration on a separate copy.
-Schedule a maintenance window for the backfill. Readiness requires the projection and queue tables.
+Migration 0007 adds indexes for namespace and collection lists.
+Allow space for indexes, temporary files and write-ahead logs. Rehearse the upgrade on a separate copy.
+Schedule a maintenance window for the backfill and index creation. Readiness requires the projection and queue tables.
 
 - `pool_size` limits connections per API process. `statement_cache_size` controls asyncpg prepared statements per connection.
 - `pool_min_size` sets the number of connections to open at startup. Use a value from 1 through `pool_size`.
@@ -497,4 +501,18 @@ Schedule a maintenance window for the backfill. Readiness requires the projectio
   Share one secret `HURON_WEB_SESSION_KEY` of 64 random hexadecimal digits across all replicas.
   `HURON_WEB_SESSION_TIMEOUT_MS` defaults to 1000.
   Keep the key and the store stable through rolling upgrades. Replacing the key invalidates sessions and pending sign-ins.
-  A session-store outage makes the web service unavailable. It never switches to an empty local store.
+  If Valkey is unavailable, `/readyz` and requests that need the session store return HTTP 503.
+  The web keeps the session cookie for a retry. It never switches to an empty local store.
+  The process can still serve `/healthz` and `/docs` without Valkey.
+
+### Collect metrics
+
+Give each service a separate bearer token. Set `HURON_WEB_METRICS_TOKEN` for the web.
+Set `HURON_METRICS_TOKEN` separately for the API and the indexer.
+Without a token, the service disables its metrics endpoint.
+Configure Prometheus to read `/metrics` on each pod through the internal network.
+Use the application port for the API and web, and port 9090 for the indexer.
+Send the token in the `Authorization` header. Keep the endpoints off public routes.
+
+See [Monitoring](architecture.md#monitoring) for the meaning of the measurements.
+The [monitoring guide](../deploy/monitoring/README.md) includes a scrape example, Grafana dashboards and tracing instructions.

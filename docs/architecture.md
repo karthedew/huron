@@ -1,17 +1,18 @@
 # Architecture
 
-Huron manages collection metadata and controls access to that metadata. The CLI and web app
-use the same API. PostgreSQL holds the catalog, schemas, accounts, grants and audit history.
-An optional owner service prepares NFS directories. A separate read-only service streams authorized downloads.
+The CLI and web app use the same API to read and change collection metadata.
+PostgreSQL holds the catalog, schemas, accounts, grants, audit history and search index.
+The API can serve ranked text searches without a separate search service.
+Deployments can add shared web sessions, a cache and search by meaning independently.
 
 ## Components
 
 <figure class="architecture-components">
   <picture>
-    <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/components-compact.svg" width="360" height="920" />
-    <img src="/docs/diagrams/components.svg" width="720" height="584" alt="The CLI and web call the API. PostgreSQL holds catalog records. Contributors copy files over NFS." />
+    <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/components-compact.svg" width="360" height="952" />
+    <img src="/docs/diagrams/components.svg" width="720" height="648" alt="Web replicas can share sessions in Valkey. The CLI and web call the API, which pools PostgreSQL connections and can use a separate cache. Writers copy files directly to NFS." />
   </picture>
-  <figcaption>Catalog requests, identity checks and file access follow separate paths.</figcaption>
+  <figcaption>The API checks access to records and downloads. The NFS server checks direct writes.</figcaption>
 </figure>
 
 The CLI and web sign in with the company OIDC provider. Each exchanges its company ID token at the
@@ -19,12 +20,16 @@ API for a Huron token. The API verifies the ID token. The deployment selects int
 
 | Part | Runs on | Does |
 | --- | --- | --- |
-| `huron-api` | OpenShift, from the Helm chart or the kustomize base | Exchanges company ID tokens for Huron tokens. Records the catalog, schema registry, grants and audit log. |
-| PostgreSQL | OpenShift or a managed server | Holds the schema `huron`, which is the catalog of record. |
+| `huron-api` | One process per API pod | Exchanges tokens, checks grants and runs catalog operations through a connection pool. |
+| PostgreSQL | OpenShift or a managed server | Stores records in the `huron` schema. Updates the search index when records change. |
 | `huron` CLI | A user's machine | Browses records, publishes metadata and administers grants and schemas. |
-| `huron-web` | A Node.js server, next to the API | Signs people in and submits authorized catalog changes. It also serves this documentation at `/docs`. |
+| `huron-web` | Node.js, next to the API | Manages sessions, calls the API and serves public documentation at `/docs`. |
+| Shared sessions | Dedicated Valkey instance | Lets any web replica serve a signed-in user. |
+| Optional API cache | Process memory or a separate Valkey instance | Reuses resolved schema versions and query vectors. |
+| Indexer | Worker pod for hybrid search | Reads jobs from PostgreSQL and saves collection vectors. |
+| Embedding service | Internal endpoint for hybrid search | Converts search text and selected collection fields to vectors for comparison. |
 | Company OIDC provider | External | Issues the company ID token that the CLI and the web exchange. |
-| Group directory | External | Answers `GET <group_directory_url>/users/{username}/groups` with `{"groups": [...]}`. |
+| Group directory | Optional external service | Answers `GET <group_directory_url>/users/{username}/groups` with `{"groups": [...]}`. |
 | Directory owner | One Linux worker per profile | Applies pending permissions on a dedicated NFS volume. |
 | File reader | Private Linux service | Verifies directory identity and streams files from a read-only mount. |
 | Raw storage | External | Holds data and enforces direct access through the writer group. |
@@ -38,8 +43,9 @@ PostgreSQL and `httpx.AsyncClient` for the OIDC provider and the group directory
 The routes are these:
 
 - `/api/v1/...`: the catalog, grants, schemas, search, audit and token exchange.
-- `/healthz`: liveness. It reports `instance_id` and `organizations_managed`.
+- `/healthz` reports liveness, version, `instance_id` and `organizations_managed`.
 - `/readyz`: readiness. It answers 503 until the database and the signing keys are usable.
+- `/metrics` provides [Prometheus metrics](#monitoring) when the operator sets a bearer token.
 - `/.well-known/openid-configuration` and `/jwks.json`: discovery documents, so that other systems
   can check Huron tokens.
 
@@ -63,7 +69,7 @@ A second run with the same configuration writes nothing.
 The service has three packages in `core`:
 
 - `core.lake` is the domain. It has one package for each area: organizations, catalogs,
-  namespaces, collections, schemas and audit. Each operation takes the actor and checks the
+  namespaces, collections, schemas, discovery, files, storage and audit. Each operation takes the actor and checks the
   privilege of the actor in the same transaction as the change.
 - `core.security` has two parts. `broker` checks company ID tokens, gets the groups of the user,
   and issues and checks Huron tokens. `rbac` holds the five roles, their privileges and the
@@ -84,8 +90,7 @@ that account and its groups.
 These rules follow from that design:
 
 - The next request cannot use a revoked grant.
-- A change to LDAP membership applies at the next sign-in, because the token carries the groups
-  from the time of the exchange.
+- Group membership comes from the token. A membership change takes effect at the next token exchange.
 - An object that the actor cannot see answers 404, not 403.
 
 The service reloads the key ring at most every `key_cache_seconds` (60 by default). Thus a key
@@ -104,21 +109,24 @@ the user's machine. Every hierarchy or metadata change goes through the API.
 backend for the browser: the browser talks only to the SvelteKit server, and the server talks to
 the API.
 
-The server keeps each session in its own memory (`web/src/lib/server/sessions.ts`). The browser
-holds only an opaque `huron_session` cookie (HttpOnly). The Huron token of the session stays on the
-server and never reaches the browser. The server renders each page from its own API calls with the
-token of the user. Thus the grants of the API, and its 404 for hidden objects, apply without
-change.
+The browser holds an opaque session ID in an HttpOnly cookie. The Huron token stays on the server.
+The server uses `GET /api/v1/context` to get the user's profile, roles and first page of organizations together.
+Page components can reuse the same GET response within one request. A write clears those saved responses.
 
-The server sends typed reads and writes through one request client. Form actions check the origin and a session-bound token.
-The API checks the current grants and edit preconditions before saving. The client never retries writes automatically.
-The CLI uses the same operations. Both clients request files through the API.
+The web displays settings for the user's roles. Only platform administrators can open **Admin settings**.
+Form actions check the origin and a session-bound token. The API checks current grants and edit preconditions before each change.
+The web client never retries writes automatically.
 
-One process holds every session, so these limits apply:
+### Web sessions
 
-- The web runs as one replica, or behind sticky sessions.
-- A restart or an out-of-memory kill signs out every user.
-- The key that seals the sign-ins in progress is random for each process.
+- **One replica.** By default, the process keeps sessions and the key for pending sign-ins in memory.
+  A restart signs everyone out.
+- **Multiple replicas.** With `HURON_WEB_SESSION_PROVIDER=valkey`, replicas share encrypted sessions in a dedicated Valkey instance.
+  Every replica uses the same `HURON_WEB_SESSION_URL` and `HURON_WEB_SESSION_KEY`.
+  Keep the store and key stable across upgrades so any replica can finish a sign-in or serve the next request.
+
+Disable eviction on the session store. If the store fails, requests that need it return HTTP 503.
+The web keeps the cookie for a retry. A separate, disposable API cache can evict entries safely.
 
 [Deploying the web](operator.md#deploying-the-web) lists its settings. `docs/web-design.md` is the
 binding design of the web.
@@ -126,7 +134,9 @@ binding design of the web.
 ## The docs site
 
 The documentation site is a Starlight (Astro) site in `web/docs-site/`. The web image builds it and
-the web serves it at `/docs`, without sign-in. The site has three kinds of pages:
+the web serves it at `/docs`, without sign-in. These requests read static files before the web checks settings or sessions.
+Pagefind searches the built pages in the browser. The docs need no API or database connection.
+The site has three kinds of pages:
 
 - The concepts and guides come from `docs/`. The script `web/docs-site/scripts/sync.mjs` generates their
   pages at each build and rewrites the links between them to `/docs/...` addresses.
@@ -151,6 +161,7 @@ validator and the naming rules), `core` and `applications`. Import-linter contra
 
 ```text
   applications.api ---> core.lake, core.security, core.metastore
+  applications.indexer ---> core.metastore, applications.embeddings
   applications.cli ---> core.lake models, core.security.rbac
 
   core.metastore   ---> core.lake, core.security
@@ -170,7 +181,9 @@ The CLI accesses the database only through the API.
 | The service configuration | The file that `HURON_CONFIG_FILE` names and `HURON_*` variables | See the operator guide. |
 | The CLI configuration and the current organization, catalog and collection | `$XDG_CONFIG_HOME/huron/config.yaml` (mode 0600) | `huron config` shows and sets the keys. `huron org`, `huron catalog` and `huron checkout` set the current values. |
 | Tokens and working copies | `$XDG_STATE_HOME/huron/` (mode 0700) | See below. |
-| Web sessions | The memory of the web process | Lost on restart. |
+| Web sessions | Web process memory or dedicated Valkey | Memory sessions end when the process stops. Shared sessions can survive a web rollout. |
+| Search documents, revisions and embedding jobs | PostgreSQL | Triggers maintain the index and queue. The worker saves vectors with their source versions. |
+| Resolved schemas and query vectors | Optional local cache or separate Valkey | The API can regenerate each entry. |
 
 The default of `$XDG_CONFIG_HOME` is `~/.config`, and the default of `$XDG_STATE_HOME` is
 `~/.local/state`. The state directory of the CLI holds these files:
@@ -192,7 +205,7 @@ only the Huron token.
   CLI or web server          huron-api                 external
   -----------------          ---------                 --------
   company ID token ----> 1. check the ID token ---> OIDC provider (JWKS)
-                         2. get the groups ------> group directory
+                         2. resolve groups ------> group directory (if configured)
                          3. issue a Huron token
   Huron token <--------- 4. log broker.exchange
 ```
@@ -201,7 +214,7 @@ The service does these steps in `TokenExchange` (`core/security/broker/exchange.
 
 1. It checks the signature of the ID token against the keys that the company issuer publishes.
    It also checks the issuer and the audience (`company_issuer`, `company_audience`).
-2. It identifies the account by verified issuer and subject. It gets the groups if a directory is configured.
+2. It identifies the account by verified issuer and subject. Depending on the configuration, it uses a directory, a verified group claim or no groups.
 3. It issues an ES256 token with the account ID, username, name and groups.
    The token is valid for `token_ttl_seconds` (8 hours by default).
 4. It writes the `broker.exchange` log line.
@@ -222,6 +235,58 @@ checks authorization and locks the collection. It composes the effective schema,
 new values and writes the revision and audit events in one transaction.
 
 See [Metadata and schemas](concepts/metadata-and-schemas.md) for pinning, overrides and validation.
+
+## Search and caching
+
+The default web search and `huron find` send one ranked search request to `GET /api/v1/search`.
+PostgreSQL checks all visible catalogs in the selected organization unless the user selects one catalog.
+The API resolves grants and reads matches in the same database snapshot.
+PostgreSQL applies scope, draft visibility and filters before it ranks matches.
+
+| Request | Data and order |
+| --- | --- |
+| Ranked search | Catalogs, namespaces, collections and schema versions. Exact paths rank first, followed by text matches. |
+| Toolbar suggestions at `/api/v1/search/suggestions` | Up to five matches on visible paths, names and titles. Suggestions omit drafts, spelling corrections and semantic matches. |
+| Exact collection search at `/api/v1/catalogs/{catalog}/search` | The API reads collection rows and sorts by identifier. `huron search` uses this route. Only this web search mode sends a request per catalog for an organization. |
+
+### How the index stays current
+
+PostgreSQL triggers update `search_documents` and `search_revisions` in the transaction that changes the source record.
+The default lexical search uses PostgreSQL text indexes. The `pg_trgm` extension supports spelling suggestions.
+Readers can find a committed change by its words immediately. A change to visible records or grants can invalidate a search cursor.
+
+### Optional hybrid search
+
+<figure class="architecture-components">
+  <picture>
+    <source media="(max-width: 89.99rem)" srcset="/docs/diagrams/search-compact.svg" width="360" height="548" />
+    <img src="/docs/diagrams/search.svg" width="720" height="304" alt="A metadata change updates the text index and queues an embedding job. The worker saves a collection vector. The API compares a query vector with visible, current collection vectors." />
+  </picture>
+  <figcaption>Text search updates at commit. The worker adds matches by meaning after it processes each change.</figcaption>
+</figure>
+
+Hybrid search combines text ranking with the similarity of numerical vectors called embeddings.
+It requires the PostgreSQL `vector` extension, a worker and an internal embedding service.
+The API and worker use the same model version and vector dimensions.
+
+1. PostgreSQL keeps one `search_jobs` row per active or incomplete collection, even in lexical mode.
+   A change invalidates the old vector. Deletion or a return to draft removes the job.
+2. The worker claims a job and ends the transaction. It sends the identifier and selected metadata to the embedding service.
+   It saves the vector only if the collection version, state and job lease still match.
+3. For a nonempty search that can return collections, the API checks access before it requests a query vector.
+   It releases the database connection during that lookup. It checks grants again in a fresh snapshot before ranking results.
+
+Only current, compatible vectors from visible collections contribute to the ranking. Exact paths still rank first.
+If the embedding service fails or PostgreSQL lacks `vector`, the API uses text ranking.
+See [How search works](concepts/search.md) for examples and [Indexed discovery](proposals/indexed-search.md) for setup and recovery.
+
+### API cache
+
+The API cache defaults to `disabled`. Choose `local` for one cache per process or `valkey` for a shared cache.
+The API checks permissions before it reads a cached, immutable schema version.
+For query vectors, the cache key includes the endpoint, model, dimensions and a digest of the input.
+The cache excludes tokens, access decisions, suggestions and result pages.
+If the cache times out, the API computes the value again.
 
 ## Configuration
 
@@ -262,11 +327,38 @@ The CLI configuration keys are `api_url`, `issuer` and `client_id`. The variable
 `HURON_ISSUER` and `HURON_CLIENT_ID` override the file. The web reads environment variables such
 as `ORIGIN`, `HURON_API_URL` and `HURON_WEB_OIDC_ISSUER`.
 
+## Database connections
+
+Each API process owns an asyncpg pool. By default, it opens one connection at startup (`pool_min_size`)
+and can use up to ten (`pool_size`). Each transaction borrows one connection and returns it to the pool.
+The acquisition deadline (`pool_acquire_timeout_seconds`) defaults to 8 seconds. It covers the wait and connection setup.
+If acquisition times out, the API returns HTTP 503 with `DEPENDENCY_UNAVAILABLE`.
+This deadline does not limit a running query or transaction.
+
+### Capacity during a rollout
+
+Run one API process per pod. Web replicas call the API and use no PostgreSQL connections directly.
+Each indexer process holds one connection. During a rollout, old pods can still serve requests while new pods start.
+Helm allows for both sets of replicas and one extra pod per enabled service.
+
+The scaled Helm example allows six API pods with eight connections each and one worker.
+Its rollout budget is **118 of 120 connections**.
+
+- **API pools.** Double the maximum API pod count and add one. Multiply by `pool_size`.
+  In this example, (2 × 6 + 1) × 8 = **104**.
+- **Workers.** Double the worker count and add one, or use zero if workers are disabled.
+  Here, 2 × 1 + 1 = **3**.
+- **Migration.** Allow **1** connection for the migration job.
+- **Other clients.** The example reserves **10** connections. Include storage services, maintenance jobs and administrative access in your reserve.
+
+Helm requires `database.maxConnections` for API autoscaling and checks the budget against that limit.
+For Kustomize, check the same budget manually. Recalculate before changing pool sizes or replica limits.
+The examples connect directly to PostgreSQL. The [deployment guide](../deploy/README.md#pgbouncer-evaluation) describes how to evaluate PgBouncer separately.
+
 ## Deployment
 
-Huron supports two ways to deploy the service on OpenShift. Both use the API image from
-`Containerfile`, both put the service configuration in a ConfigMap at `/etc/huron/huron.yaml`, and
-in both the API pod mounts no share.
+Huron supports Helm and Kustomize on OpenShift. Both use the API image from `Containerfile`.
+Each mounts a ConfigMap at `/etc/huron/huron.yaml`. The API pod needs no NFS mount.
 
 | | Helm chart `deploy/helm/huron` | Kustomize base `deploy/openshift` |
 | --- | --- | --- |
@@ -274,14 +366,36 @@ in both the API pod mounts no share.
 | Migrations | A Job that is a `pre-install,pre-upgrade` hook | The Job `huron-migrate`, which you apply and wait for |
 | A changed configuration | A `checksum/config` annotation restarts the API pods | A new ConfigMap name restarts the API pods |
 | Exposure | A Route or an Ingress | A Route |
-| The web | Optional, off by default | Not included |
+| The web | Optional, off by default | The `scaled` and `hybrid` overlays add it. |
 
-Both migration Jobs run `alembic upgrade head`. The revisions are in `migrations/versions/`:
-`0001_huron` is the first schema, and `0002_organization_catalog_roles` lets the three catalog
-roles have grants at organization scope. `0003_metadata_catalog` archives the inventory and adds
-accounts, direct grants and collection schema pins. The web image comes from `web/Containerfile`, with
-`docs/` as the build context `docs`. [Deploying](operator.md#deploying) and
-`deploy/README.md` give the steps.
+Both defaults run two API pods with lexical search. The web and worker are optional.
+The web image comes from `web/Containerfile`, with `docs/` as the build context `docs`.
+
+- **Helm.** The chart's `ci/example-values.yaml` adds a single web process.
+  Layer `ci/scaled-values.yaml` over it for independent autoscaling, shared sessions, a separate cache and hybrid search.
+  The example scales from two to six API pods and two to eight web pods.
+- **Kustomize.** The `deploy/overlays/scaled` overlay adds autoscaling and shared web sessions with lexical search.
+  The `deploy/overlays/hybrid` overlay also enables hybrid search and its worker.
+
+These replica limits are examples. Test the intended workload on the target cluster before you set capacity targets.
+See [Deploying](operator.md#deploying) and [Performance settings and monitoring](operator.md#performance-settings-and-monitoring).
+
+### Database migrations
+
+Both migration Jobs run `alembic upgrade head`. Apply the revisions in `migrations/versions/` before routing traffic.
+Plan a maintenance window for the search backfill and index creation.
+
+| Revision | Change |
+| --- | --- |
+| `0001_huron` | Creates the initial schema. |
+| `0002_organization_catalog_roles` | Allows grants of the three catalog roles at organization scope. |
+| `0003_metadata_catalog` | Archives the inventory and adds accounts, direct grants and collection schema pins. |
+| `0004_catalog_membership` | Requires a namespace and its children to belong to the same catalog. |
+| `0005_raw_directories` | Reserves raw directory paths for organizations with storage bindings. |
+| `0006_indexed_discovery` | Installs `pg_trgm` and creates the search documents, revisions, triggers and job queue. It indexes existing records. |
+| `0007_browse_indexes` | Adds indexes for namespace and collection lists and for collection identifiers within a catalog. |
+
+### Local development
 
 For development, the Makefile starts one of two Docker stacks. They use the same ports, so each
 start stops the other stack first.
@@ -294,6 +408,24 @@ start stops the other stack first.
 
 `make app` mounts `huron.dev.yaml` into the API and recreates the API when the file changes.
 `make down` stops both stacks and keeps their data. `make app-reset` deletes the data of `make app`.
+
+## Monitoring
+
+The API and web expose `/healthz` for liveness. Use `/readyz` to check dependencies.
+The API checks the database and signing keys. The web checks the session store.
+
+Prometheus can read protected `/metrics` endpoints on each API, web and indexer pod.
+The Grafana dashboards in `deploy/monitoring/` show service latency and search activity.
+
+- **Connection pressure.** Compare pending acquisitions (`huron_pool_acquiring`) and failures (`huron_pool_acquire_failures_total`) with wait, hold and release times.
+  Wait includes setup. Hold includes queries and application work during the transaction. Release includes the driver reset.
+  Each p95 can describe a different checkout. Do not add those percentiles.
+- **Search freshness.** The hybrid API reports the database queue depth and the age of the oldest pending job.
+  If the age increases, check worker errors and embedding latency. Each API replica observes the same queue.
+- **Sessions.** For shared Valkey sessions, use the maximum count across web replicas. A sum counts the same sessions several times.
+
+The web forwards trace context to the API. OpenTelemetry spans cover requests and database transactions.
+Export requires a configured SDK and exporter. See [Collect metrics](operator.md#collect-metrics) for endpoint settings.
 
 ## Logging
 

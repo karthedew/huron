@@ -31,7 +31,13 @@ export const SOURCES = [
 	{ file: 'architecture.md', section: 'concepts', slug: 'architecture', order: 6 },
 	{ file: 'user-guide.md', section: 'guides', slug: 'user-guide', order: 1 },
 	{ file: 'api-errors.md', section: 'guides', slug: 'api-errors', order: 2 },
-	{ file: 'operator.md', section: 'administration', split: true }
+	{ file: 'operator.md', section: 'administration', split: true },
+	{
+		file: 'proposals/indexed-search.md',
+		section: 'administration',
+		slug: 'indexed-discovery',
+		order: 10
+	}
 ];
 
 /** The content directories `sync` owns: it empties them before writing. */
@@ -80,7 +86,8 @@ export function plan(sources, documents) {
 		const sourcePages = source.split ? splitPages(source, document) : [wholePage(source, document)];
 		urls.set(source.file, url(sourcePages[0].slug));
 		const titles = document.headings.filter((heading) => heading.level === 1);
-		for (const heading of titles) urls.set(`${source.file}#${heading.anchor}`, urls.get(source.file));
+		for (const heading of titles)
+			urls.set(`${source.file}#${heading.anchor}`, urls.get(source.file));
 		for (const page of sourcePages) {
 			// Each page's headings get their anchors afresh, as Astro gives them; a heading that became
 			// the page's title links to the page itself.
@@ -170,7 +177,9 @@ function wholePage(source, document) {
 	const headings = document.headings.filter((heading) => heading.level > 1);
 	const lines = [...document.preamble];
 	document.sections.forEach((section, index) => {
-		const heading = headings.find((candidate) => candidate.level === 2 && candidate.section === index);
+		const heading = headings.find(
+			(candidate) => candidate.level === 2 && candidate.section === index
+		);
 		lines.push(`## ${heading.text}`, ...section.lines);
 	});
 	return {
