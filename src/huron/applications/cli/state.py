@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import stat
-from collections.abc import Generator, Mapping
-from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
 from huron.applications.cli.errors import CliError, ExitCode
 
-__all__ = ["Stage", "StagedAdd", "StateDir", "Tokens", "WorkingCopy", "state_root"]
+__all__ = ["MetadataDraft", "StateDir", "Tokens", "WorkingCopy", "state_root"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,44 +27,21 @@ class Tokens:
 
 @dataclass(frozen=True, slots=True)
 class WorkingCopy:
-    """A checked-out collection: its identity and the version the stage is based on."""
+    """A selected collection and its last locally recorded revision."""
 
     collection_id: str
     identifier: str
     version: int
-    path: str | None
 
 
-@dataclass(slots=True)
-class StagedAdd:
-    """A local file to copy into the collection at ``rel_path``; the stamp once copied."""
+@dataclass(frozen=True, slots=True)
+class MetadataDraft:
+    """One atomic local edit, including the snapshot the author actually saw."""
 
-    rel_path: str
-    source: str
-    size: int
-    sha256: str | None = None
-
-
-@dataclass(slots=True)
-class Stage:
-    """Staged adds and removes of one working copy."""
-
-    adds: list[StagedAdd] = field(default_factory=list)
-    removes: list[str] = field(default_factory=list)
-
-    @property
-    def empty(self) -> bool:
-        """Whether nothing is staged."""
-        return not self.adds and not self.removes
-
-    def as_dict(self) -> dict[str, Any]:
-        """Render for ``stage.json``."""
-        return {"adds": [asdict(a) for a in self.adds], "removes": list(self.removes)}
-
-    @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> Stage:
-        """Read ``stage.json``."""
-        return cls([StagedAdd(**a) for a in data.get("adds", [])], list(data.get("removes", [])))
+    collection_id: str
+    version: int | None
+    original: dict[str, Any]
+    document: dict[str, Any]
 
 
 class StateDir:
@@ -110,63 +85,50 @@ class StateDir:
         """The directory of one working copy."""
         return self.ensure() / "collections" / collection_id
 
-    def working_copies(self) -> list[WorkingCopy]:
-        """Every working copy recorded here, by identifier; creates nothing.
-
-        A collection directory without ``copy.json`` (a lock left by a refused push) is skipped.
-        """
-        base = self.root / "collections"
-        if not base.is_dir():
-            return []
-        found = [self.read_copy(entry.name) for entry in sorted(base.iterdir()) if entry.is_dir()]
-        return sorted((copy for copy in found if copy is not None), key=lambda c: c.identifier)
-
     def read_copy(self, collection_id: str) -> WorkingCopy | None:
         """A working copy, if checked out."""
         data = self._read(self.collection_dir(collection_id) / "copy.json")
-        return None if data is None else WorkingCopy(**data)
+        if data is None:
+            return None
+        data.pop("path", None)  # Older clients stored a path on the share.
+        return WorkingCopy(**data)
 
     def write_copy(self, copy: WorkingCopy) -> None:
         """Record a working copy."""
         self._write(self.collection_dir(copy.collection_id) / "copy.json", asdict(copy))
 
-    def read_stage(self, collection_id: str) -> Stage:
-        """The stage of a working copy (empty when none)."""
-        data = self._read(self.collection_dir(collection_id) / "stage.json")
-        return Stage() if data is None else Stage.from_dict(data)
-
-    def write_stage(self, collection_id: str, stage: Stage) -> None:
-        """Replace the stage of a working copy."""
-        self._write(self.collection_dir(collection_id) / "stage.json", stage.as_dict())
-
     def read_draft(self, collection_id: str) -> dict[str, Any] | None:
         """The local metadata draft of a working copy."""
-        return self._read(self.collection_dir(collection_id) / "metadata.draft.json")
+        draft = self.read_edit(collection_id)
+        return None if draft is None else draft.document
+
+    def read_edit(self, collection_id: str) -> MetadataDraft | None:
+        """Keep old unversioned documents readable, even if they contain envelope keys."""
+        directory = self.collection_dir(collection_id)
+        stored = self._read(directory / "metadata.edit.json")
+        if stored is not None:
+            draft = MetadataDraft(**stored)
+            if draft.collection_id != collection_id:
+                raise CliError("the draft belongs to another collection", ExitCode.CONFLICT)
+            return draft
+        legacy = self._read(directory / "metadata.draft.json")
+        return None if legacy is None else MetadataDraft(collection_id, None, {}, legacy)
+
+    def write_edit(self, draft: MetadataDraft) -> None:
+        """Save the original revision and draft together."""
+        directory = self.collection_dir(draft.collection_id)
+        self._write(directory / "metadata.edit.json", asdict(draft))
+        (directory / "metadata.draft.json").unlink(missing_ok=True)
 
     def write_draft(self, collection_id: str, document: dict[str, Any]) -> None:
         """Store a local metadata draft."""
-        self._write(self.collection_dir(collection_id) / "metadata.draft.json", document)
+        self.write_edit(MetadataDraft(collection_id, None, {}, document))
 
     def delete_draft(self, collection_id: str) -> None:
         """Forget the local metadata draft."""
-        (self.collection_dir(collection_id) / "metadata.draft.json").unlink(missing_ok=True)
-
-    @contextmanager
-    def locked(self, collection_id: str) -> Generator[None]:
-        """Hold the working copy's lock; refuses when another push holds it."""
-        path = self.collection_dir(collection_id)
-        path.mkdir(parents=True, exist_ok=True)
-        with (path / "lock").open("w") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError as error:
-                raise CliError(
-                    "another huron command is using this working copy", ExitCode.CONFLICT
-                ) from error
-            try:
-                yield
-            finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+        directory = self.collection_dir(collection_id)
+        (directory / "metadata.draft.json").unlink(missing_ok=True)
+        (directory / "metadata.edit.json").unlink(missing_ok=True)
 
     def _read(self, path: Path) -> dict[str, Any] | None:
         if not path.exists():

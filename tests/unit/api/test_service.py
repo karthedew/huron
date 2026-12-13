@@ -20,6 +20,20 @@ async def test_health_reports_the_instance(api: Service) -> None:
     }
 
 
+async def test_capabilities_need_a_session_and_exclude_operator_settings(api: Service) -> None:
+    endpoint = "/api/v1/capabilities"
+    assert (await api.client.get(endpoint)).status_code == 401
+    response = await api.client.get(endpoint, headers=await api.headers("mallory"))
+    assert response.json() == {
+        "modules": ["raw"],
+        "authorization_mode": "directory",
+        "organizations_managed": False,
+        "group_assignments": True,
+        "user_assignments": True,
+        "collection_files": False,
+    }
+
+
 async def test_discovery_and_jwks(api: Service) -> None:
     discovery = (await api.client.get("/.well-known/openid-configuration")).json()
     assert discovery["issuer"] == "https://huron.test"
@@ -97,7 +111,9 @@ async def test_readiness_fails_without_signing_keys(api: Service) -> None:
 
 def test_openapi_document_lists_the_routes(tmp_path) -> None:  # type: ignore[no-untyped-def]
     paths = document()["paths"]
-    assert "/api/v1/collections/{collection_id}/commits" in paths
+    assert "/api/v1/collections/{collection_id}/commits" not in paths
+    for resource in ("files", "download"):
+        assert set(paths["/api/v1/collections/{collection_id}/" + resource]) == {"get"}
     target = tmp_path / "openapi.json"
     assert main([str(target)]) == 0
     assert target.read_text().startswith("{")

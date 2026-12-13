@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from huron.pkg.canonical import document_sha256
+
 if TYPE_CHECKING:
     import uuid
     from datetime import datetime
@@ -41,16 +43,16 @@ class NamespaceView:
     organization: str
     namespace_count: int
     collection_count: int
+    storage: bool = False
 
     @property
     def identifier(self) -> str:
         """``catalog.path``."""
         return f"{self.catalog}.{self.namespace.path}"
 
-    @property
-    def disk_path(self) -> str:
-        """The directory relative to the share prefix."""
-        return "/".join((self.organization, self.catalog, *self.namespace.segments))
+    def fingerprint(self) -> str:
+        """Identify the complete view, including ID and revision."""
+        return document_sha256(self.as_dict())
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""
@@ -69,5 +71,5 @@ class NamespaceView:
             "created_by": namespace.created_by,
             "namespace_count": self.namespace_count,
             "collection_count": self.collection_count,
-            "disk_path": self.disk_path,
+            **({"storage": True} if self.storage else {}),
         }

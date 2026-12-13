@@ -1,7 +1,11 @@
 <script lang="ts">
-	import { Lock } from '@lucide/svelte';
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { capabilities } from '$lib/capabilities';
+
+	import { grantOptions } from '$lib/management';
 	import { ORGANIZATION_ROLES, type OrganizationRole } from '$api/types';
 	import Badge from '$design/components/Badge.svelte';
+	import UserGrants from '$design/components/UserGrants.svelte';
 	import { displayName } from '$lib/names';
 	import { ROLE_ABILITIES, ROLE_NAMES } from '$lib/roles';
 	import { pageTitle } from '$lib/title';
@@ -10,6 +14,11 @@
 	let { data }: PageProps = $props();
 
 	const organization = $derived(data.organizationDetails);
+	const can = $derived(capabilities(data.roles, { organizationId: organization.id }));
+	const grants = $derived(
+		grantOptions(can, data.authorizationMode, 'organization', organization.declared)
+	);
+	const groups = $derived(data.groups);
 	const mine = $derived(new Set(data.user.groups));
 
 	/** What a role granted here allows: the catalog roles hold in every catalog of it. */
@@ -21,23 +30,29 @@
 
 <svelte:head><title>{pageTitle('Access', displayName(organization))}</title></svelte:head>
 
+{#if grants.roles.length}
+	<div class="mb-4"><ManageLink task="access" org={organization.name} /></div>{/if}
 <section aria-labelledby="organization-access">
 	<h2 id="organization-access" class="m-0 border-0 p-0 text-base font-semibold">Who has access</h2>
-	{#if data.groups === null}
-		<p class="mt-3 mb-0 flex items-center gap-2">
-			<Lock size={16} class="shrink-0 text-app-muted" aria-hidden="true" />You don't have permission
-			to see this.
-		</p>
-	{:else}
-		{@const groups = data.groups}
+	{#if data.authorizationMode === 'directory' || !data.authorizationMode}
 		<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
 			The groups granted each role on this organization. Catalog administrators, contributors and
 			readers granted here hold their role in every catalog of the organization, existing and
 			future; a catalog can grant more groups on its own Access tab, not take these away. Groups you
 			belong to are marked.
 		</p>
+	{:else}
+		<p class="mt-2 mb-4 text-sm text-app-muted">
+			{#if can.administerOrganization}This list shows active assignments.{:else}This list shows only
+				the assignments that give you access.{/if}
+			{data.authorizationMode === 'internal'
+				? 'Huron uses individual account assignments.'
+				: 'Huron uses groups from your company sign-in.'}
+		</p>
+	{/if}
+	{#if data.authorizationMode !== 'internal'}
 		<ul class="m-0 grid list-none gap-3 p-0" aria-label="Roles">
-			{#each ORGANIZATION_ROLES as role (role)}
+			{#each ORGANIZATION_ROLES.filter((role) => role !== 'catalog_admin' || !data.authorizationMode || data.authorizationMode === 'directory') as role (role)}
 				<li class="rounded-card border border-app-line bg-app-card px-4 py-3.5">
 					<h3 class="m-0 text-sm font-semibold">{ROLE_NAMES[role]}</h3>
 					<p class="mt-0.5 mb-0 text-sm text-app-muted">{abilities(role)}</p>
@@ -56,11 +71,12 @@
 				</li>
 			{/each}
 		</ul>
-		{#if organization.declared}
-			<p class="mt-6 mb-0 max-w-3xl text-sm">
-				These groups are declared in the service configuration, as <code>groups.&lt;role&gt;</code>
-				of the organization: an operator changes them there, and the service applies them when it starts.
-			</p>
-		{/if}
+	{/if}
+	{#if data.authorizationMode !== 'oidc_groups'}<UserGrants grants={data.users} />{/if}
+	{#if organization.declared && data.authorizationMode !== 'internal'}
+		<p class="mt-6 mb-0 max-w-3xl text-sm">
+			These groups are declared in the service configuration, as <code>groups.&lt;role&gt;</code>
+			of the organization: an operator changes them there, and the service applies them when it starts.
+		</p>
 	{/if}
 </section>

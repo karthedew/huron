@@ -42,14 +42,18 @@
 		{ icon: FolderTree, text: 'Browse catalogs, namespaces and collections' },
 		{ icon: Search, text: 'Search metadata across your organization' },
 		{ icon: Users, text: 'See who can read each catalog' },
-		{ icon: Terminal, text: 'Read-only — use the huron CLI to create collections and push files.' }
+		{
+			icon: Terminal,
+			text: 'Browse catalogs and manage collection metadata with your team.'
+		}
 	];
 
-	const signInHref = $derived(
-		data.returnTo === '/'
-			? resolve('/auth/login')
-			: resolve(`/auth/login?returnTo=${encodeURIComponent(data.returnTo)}`)
-	);
+	const signInHref = $derived.by(() => {
+		const params = new URLSearchParams();
+		if (data.returnTo !== '/') params.set('returnTo', data.returnTo);
+		if (data.error === 'token_rejected') params.set('reauth', '1');
+		return params.size ? resolve(`/auth/login?${params}`) : resolve('/auth/login');
+	});
 </script>
 
 <svelte:head><title>Sign in · Huron</title></svelte:head>

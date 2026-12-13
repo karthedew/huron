@@ -3,7 +3,6 @@
  * namespace, collection and schema `seed.mjs` creates through the real API. Tests import it
  * for their assertions, so expectations and seed data cannot drift apart.
  */
-import { createHash } from 'node:crypto';
 
 /** The web's OIDC client at the fake IdP. */
 export const CLIENT_ID = 'huron-web';
@@ -11,7 +10,6 @@ export const CLIENT_SECRET = 'e2e-secret';
 /** The API's `HURON_COMPANY_AUDIENCE`: ID tokens must carry it in `aud` for the exchange. */
 export const API_AUDIENCE = 'huron-cli';
 export const PLATFORM_ADMIN_GROUP = 'huron-platform-admins';
-export const MOUNT_PREFIX = '/projects/huron';
 /** The API's `HURON_INSTANCE_ID`; any fixed UUID. */
 export const INSTANCE_ID = '0b9c6f3e-5d2a-4c1b-9e8f-7a6d5c4b3a21';
 
@@ -285,20 +283,6 @@ export const NAMESPACES = [
 ];
 
 /**
- * @typedef {object} FixtureFile
- * @property {string} relPath
- * @property {number} size
- */
-
-/**
- * @typedef {object} FixtureCommit
- * @property {string | null} message
- * @property {string} host
- * @property {readonly FixtureFile[]} adds
- * @property {readonly string[]} removes
- */
-
-/**
  * @typedef {object} FixtureCollection
  * @property {string} catalog
  * @property {string} namespace
@@ -308,12 +292,9 @@ export const NAMESPACES = [
  *   `incomplete` collections are activated before the schema that makes them incomplete.
  * @property {Record<string, unknown>} metadata
  * @property {Record<string, unknown>} [schemaOverride] Set on the draft, before activation.
- * @property {readonly FixtureCommit[]} commits Applied in order after activation.
  */
 
 const runCount = 60;
-/** How many files `fields.run001` records. */
-export const RUN001_FILE_COUNT = 120;
 
 /** @type {(index: number) => FixtureCollection} */
 function fieldsRun(index) {
@@ -330,21 +311,7 @@ function fieldsRun(index) {
 			instrument: 'FIELDS',
 			campaign: 'Encounter 17',
 			labels: { mission: 'psp', encounter: '17' }
-		},
-		commits:
-			index === 1
-				? [
-						{
-							message: null,
-							host: 'psp-dtn.example.org',
-							adds: Array.from({ length: RUN001_FILE_COUNT }, (_, frame) => ({
-								relPath: `frames/frame-${padded(frame + 1, 4)}.dat`,
-								size: 1_048_576 + (frame + 1) * 512
-							})),
-							removes: []
-						}
-					]
-				: []
+		}
 	};
 }
 
@@ -412,8 +379,7 @@ const SWE_2023 = {
 			}
 		},
 		required: ['release_date']
-	},
-	commits: []
+	}
 };
 
 /** @type {readonly FixtureCollection[]} */
@@ -437,25 +403,7 @@ export const COLLECTIONS = [
 			start_time: '2024-01-01T00:00:00Z',
 			end_time: '2024-12-31T23:59:59Z',
 			labels: { mission: 'ace', instrument: 'mag', level: 'l2' }
-		},
-		commits: [
-			{
-				message: 'Initial upload',
-				host: 'dtn01.example.org',
-				adds: [
-					{ relPath: 'data/ace_mag_l2_2024-01.cdf', size: 48_234_496 },
-					{ relPath: 'data/ace_mag_l2_2024-02.cdf', size: 45_088_768 },
-					{ relPath: 'README.txt', size: 2_048 }
-				],
-				removes: []
-			},
-			{
-				message: 'Replace the README with release notes',
-				host: 'dtn02.example.org',
-				adds: [{ relPath: 'RELEASE_NOTES.md', size: 3_172 }],
-				removes: ['README.txt']
-			}
-		]
+		}
 	},
 	{
 		catalog: 'heliophysics',
@@ -468,8 +416,7 @@ export const COLLECTIONS = [
 			description: 'Solar wind proton density, speed and temperature from ACE SWEPAM.',
 			instrument: 'SWEPAM',
 			labels: { mission: 'ace', instrument: 'swepam' }
-		},
-		commits: []
+		}
 	},
 	{
 		catalog: 'heliophysics',
@@ -477,8 +424,7 @@ export const COLLECTIONS = [
 		name: 'mag-l1-draft',
 		createdBy: 'dave',
 		state: 'draft',
-		metadata: { title: 'ACE MAG level 1 (draft)' },
-		commits: []
+		metadata: { title: 'ACE MAG level 1 (draft)' }
 	},
 	{
 		catalog: 'heliophysics',
@@ -491,8 +437,7 @@ export const COLLECTIONS = [
 			description: 'Magnetic field investigation data from the Wind spacecraft, 2023.',
 			instrument: 'MFI',
 			labels: { mission: 'wind' }
-		},
-		commits: []
+		}
 	},
 	SWE_2023,
 	...Array.from({ length: runCount }, (_, index) => fieldsRun(index + 1)),
@@ -505,8 +450,7 @@ export const COLLECTIONS = [
 		metadata: {
 			title: 'Deeply nested leaf',
 			description: 'A collection four namespaces deep.'
-		},
-		commits: []
+		}
 	},
 	{
 		catalog: 'space-weather',
@@ -518,8 +462,7 @@ export const COLLECTIONS = [
 			title: 'Kp index 2024',
 			description: 'Three-hourly planetary geomagnetic activity index, 2024.',
 			mission: 'ground-magnetometers'
-		},
-		commits: []
+		}
 	},
 	{
 		catalog: 'space-weather',
@@ -530,8 +473,7 @@ export const COLLECTIONS = [
 		metadata: {
 			title: 'Flare list 2024',
 			description: 'Solar X-ray flare events detected in 2024.'
-		},
-		commits: []
+		}
 	},
 	{
 		// Its override types mission as a number, which huron-base allows; the space-weather
@@ -550,8 +492,7 @@ export const COLLECTIONS = [
 			type: 'object',
 			title: 'Storm count additions',
 			properties: { mission: { type: 'integer', title: 'Network number' } }
-		},
-		commits: []
+		}
 	},
 	{
 		catalog: 'geoscience',
@@ -563,8 +504,7 @@ export const COLLECTIONS = [
 			title: 'Sea surface temperature 2024',
 			description: 'Daily global sea surface temperature analysis, 2024.',
 			labels: { mission: 'mur' }
-		},
-		commits: []
+		}
 	},
 	{
 		catalog: 'exoplanets',
@@ -575,8 +515,7 @@ export const COLLECTIONS = [
 		metadata: {
 			title: 'TESS sectors',
 			description: 'Sector pointings and cadences of the TESS survey.'
-		},
-		commits: []
+		}
 	}
 ];
 
@@ -636,22 +575,6 @@ export function collection(/** @type {string} */ identifier) {
 export function titleOf(identifier) {
 	const { title } = collection(identifier).metadata;
 	return typeof title === 'string' ? title : identifier;
-}
-
-/** The files a collection records once all its commits are applied, in commit order. */
-export function recordedFiles(/** @type {FixtureCollection} */ collection) {
-	/** @type {Map<string, FixtureFile>} */
-	const files = new Map();
-	for (const commit of collection.commits) {
-		for (const removed of commit.removes) files.delete(removed);
-		for (const added of commit.adds) files.set(added.relPath, added);
-	}
-	return [...files.values()];
-}
-
-/** The SHA-256 the seed records for a file: derived from its place, so it is stable per run. */
-export function fileSha256(/** @type {string} */ identifier, /** @type {string} */ relPath) {
-	return createHash('sha256').update(`${identifier}/${relPath}`).digest('hex');
 }
 
 /**

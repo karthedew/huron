@@ -18,6 +18,7 @@ export const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
 	'organization.delete': 'Deleted the organization',
 	'organization.grant': 'Granted an organization role',
 	'organization.revoke': 'Revoked an organization role',
+	'catalog.update': 'Updated the catalog',
 	'catalog.create': 'Created the catalog',
 	'catalog.delete': 'Deleted the catalog',
 	'catalog.grant': 'Granted a catalog role',
@@ -27,10 +28,16 @@ export const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
 	'namespace.delete': 'Deleted a namespace',
 	'namespace.configure': 'Configured a namespace',
 	'schema.publish': 'Published a schema',
+	'storage.bind': 'Bound storage',
+	'storage.retry': 'Requested a storage retry',
+	'storage.prepare': 'Checked directory permissions',
+	'files.list': 'Requested a file listing',
+	'files.download': 'Requested a download',
 	'collection.create': 'Created a collection',
 	'collection.update_metadata': 'Updated metadata',
 	'collection.set_schema_override': 'Changed the schema override',
 	'collection.activate': 'Activated',
+	'collection.assign_schema': 'Changed the collection schema',
 	'collection.mark_incomplete': 'Marked incomplete',
 	'collection.mark_active': 'Marked active',
 	'collection.commit': 'Committed files',
@@ -81,7 +88,12 @@ const GONE: ReadonlySet<string> = new Set(['collection.delete', 'namespace.delet
 export function activitySchemaIds(entries: readonly AuditEntry[]): string[] {
 	const ids = new Set<string>();
 	for (const { action, detail } of entries) {
-		if (action !== 'catalog.create' && action !== 'catalog.assign_schema') continue;
+		if (
+			action !== 'catalog.create' &&
+			action !== 'catalog.assign_schema' &&
+			action !== 'collection.assign_schema'
+		)
+			continue;
 		for (const key of ['schema_id', 'previous']) {
 			const id = stringField(detail, key);
 			if (id !== null && UUID.test(id)) ids.add(id.toLowerCase());
@@ -135,6 +147,7 @@ function summary(entry: AuditEntry, schemas: Readonly<Record<string, SchemaName>
 		case 'organization.delete':
 		case 'catalog.delete':
 			return stringField(detail, 'name') ?? '';
+		case 'catalog.update':
 		case 'organization.update':
 			return join(' ', [stringField(detail, 'name'), aside([changedFields(detail)])]);
 		case 'catalog.create': {
@@ -159,6 +172,8 @@ function summary(entry: AuditEntry, schemas: Readonly<Record<string, SchemaName>
 			return schemaName(stringField(detail, 'name'), numberField(detail, 'version')) ?? '';
 		case 'collection.delete':
 			return stringField(detail, 'identifier') ?? '';
+		case 'collection.assign_schema':
+			return schema('schema_id') ?? 'Uses the catalog schema';
 		case 'collection.update_metadata':
 		case 'collection.activate':
 		case 'collection.mark_incomplete':
@@ -205,9 +220,9 @@ function isCollectionIdentifier(identifier: string): boolean {
 
 function roleChange(detail: Detail, preposition: 'to' | 'from'): string {
 	const role = stringField(detail, 'role');
-	const group = stringField(detail, 'ldap_group');
+	const grantee = stringField(detail, 'ldap_group') ?? stringField(detail, 'user_id');
 	const name = role === null ? null : isRole(role) ? ROLE_NAMES[role] : role;
-	return join(' ', [name, group === null ? null : `${preposition} ${group}`]);
+	return join(' ', [name, grantee === null ? null : `${preposition} ${grantee}`]);
 }
 
 function schemaText(

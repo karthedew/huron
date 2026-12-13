@@ -10,13 +10,22 @@ organization fails startup.
 from __future__ import annotations
 
 import os
+import re
 import uuid
 from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import (
     BaseSettings,
     PydanticBaseSettingsSource,
@@ -24,8 +33,13 @@ from pydantic_settings import (
     YamlConfigSettingsSource,
 )
 
+from huron.applications.api.caching import CacheSettings
+from huron.applications.api.search import SearchSettings
+from huron.applications.storage.volume import Volume
 from huron.core.lake.organizations.declarations import Declarations, DeclaredOrganization
 from huron.core.lake.organizations.models import OrganizationGroups
+from huron.core.lake.storage.models import Profile
+from huron.pkg.canonical import document_sha256
 from huron.pkg.errors import HuronError
 
 if TYPE_CHECKING:
@@ -91,6 +105,7 @@ class OrganizationEntry(BaseModel):
     display_name: str = ""
     description: str = ""
     groups: RoleGroupsEntry = RoleGroupsEntry()
+    # Accept storage settings from older deployments during upgrade. Huron ignores them.
     root: str | None = None
     export: str = ""
 
@@ -111,9 +126,55 @@ class OrganizationEntry(BaseModel):
             display_name=self.display_name,
             description=self.description,
             groups=self.groups.declared(),
-            root=self.root,
-            export=self.export,
         )
+
+
+class RawProfile(BaseModel):
+    """An operator-approved export. The reader secret is resolved only in its service and API."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    filesystem: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,100}$")
+    source: str = Field(pattern=r"^[^\s]+:/[^\s]*$")
+    mount: str = Field(pattern=r"^/[^\s]+$")
+    owner_uid: int = Field(gt=0, lt=2**31)
+    reader_uid: int = Field(gt=0, lt=2**31)
+    writer_gid: int = Field(gt=0, lt=2**31)
+    writer_group: str = Field(min_length=1, max_length=255)
+    reader_url: str = Field(pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$")
+    reader_secret_env: str = Field(pattern=r"^HURON_READER_[A-Z0-9_]+$")
+
+    @model_validator(mode="after")
+    def _check(self) -> RawProfile:
+        if (
+            self.owner_uid == self.reader_uid
+            or ".." in Path(self.mount).parts
+            or self.mount != str(Path(self.mount))
+        ):
+            raise ValueError("use distinct service identities and a canonical mount")
+        return self
+
+    def volume(self) -> Volume:
+        """Map the operator settings to the expected filesystem."""
+        return Volume(
+            self.filesystem,
+            self.source,
+            self.mount,
+            self.owner_uid,
+            self.reader_uid,
+            self.writer_gid,
+            self.writer_group,
+        )
+
+    def identity(self, name: str) -> Profile:
+        """Build the non-secret binding for the lake."""
+        return Profile(name, self.volume().signature, self.writer_group)
+
+    def reader_secret(self) -> str:
+        """Read the separate credential for this private reader."""
+        secret = os.environ.get(self.reader_secret_env, "")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{32,256}", secret):
+            raise ValueError("missing or invalid private reader credential")
+        return secret
 
 
 class Settings(BaseSettings):
@@ -127,6 +188,7 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_prefix="HURON_", extra="ignore")
 
+    raw_profiles: dict[str, RawProfile] = {}
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"
     instance_id: uuid.UUID
@@ -137,9 +199,21 @@ class Settings(BaseSettings):
     key_cache_seconds: int = 60
     company_issuer: str
     company_audience: str
-    group_directory_url: str
-    platform_admin_group: str
-    pool_size: int = 10
+    company_client_ids: tuple[str, ...] = ()
+    group_directory_url: str = ""
+    authorization_mode: Literal["directory", "internal", "oidc_groups"] = "directory"
+    groups_pointer: str | None = None
+    platform_admin_group: str = ""
+    platform_admin_user_id: uuid.UUID | None = None
+    pool_size: int = Field(10, ge=1)
+    pool_min_size: int = Field(1, ge=1)
+    pool_acquire_timeout_seconds: float = Field(8.0, gt=0, allow_inf_nan=False)
+    statement_cache_size: int = Field(100, ge=0)
+    search: SearchSettings = SearchSettings()
+    cache: CacheSettings = CacheSettings()
+    cache_url: SecretStr = SecretStr("")
+    metrics_token: SecretStr = SecretStr("")
+
     log_level: LogLevel = "INFO"
     organizations: list[OrganizationEntry] | None = None
 
@@ -167,7 +241,20 @@ class Settings(BaseSettings):
         return value.upper() if isinstance(value, str) else value
 
     @model_validator(mode="after")
+    def _pool_limits(self) -> Settings:
+        if self.pool_min_size > self.pool_size:
+            raise ValueError("pool_min_size must not exceed pool_size")
+        return self
+
+    @model_validator(mode="after")
     def _declare(self) -> Settings:
+        if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", key) for key in self.raw_profiles):
+            raise ValueError("choose a valid profile name")
+        for attr in ("source", "filesystem", "reader_url", "reader_secret_env"):
+            if len({getattr(p, attr) for p in self.raw_profiles.values()}) != len(
+                self.raw_profiles
+            ):
+                raise ValueError("use a distinct volume, export and reader for each profile")
         entries = self.organizations
         try:
             declared = None if entries is None else [entry.declared() for entry in entries]
@@ -175,6 +262,42 @@ class Settings(BaseSettings):
         except HuronError as error:
             raise ValueError(error.message) from error
         return self
+
+    @model_validator(mode="after")
+    def _identity_source(self) -> Settings:
+        if self.authorization_mode == "oidc_groups":
+            self._validate_group_source()
+        elif self.groups_pointer is not None:
+            raise ValueError("groups_pointer requires oidc_groups")
+        if self.authorization_mode == "internal" and (
+            self.platform_admin_group or not self.platform_admin_user_id
+        ):
+            raise ValueError("set only platform_admin_user_id for internal grants")
+        if self.authorization_mode != "directory" and self.group_directory_url:
+            raise ValueError("remove group_directory_url when selecting a new authorization mode")
+        return self
+
+    def _validate_group_source(self) -> None:
+        pointer = self.groups_pointer
+        if not pointer or not pointer.startswith("/") or re.search(r"~(?![01])", pointer):
+            raise ValueError("set groups_pointer to a JSON Pointer")
+        if not self.platform_admin_group.strip() or self.platform_admin_user_id:
+            raise ValueError("set only platform_admin_group for group grants")
+
+    @property
+    def policy(self) -> str | None:
+        """Bind tokens to one issuer, claim and authorization mode."""
+        if self.authorization_mode == "directory":
+            return None
+        return document_sha256(
+            [
+                self.authorization_mode,
+                self.company_issuer,
+                self.company_audience,
+                list(self.company_client_ids),
+                self.groups_pointer,
+            ]
+        )
 
     @property
     def declarations(self) -> Declarations:

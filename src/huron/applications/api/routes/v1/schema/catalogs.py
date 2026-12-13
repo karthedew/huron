@@ -5,11 +5,11 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from huron.applications.api.routes.v1.schema.schemas import SchemaRefOut
 
-__all__ = ["AssignIn", "AssignOut", "CatalogIn", "CatalogOut", "RecomputeOut"]
+__all__ = ["AssignIn", "AssignOut", "CatalogIn", "CatalogOut", "CatalogPatch", "RecomputeOut"]
 
 
 class CatalogIn(BaseModel):
@@ -19,6 +19,14 @@ class CatalogIn(BaseModel):
     display_name: str = ""
     description: str = ""
     schema_id: uuid.UUID | None = None
+
+
+class CatalogPatch(BaseModel):
+    """Editable text fields. Omit a field to preserve it."""
+
+    model_config = ConfigDict(extra="forbid")
+    display_name: str = ""
+    description: str = ""
 
 
 class CatalogOut(BaseModel):
@@ -34,10 +42,7 @@ class CatalogOut(BaseModel):
     created_at: datetime
     created_by: str
     namespace_count: int
-    share_root: str | None = Field(
-        description="The configured root of the organization's directory; clients join it with"
-        " the relative path, or use their own mount prefix when it is null."
-    )
+    storage: bool = False
 
     model_config = {"populate_by_name": True}
 

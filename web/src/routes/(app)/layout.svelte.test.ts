@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Organization } from '$api/types';
+import type { Organization, RoleGrant } from '$api/types';
 import { emptySearch } from '$lib/search';
 import { catalogFixture, organizationFixture } from '$lib/testing/api-fixtures';
 import { navigating, page, resetAppState } from '$lib/testing/app-state.svelte';
@@ -49,15 +49,21 @@ afterEach(() => {
 function show({
 	organizations = [GEO, HELIO],
 	unavailable = false,
-	remembered = null
-}: { organizations?: Organization[]; unavailable?: boolean; remembered?: string | null } = {}) {
+	remembered = null,
+	roles = []
+}: {
+	organizations?: Organization[];
+	unavailable?: boolean;
+	remembered?: string | null;
+	roles?: RoleGrant[];
+} = {}) {
 	return render(Layout, {
 		props: {
 			data: {
 				user: fakeUser({ name: 'Dave Diaz', subject: 'dave' }),
 				organizations,
 				organizationsUnavailable: unavailable,
-				roles: [],
+				roles,
 				rolesUnavailable: false,
 				rememberedOrganization: remembered
 			},
@@ -146,6 +152,63 @@ describe('the shell', () => {
 			expect(within(region).getByRole('link', { name: 'Catalog' })).not.toHaveAttribute(
 				'aria-current'
 			);
+		}
+	});
+
+	it('offers Admin settings only to platform administrators', () => {
+		const { unmount } = show();
+		expect(screen.queryByRole('group', { name: 'Admin' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Admin settings' })).toBeNull();
+		unmount();
+		show({ roles: [{ scope: 'organization', scope_id: GEO.id, role: 'org_admin' }] });
+		expect(screen.queryByRole('heading', { name: 'Admin' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Admin settings' })).toBeNull();
+	});
+
+	it('groups desktop navigation by purpose and keeps the phone links in one row', () => {
+		show({ roles: [{ scope: 'platform', scope_id: null, role: 'platform_admin' }] });
+		const [desktop, phone] = screen.getAllByRole('navigation', { name: 'Primary' });
+		const workspace = within(desktop).getByRole('group', { name: 'Workspace' });
+		const admin = within(desktop).getByRole('group', { name: 'Admin' });
+		expect(within(workspace).getByRole('heading', { name: 'Workspace', level: 2 })).toBeVisible();
+		expect(within(admin).getByRole('heading', { name: 'Admin', level: 2 })).toBeVisible();
+		const targets = (region: HTMLElement) =>
+			within(region)
+				.getAllByRole('link')
+				.map((link) => link.getAttribute('href'));
+		expect(targets(workspace)).toEqual(['/orgs', '/search', '/schemas']);
+		expect(targets(admin)).toEqual(['/admin']);
+		expect(within(phone).queryByRole('heading')).toBeNull();
+		expect(targets(phone)).toEqual([
+			'/orgs',
+			'/search',
+			'/schemas',
+			'/admin',
+			'/docs/',
+			'/account'
+		]);
+	});
+
+	it('marks Admin settings in both menus only for the page and its platform access form', async () => {
+		page.route = { id: '/(app)/admin' };
+		page.url = new URL('http://localhost:4173/admin');
+		show({ roles: [{ scope: 'platform', scope_id: null, role: 'platform_admin' }] });
+		const links = navigationRegions().map((region) =>
+			within(region).getByRole('link', { name: 'Admin settings' })
+		);
+		for (const link of links) {
+			expect(link).toHaveAttribute('href', '/admin');
+			expect(link).toHaveAttribute('aria-current', 'page');
+		}
+		page.route = { id: '/(app)/manage/[task=segment]' };
+		page.params = { task: 'access' };
+		page.url = new URL('http://localhost:4173/manage/access');
+		await tick();
+		for (const link of links) expect(link).toHaveAttribute('aria-current', 'true');
+		for (const query of ['org=geo', 'catalog=heliophysics']) {
+			page.url = new URL('http://localhost:4173/manage/access?' + query);
+			await tick();
+			for (const link of links) expect(link).not.toHaveAttribute('aria-current');
 		}
 	});
 
@@ -319,12 +382,10 @@ describe('the shell', () => {
 		expect(field).toHaveValue('typed');
 	});
 
-	it('notes that the website is read-only', () => {
+	it('keeps the sidebar free of terminal hints', () => {
 		show();
 		const sidebar = screen.getByRole('complementary', { name: 'Sidebar' });
-		expect(
-			within(sidebar).getByText(/Read-only · changes are made with the huron CLI/)
-		).toBeInTheDocument();
+		expect(within(sidebar).queryByText(/Use Huron from the terminal/)).toBeNull();
 	});
 
 	it('remembers a visible organization after a navigation', async () => {

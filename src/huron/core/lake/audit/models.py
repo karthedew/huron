@@ -16,6 +16,11 @@ __all__ = ["Action", "AuditEntry", "ObjectType"]
 class Action(StrEnum):
     """Every action the audit log records."""
 
+    STORAGE_BIND = "storage.bind"
+    STORAGE_PREPARE = "storage.prepare"
+    STORAGE_RETRY = "storage.retry"
+    FILE_LIST = "files.list"
+    FILE_DOWNLOAD = "files.download"
     PLATFORM_GRANT = "platform.grant"
     PLATFORM_REVOKE = "platform.revoke"
     ORGANIZATION_CREATE = "organization.create"
@@ -24,6 +29,7 @@ class Action(StrEnum):
     ORGANIZATION_GRANT = "organization.grant"
     ORGANIZATION_REVOKE = "organization.revoke"
     CATALOG_CREATE = "catalog.create"
+    CATALOG_UPDATE = "catalog.update"
     CATALOG_DELETE = "catalog.delete"
     CATALOG_GRANT = "catalog.grant"
     CATALOG_REVOKE = "catalog.revoke"
@@ -35,6 +41,7 @@ class Action(StrEnum):
     COLLECTION_CREATE = "collection.create"
     COLLECTION_UPDATE_METADATA = "collection.update_metadata"
     COLLECTION_SET_SCHEMA_OVERRIDE = "collection.set_schema_override"
+    COLLECTION_ASSIGN_SCHEMA = "collection.assign_schema"
     COLLECTION_ACTIVATE = "collection.activate"
     COLLECTION_MARK_INCOMPLETE = "collection.mark_incomplete"
     COLLECTION_MARK_ACTIVE = "collection.mark_active"

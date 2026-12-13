@@ -21,8 +21,6 @@ config:
         catalog_admin: [huron-helio-catalog-admins]
         contributor: [huron-helio-contributors]
         reader: [huron-helio-readers]
-      root: /data1/huron
-      export: nfs1:/export/data1
     - name: geo
       display_name: Earth Science
       description: Earth observation and ocean data.
@@ -31,8 +29,6 @@ config:
         catalog_admin: [huron-geo-catalog-admins]
         contributor: [huron-geo-contributors]
         reader: [huron-geo-readers]
-      root: /data1/huron
-      export: nfs1:/export/data1
 route:
   host: huron.apps.example.org
 web:

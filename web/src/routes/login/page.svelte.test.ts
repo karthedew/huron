@@ -24,7 +24,7 @@ describe('login page', () => {
 			'Browse catalogs, namespaces and collections',
 			'Search metadata across your organization',
 			'See who can read each catalog',
-			'Read-only — use the huron CLI to create collections and push files.'
+			'Browse catalogs and manage collection metadata with your team.'
 		]) {
 			expect(screen.getByText(text)).toBeInTheDocument();
 		}
@@ -74,7 +74,10 @@ describe('login page', () => {
 		const alert = screen.getByRole('alert');
 		expect(alert).toHaveTextContent(text);
 		const retry = screen.getByRole('link', { name: 'Try again' });
-		expect(retry).toHaveAttribute('href', '/auth/login?returnTo=%2Forgs%2Fhelio');
+		expect(retry).toHaveAttribute(
+			'href',
+			'/auth/login?returnTo=%2Forgs%2Fhelio' + (error === 'token_rejected' ? '&reauth=1' : '')
+		);
 		expect(retry).toHaveAttribute('data-sveltekit-reload');
 	});
 });

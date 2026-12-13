@@ -10,7 +10,7 @@ async function show(role: string, allowed: boolean) {
 			data: {
 				...catalogPageData({ roles: [catalogRole(role)] }),
 				namespace: namespaceFixture({ collections_allowed: allowed }),
-				sharePath: '/projects/huron/helio/heliophysics/solar-wind',
+
 				trail: []
 			},
 			params: { catalog: 'heliophysics', path: 'solar-wind' }

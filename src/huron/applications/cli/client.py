@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import time
 from collections.abc import Callable, Iterator
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import httpx
@@ -70,6 +73,31 @@ class ApiClient:
     def delete(self, path: str, **kwargs: Any) -> None:
         """DELETE."""
         self.request("DELETE", path, **kwargs)
+
+    def download(self, collection_id: str, path: str, destination: Path) -> None:
+        """Stream to a private temporary file and publish only a complete new download."""
+        headers = {"User-Agent": f"huron-cli/{__version__}", "Accept-Encoding": "identity"}
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token()}"
+        url = f"{self._base}/api/v1/collections/{collection_id}/download"
+        try:
+            with self._http.stream(
+                "GET", url, params={"path": path}, headers=headers, follow_redirects=False
+            ) as response:
+                if response.status_code != 200:
+                    response.read()
+                    raise _error(response)
+                with NamedTemporaryFile(dir=destination.parent) as output:
+                    for chunk in response.iter_bytes():
+                        output.write(chunk)
+                    output.flush()
+                    if response.headers.get("content-length") != str(output.tell()):
+                        raise CliError("the download length does not match")
+                    os.link(output.name, destination)
+        except FileExistsError as error:
+            raise CliError("choose a new destination file") from error
+        except (httpx.HTTPError, OSError) as error:
+            raise CliError("could not complete the download") from error
 
     def pages(self, path: str, params: dict[str, Any] | None = None) -> Iterator[dict[str, Any]]:
         """Every item of a paged listing."""

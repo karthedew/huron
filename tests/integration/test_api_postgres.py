@@ -85,28 +85,19 @@ async def test_section_one_end_to_end(database_url: str) -> None:
             f"/collections/{cid}/activate", headers=as_("dave", **{"If-Match": '"1"'})
         )
         assert activated.json()["state"] == "active"
-        body = {
-            "base_version": 2,
-            "adds": [{"rel_path": "a.txt", "size": 1, "sha256": SHA}],
-            "removes": [],
-            "host": "ws1",
-        }
-        assert (await c.post(f"/collections/{cid}/commits", json=body, headers=as_("dave"))).json()[
-            "version"
-        ] == 3
-        stale = await c.post(f"/collections/{cid}/commits", json=body, headers=as_("dave"))
-        assert stale.json()["code"] == "BASE_VERSION_CONFLICT"
+        assert (
+            await c.post(f"/collections/{cid}/commits", json={}, headers=as_("dave"))
+        ).status_code == 404
         found = await c.get(
             "/catalogs/heliophysics/search?q=wind&label=site=a", headers=as_("erin")
         )
         assert [x["name"] for x in found.json()["items"]] == ["run7"]
         log = await c.get(f"/collections/{cid}/log", headers=as_("erin"))
         assert [e["action"] for e in log.json()["items"]][:2] == [
-            "collection.commit",
             "collection.activate",
+            "collection.create",
         ]
-        refused = await c.post(
-            f"/collections/{cid}/commits", json={**body, "base_version": 3}, headers=as_("erin")
-        )
-        assert refused.status_code == 403
+        assert (
+            await c.delete(f"/collections/{cid}", headers=as_("erin", **{"If-Match": '"2"'}))
+        ).status_code == 403
     await runtime.close()

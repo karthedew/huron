@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
     from huron.core.lake.organizations.models import Organization
     from huron.core.metastore.memory import MemoryState
+    from huron.core.security.rbac import Visibility
 
 __all__ = ["MemoryOrganizations"]
 
@@ -63,6 +64,22 @@ class MemoryOrganizations:
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
         self._state.organizations.pop(organization_id, None)
+
+    async def visible_catalog_counts(
+        self, ids: Collection[uuid.UUID], visible: Visibility
+    ) -> dict[uuid.UUID, int]:
+        """Count visible catalogs by requested organization, omitting zero counts."""
+        counts: dict[uuid.UUID, int] = {}
+        wanted = set(ids)
+        for catalog in self._state.catalogs.values():
+            owner = catalog.organization_id
+            if owner in wanted and (
+                visible.everything
+                or owner in visible.managed_organization_ids
+                or catalog.id in visible.catalog_ids
+            ):
+                counts[owner] = counts.get(owner, 0) + 1
+        return counts
 
     async def catalog_count(self, organization_id: uuid.UUID) -> int:
         """How many catalogs the organization has."""

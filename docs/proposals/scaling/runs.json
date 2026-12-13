@@ -1,0 +1,3866 @@
+{
+  "before": {
+    "started": "2026-12-13T05:01:53.572758+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "users": [
+        1,
+        10,
+        25
+      ],
+      "surfaces": [
+        "api",
+        "web"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "visibility": "realistic",
+      "warmup": 0,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "seed": 1212,
+      "rates": [],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "cache": "disabled",
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "bac8ee3be7d55079e0f3fb3879f5862375b50e0afb4593df0bee2da68d657049",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T05:05:21.753182+00:00",
+    "sha256": "b6f0d6379c9510306bccb27279a71fc91a33708d8ccb1bbb23d9cd934b007d15",
+    "file": "before-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 10,
+            "first_failing": 25,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/second",
+              "search/typo",
+              "suggest/suggest",
+              "suggest/suggest-prefix",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/exact"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "p50_ms": 8.725,
+          "p95_ms": 32.206,
+          "p99_ms": 32.206
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      },
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": null,
+            "first_failing": 1,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/common",
+              "search/exact",
+              "search/typo"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": null,
+            "first_failing": 1,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/exact"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "p50_ms": 172.177,
+          "p95_ms": 458.211,
+          "p99_ms": 458.211
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "api": {
+    "started": "2026-12-13T05:08:05.541056+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "users": [
+        1,
+        10,
+        25,
+        50,
+        100
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "visibility": "realistic",
+      "warmup": 0,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "seed": 1212,
+      "rates": [],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "cache": "disabled",
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "1d7ceee98cb3239178b18a17cee2eff40d19b3b7184e3c772a5b443ce285e0bc",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T05:24:41.376308+00:00",
+    "sha256": "b0c3373197d12e90f0991e15c0348984d2316f07bccc824db1ddf0294d6cd040",
+    "file": "api-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 50,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/label",
+              "search/none",
+              "search/type"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": 50,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "browse",
+              "detail",
+              "edit",
+              "search/schema",
+              "suggest/suggest-prefix"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "p50_ms": 135.99,
+          "p95_ms": 527.35,
+          "p99_ms": 527.35
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "scale": {
+    "started": "2026-12-13T05:44:10.012401+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "users": [
+        1,
+        10,
+        25,
+        50,
+        100,
+        200,
+        500
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "visibility": "realistic",
+      "warmup": 3,
+      "seconds": 15,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 10,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "56819bbb70e52c62873d980f44ea632b7f1aa2c373b24688147e947072ed720e",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T05:48:41.593363+00:00",
+    "sha256": "207ac0e32bea01cdfdf8ae9ae324129d0d4397aec0662724485949259801106c",
+    "file": "scale-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 200,
+            "first_failing": 500,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest",
+              "suggest/suggest-prefix",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 500,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.06870187501772307,
+          "peak_logins": 5,
+          "p50_ms": 52.584,
+          "p95_ms": 53.719,
+          "p99_ms": 53.719
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "large": {
+    "started": "2026-12-13T05:48:49.072799+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        100000,
+        1000000
+      ],
+      "users": [
+        1,
+        10
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "1d39883bf44ed788adb9d5fd63e372d2c648bb1f68c9c119207014e3a45bd077",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "stopped",
+    "reason": "baseline contained errors",
+    "ended": "2026-12-13T05:59:06.571191+00:00",
+    "sha256": "a7747d91f35c2464eea8aa0ab613a24c588e3956e120c4078d1758e20ebb25e8",
+    "file": "large-1213.json",
+    "trials": [
+      {
+        "size": 100000,
+        "total_collections": 100000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 89550,
+          "contributor": 14926,
+          "reader": 7463,
+          "catalog": 7463,
+          "platform": 89550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/drafts"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/drafts"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.15195599998696707,
+          "peak_logins": 5,
+          "p50_ms": 135.164,
+          "p95_ms": 137.025,
+          "p99_ms": 137.025
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 5.915916990488768,
+            "warm_ms": 3.2940419914666563
+          },
+          "failed": []
+        }
+      },
+      {
+        "size": 1000000,
+        "total_collections": 1000000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 899562,
+          "contributor": 74964,
+          "reader": 37482,
+          "catalog": 37482,
+          "platform": 899562
+        },
+        "limits": [],
+        "login": {
+          "sessions": 5,
+          "seconds": 1.7192554170032963,
+          "peak_logins": 5,
+          "p50_ms": 1509.635,
+          "p95_ms": 1518.741,
+          "p99_ms": 1518.741
+        },
+        "preflight": {
+          "errors": 3,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 67.39658300648443,
+            "warm_ms": 16.94408300681971
+          },
+          "failed": [
+            {
+              "operation": "search/drafts",
+              "elapsed_ms": 15052.289,
+              "role": "admin",
+              "error": "timeout"
+            },
+            {
+              "operation": "search/drafts",
+              "elapsed_ms": 15030.395,
+              "role": "reader",
+              "error": "timeout"
+            },
+            {
+              "operation": "search/drafts",
+              "elapsed_ms": 15101.715,
+              "role": "platform",
+              "error": "timeout"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "browser": {
+    "started": "2026-12-13T05:59:12.666987+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1
+      ],
+      "surfaces": [
+        "web"
+      ],
+      "workloads": [
+        "suggest"
+      ],
+      "browser_users": 1,
+      "visibility": "realistic",
+      "warmup": 0,
+      "seconds": 4,
+      "repeats": 2,
+      "pool": 10,
+      "login_batch": 1,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "282cb2955ecad0684cdbe0753e10f175bc07e6f2bf16d617600590dd615bcd79",
+    "source_sha256": "2fe3d257a0ea85fb1efade5b91615e59b11b95710a89b39fe2d38437f0c7147c",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:00:27.828460+00:00",
+    "sha256": "632d558b3f939177e830d8c1905a7b341f0b292efcd987527d4577d232c0b5e1",
+    "file": "browser-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "suggest",
+            "phase": "users",
+            "highest_passing": null,
+            "first_failing": 1,
+            "repeats": 2,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 2.921003875002498,
+          "peak_logins": 1,
+          "p50_ms": 361.143,
+          "p95_ms": 489.733,
+          "p99_ms": 489.733
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        },
+        "browser": {
+          "journeys": [
+            {
+              "role": "admin",
+              "suggestion_ms": 1864.0451249999996,
+              "search_ms": 182.2808330000007
+            },
+            {
+              "role": "admin",
+              "suggestion_ms": 863.1409999999996,
+              "search_ms": 1362.6010410000008
+            }
+          ],
+          "peak": 59,
+          "requests": 217,
+          "seconds": 7.039757959,
+          "active_users": 1,
+          "authenticated_sessions": 1,
+          "requests_per_s": 30.82492342262644,
+          "suggestion": {
+            "p50_ms": 863.141,
+            "p95_ms": 1864.045,
+            "p99_ms": 1864.045
+          },
+          "search": {
+            "p50_ms": 182.281,
+            "p95_ms": 1362.601,
+            "p99_ms": 1362.601
+          },
+          "resources": {
+            "api_requests": 15,
+            "routes": {
+              "GET /api/v1/context": {
+                "p50_ms": 96.071,
+                "p95_ms": 394.727,
+                "p99_ms": 394.727,
+                "requests": 3,
+                "response_bytes": 2601,
+                "acquisitions": 6,
+                "query_calls": 12,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 531.853,
+                "acquire_ms": 0.185,
+                "query_ms": 236.278,
+                "ranking_ms": 0.0
+              },
+              "GET /catalogs": {
+                "p50_ms": 50.669,
+                "p95_ms": 538.4,
+                "p99_ms": 538.4,
+                "requests": 5,
+                "response_bytes": 6640,
+                "acquisitions": 5,
+                "query_calls": 20,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 719.312,
+                "acquire_ms": 261.808,
+                "query_ms": 140.965,
+                "ranking_ms": 0.0
+              },
+              "GET /organizations": {
+                "p50_ms": 21.552,
+                "p95_ms": 24.94,
+                "p99_ms": 24.94,
+                "requests": 2,
+                "response_bytes": 904,
+                "acquisitions": 2,
+                "query_calls": 6,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 46.492,
+                "acquire_ms": 0.173,
+                "query_ms": 14.421,
+                "ranking_ms": 0.0
+              },
+              "GET /search": {
+                "p50_ms": 49.34,
+                "p95_ms": 57.224,
+                "p99_ms": 57.224,
+                "requests": 2,
+                "response_bytes": 11742,
+                "acquisitions": 2,
+                "query_calls": 10,
+                "candidate_rows": 52,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 106.564,
+                "acquire_ms": 0.113,
+                "query_ms": 79.618,
+                "ranking_ms": 0.0
+              },
+              "GET /search/suggestions": {
+                "p50_ms": 65.267,
+                "p95_ms": 202.573,
+                "p99_ms": 202.573,
+                "requests": 2,
+                "response_bytes": 2102,
+                "acquisitions": 2,
+                "query_calls": 8,
+                "candidate_rows": 10,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 267.841,
+                "acquire_ms": 0.257,
+                "query_ms": 164.842,
+                "ranking_ms": 0.0
+              },
+              "POST /auth/exchange": {
+                "p50_ms": 231.278,
+                "p95_ms": 231.278,
+                "p99_ms": 231.278,
+                "requests": 1,
+                "response_bytes": 603,
+                "acquisitions": 2,
+                "query_calls": 2,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 231.278,
+                "acquire_ms": 0.183,
+                "query_ms": 23.24,
+                "ranking_ms": 0.0
+              }
+            },
+            "processes": {
+              "generator": {
+                "cpu_seconds": 0.09,
+                "cpu_percent": 0.94,
+                "peak_rss_kib": 26864
+              },
+              "issuer": {
+                "cpu_seconds": 0.03,
+                "cpu_percent": 0.31,
+                "peak_rss_kib": 54976
+              },
+              "api": {
+                "cpu_seconds": 0.3,
+                "cpu_percent": 3.13,
+                "peak_rss_kib": 46896
+              },
+              "web": {
+                "cpu_seconds": 0.42,
+                "cpu_percent": 4.38,
+                "peak_rss_kib": 87680
+              }
+            },
+            "database": {
+              "tup_returned": 55700,
+              "tup_fetched": 3972,
+              "tup_inserted": 41,
+              "tup_updated": 0,
+              "tup_deleted": 0,
+              "blks_read": 8,
+              "blks_hit": 10432,
+              "temp_bytes": 0,
+              "temp_files": 0,
+              "blk_read_time": 15.611,
+              "blk_write_time": 2.137,
+              "deadlocks": 0,
+              "xact_commit": 44,
+              "xact_rollback": 0,
+              "track_io_timing": "on",
+              "block_size": 8192,
+              "peak_connections": 2,
+              "peak_active": 0,
+              "peak_lock_waiters": 0
+            },
+            "exhausted": false,
+            "exhaustion_reason": ""
+          }
+        }
+      }
+    ]
+  },
+  "after": {
+    "started": "2026-12-13T06:02:21.264161+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        10,
+        25
+      ],
+      "surfaces": [
+        "api",
+        "web"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 0,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 1,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "ec560b4bd5787f4d375c0d000ff09dcad8d8cdbce6ab7a1078d6466b88cd5845",
+    "source_sha256": "cad13012bf9c7d22040e290c4b4e567c7e5dc76baa34475fad011180413cbad7",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:05:30.062187+00:00",
+    "sha256": "75993c292766f18245ca1e1354ed9cb8b8645a735521c0bcc51b9ba39ac522bc",
+    "file": "after-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.10452129199984483,
+          "peak_logins": 1,
+          "p50_ms": 8.66,
+          "p95_ms": 39.2,
+          "p99_ms": 39.2
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 5.8690839796327055,
+            "warm_ms": 4.956249991664663
+          },
+          "failed": []
+        }
+      },
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest",
+              "suggest/suggest-prefix",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": null,
+            "first_failing": 1,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "browse",
+              "search/exact"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 3.068038917001104,
+          "peak_logins": 1,
+          "p50_ms": 318.138,
+          "p95_ms": 466.423,
+          "p99_ms": 466.423
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "capacity": {
+    "started": "2026-12-13T06:05:33.865324+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        100,
+        500,
+        750
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 3,
+      "seconds": 15,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 10,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "755cbd8dfa57bc498ae7fd45edd88bed742dfd927cc61cfcb796a7834c197954",
+    "source_sha256": "5710a32f7aa6fab5d1dbbf3c3c28c033b0d58bc7968035848b92663ccbad10ba",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:08:23.062985+00:00",
+    "sha256": "9627b0a57bd9d2f96df995dc0355f42c6c3d276b545ade781f25b345a71621a6",
+    "file": "capacity-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10250,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 100,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 750,
+            "first_failing": 500,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "browse",
+              "detail",
+              "edit",
+              "search/catalog-labels",
+              "search/catalog-second",
+              "search/catalog-state",
+              "search/catalog-text",
+              "search/common",
+              "search/drafts",
+              "search/exact",
+              "search/label",
+              "search/none",
+              "search/rare",
+              "search/restricted-typo",
+              "search/schema",
+              "search/second",
+              "search/type",
+              "search/typo",
+              "suggest/suggest",
+              "suggest/suggest-prefix",
+              "suggest/suggest-restricted"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.1053923329745885,
+          "peak_logins": 5,
+          "p50_ms": 86.962,
+          "p95_ms": 87.983,
+          "p99_ms": 87.983
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 6.374624994350597,
+            "warm_ms": 4.6015839907340705
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "webcap": {
+    "started": "2026-12-13T06:08:23.650459+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        100,
+        500
+      ],
+      "surfaces": [
+        "web"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 2,
+      "seconds": 12,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "1b3f4086d1db0959df98069840c8af88f823f9e5f93f0c8c89b3a88bbe227523",
+    "source_sha256": "2e417ec8f418e41a65649d3aaa7cb73e445e5165b361e95f79b5e69acf0994e1",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:11:07.822253+00:00",
+    "sha256": "4efb016ef1d7eda9cb266892f1181856b6a1a69783b07dbcbdc327fe25525ccf",
+    "file": "webcap-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 100,
+            "first_failing": 1,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/restricted-typo"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 100,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.4183830000110902,
+          "peak_logins": 5,
+          "p50_ms": 180.121,
+          "p95_ms": 181.3,
+          "p99_ms": 181.3
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "admin": {
+    "started": "2026-12-13T06:11:08.393597+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": true,
+      "users": [
+        1,
+        25
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "schema",
+        "publish",
+        "search-write"
+      ],
+      "browser_users": 0,
+      "visibility": "admin",
+      "warmup": 1,
+      "seconds": 7,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "dbeaeb6584eb8759a89e071f50612fc47f0e6245506812861cffba58cbd007f7",
+    "source_sha256": "cfaee42b097b00ae7dbc9cfb76655ea7c3e67fb7f10966e248e3773b0858eb66",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:12:07.192074+00:00",
+    "sha256": "c1f554dc6511263f525595993eff535bda24e1df876d1c8ed6691bffb5675075",
+    "file": "admin-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 13502,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 11700,
+          "contributor": 9900,
+          "reader": 9000,
+          "catalog": 9000,
+          "platform": 11700
+        },
+        "limits": [
+          {
+            "workload": "schema",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "publish",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "search-write",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.07109491599840112,
+          "peak_logins": 5,
+          "p50_ms": 53.446,
+          "p95_ms": 54.459,
+          "p99_ms": 54.459
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "rate": {
+    "started": "2026-12-13T06:12:07.676968+00:00",
+    "settings": {
+      "mode": "performance",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        100
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 3,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 10,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [
+        25.0
+      ],
+      "endurance_seconds": [
+        60,
+        15,
+        45
+      ],
+      "soak": true,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "d3cf7704424eb748340740a804d6f64a23d71e8acf0766ed8c82cd15d15e80af",
+    "source_sha256": "51eee05bf64b9ce5b197155bfa153d72368be531fa4c1a4762f2e3d2d9d5c2fc",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:13:55.966296+00:00",
+    "sha256": "7b555ed0a1b93351d919480b7f9e926a4c906e6805a3974f5cdf2d74127a9cff",
+    "file": "rate-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 100,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "mixed",
+            "phase": "rate",
+            "highest_passing": 25.0,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.12321858401992358,
+          "peak_logins": 5,
+          "p50_ms": 98.592,
+          "p95_ms": 103.663,
+          "p99_ms": 103.663
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 4.717917006928474,
+            "warm_ms": 3.9442919951397926
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "skew": {
+    "started": "2026-12-13T06:13:56.500201+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        100000,
+        1000000
+      ],
+      "large_catalog": true,
+      "users": [
+        1,
+        10
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "d3cf7704424eb748340740a804d6f64a23d71e8acf0766ed8c82cd15d15e80af",
+    "source_sha256": "06ab4dd74d094ed171d6bfb01b8929549942a9ce018543effeeca190d0ac0ba4",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "stopped",
+    "reason": "QueryCanceledError",
+    "ended": "2026-12-13T06:21:00.167330+00:00",
+    "sha256": "a2860e0965a4f87de724e6e4adf8467da67c5eae72c2ec2c5c93f4fa503b0015",
+    "file": "skew-1213.json",
+    "trials": [
+      {
+        "size": 100000,
+        "total_collections": 111502,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 99900,
+          "contributor": 90900,
+          "reader": 90000,
+          "catalog": 90000,
+          "platform": 99900
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 10,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "browse",
+              "edit",
+              "search/drafts"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.2531344589951914,
+          "peak_logins": 5,
+          "p50_ms": 211.672,
+          "p95_ms": 213.402,
+          "p99_ms": 213.402
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 18.214917014120147,
+            "warm_ms": 10.498416988411918
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "retry": {
+    "started": "2026-12-13T06:25:27.155852+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        100,
+        500
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 3,
+      "seconds": 15,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 10,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [
+        10.0,
+        25.0
+      ],
+      "endurance_seconds": [
+        60,
+        15,
+        45
+      ],
+      "soak": true,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "0f468de855ce2e809ed44f9a4ca7daed8b9fe79ab428455eeb7e6bac1d6b646f",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:29:14.224306+00:00",
+    "sha256": "f9d9260dd875128b4b3c7009894d20f5918629b67002cf079db9f2e567a0ee3c",
+    "file": "retry-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 500,
+            "first_failing": 100,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "rate",
+            "highest_passing": 25.0,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.065797792020021,
+          "peak_logins": 5,
+          "p50_ms": 54.857,
+          "p95_ms": 55.794,
+          "p99_ms": 55.794
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 5.008875014027581,
+            "warm_ms": 3.812709008343518
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "final": {
+    "started": "2026-12-13T06:32:00.133579+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1
+      ],
+      "surfaces": [
+        "web"
+      ],
+      "workloads": [
+        "suggest"
+      ],
+      "browser_users": 3,
+      "visibility": "realistic",
+      "warmup": 0,
+      "seconds": 5,
+      "repeats": 2,
+      "pool": 10,
+      "login_batch": 1,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:32:51.408887+00:00",
+    "sha256": "199d50e6f7588ee39669b5952d40afdedebc776a00e9c55de3daf737523baa6d",
+    "file": "final-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "suggest",
+            "phase": "users",
+            "highest_passing": null,
+            "first_failing": 1,
+            "repeats": 2,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 3.4971100830007344,
+          "peak_logins": 1,
+          "p50_ms": 483.123,
+          "p95_ms": 504.151,
+          "p99_ms": 504.151
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        },
+        "browser": {
+          "logins": [
+            {
+              "role": "admin",
+              "elapsed_ms": 974.0214169999999
+            },
+            {
+              "role": "contributor",
+              "elapsed_ms": 344.54016699999966
+            },
+            {
+              "role": "reader",
+              "elapsed_ms": 262.60741700000017
+            }
+          ],
+          "journeys": [
+            {
+              "role": "admin",
+              "suggestion_ms": 317.179666,
+              "search_ms": 224.73399999999992
+            },
+            {
+              "role": "contributor",
+              "suggestion_ms": 796.4331659999998,
+              "search_ms": 121.62795899999992
+            },
+            {
+              "role": "admin",
+              "suggestion_ms": 804.1758340000001,
+              "search_ms": 296.123834
+            },
+            {
+              "role": "contributor",
+              "suggestion_ms": 323.78449999999975,
+              "search_ms": 101.99345799999992
+            },
+            {
+              "role": "reader",
+              "suggestion_ms": 298.23583299999973,
+              "search_ms": 138.24199999999973
+            },
+            {
+              "role": "reader",
+              "suggestion_ms": 812.557417,
+              "search_ms": 209.54716699999972
+            }
+          ],
+          "peak": 73,
+          "requests": 651,
+          "seconds": 4.848960917,
+          "active_users": 3,
+          "authenticated_sessions": 3,
+          "login": {
+            "p50_ms": 344.54,
+            "p95_ms": 974.021,
+            "p99_ms": 974.021
+          },
+          "requests_per_s": 134.25556756245555,
+          "suggestion": {
+            "p50_ms": 323.784,
+            "p95_ms": 812.557,
+            "p99_ms": 812.557
+          },
+          "search": {
+            "p50_ms": 138.242,
+            "p95_ms": 296.124,
+            "p99_ms": 296.124
+          },
+          "resources": {
+            "api_requests": 45,
+            "routes": {
+              "GET /api/v1/context": {
+                "p50_ms": 13.014,
+                "p95_ms": 74.541,
+                "p99_ms": 74.541,
+                "requests": 9,
+                "response_bytes": 8064,
+                "acquisitions": 18,
+                "query_calls": 36,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 197.102,
+                "acquire_ms": 0.251,
+                "query_ms": 96.305,
+                "ranking_ms": 0.0
+              },
+              "GET /catalogs": {
+                "p50_ms": 11.431,
+                "p95_ms": 111.948,
+                "p99_ms": 111.948,
+                "requests": 15,
+                "response_bytes": 11805,
+                "acquisitions": 15,
+                "query_calls": 60,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 306.663,
+                "acquire_ms": 40.34,
+                "query_ms": 121.763,
+                "ranking_ms": 0.0
+              },
+              "GET /organizations": {
+                "p50_ms": 11.225,
+                "p95_ms": 111.937,
+                "p99_ms": 111.937,
+                "requests": 6,
+                "response_bytes": 2712,
+                "acquisitions": 6,
+                "query_calls": 18,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 189.552,
+                "acquire_ms": 28.411,
+                "query_ms": 105.746,
+                "ranking_ms": 0.0
+              },
+              "GET /search": {
+                "p50_ms": 17.205,
+                "p95_ms": 30.613,
+                "p99_ms": 30.613,
+                "requests": 6,
+                "response_bytes": 36442,
+                "acquisitions": 6,
+                "query_calls": 30,
+                "candidate_rows": 156,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 123.942,
+                "acquire_ms": 0.055,
+                "query_ms": 85.213,
+                "ranking_ms": 0.0
+              },
+              "GET /search/suggestions": {
+                "p50_ms": 17.762,
+                "p95_ms": 29.375,
+                "p99_ms": 29.375,
+                "requests": 6,
+                "response_bytes": 6504,
+                "acquisitions": 6,
+                "query_calls": 24,
+                "candidate_rows": 30,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 116.509,
+                "acquire_ms": 0.141,
+                "query_ms": 76.034,
+                "ranking_ms": 0.0
+              },
+              "POST /auth/exchange": {
+                "p50_ms": 13.766,
+                "p95_ms": 74.852,
+                "p99_ms": 74.852,
+                "requests": 3,
+                "response_bytes": 1826,
+                "acquisitions": 4,
+                "query_calls": 4,
+                "candidate_rows": 0,
+                "cache_hit": 0,
+                "cache_miss": 0,
+                "cache_error": 0,
+                "elapsed_ms": 95.687,
+                "acquire_ms": 0.327,
+                "query_ms": 16.157,
+                "ranking_ms": 0.0
+              }
+            },
+            "processes": {
+              "generator": {
+                "cpu_seconds": 0.03,
+                "cpu_percent": 0.53,
+                "peak_rss_kib": 38176
+              },
+              "issuer": {
+                "cpu_seconds": 0.03,
+                "cpu_percent": 0.53,
+                "peak_rss_kib": 57856
+              },
+              "api": {
+                "cpu_seconds": 0.25,
+                "cpu_percent": 4.42,
+                "peak_rss_kib": 67776
+              },
+              "web": {
+                "cpu_seconds": 0.52,
+                "cpu_percent": 9.2,
+                "peak_rss_kib": 101312
+              }
+            },
+            "database": {
+              "tup_returned": 46279,
+              "tup_fetched": 33518,
+              "tup_inserted": 49,
+              "tup_updated": 0,
+              "tup_deleted": 0,
+              "blks_read": 27,
+              "blks_hit": 14870,
+              "temp_bytes": 0,
+              "temp_files": 0,
+              "blk_read_time": 2.451,
+              "blk_write_time": 2.926,
+              "deadlocks": 0,
+              "xact_commit": 98,
+              "xact_rollback": 0,
+              "track_io_timing": "on",
+              "block_size": 8192,
+              "peak_connections": 3,
+              "peak_active": 1,
+              "peak_lock_waiters": 0
+            },
+            "exhausted": false,
+            "exhaustion_reason": ""
+          }
+        }
+      }
+    ]
+  },
+  "checkpoint": {
+    "started": "2026-12-13T06:21:35.818829+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        1000000
+      ],
+      "large_catalog": true,
+      "users": [
+        1,
+        10
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "1d09faa05d79dd320220a10207db24b40b2aba8894ccf17e2d3f43820775bbb8",
+    "source_sha256": "0f468de855ce2e809ed44f9a4ca7daed8b9fe79ab428455eeb7e6bac1d6b646f",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:25:26.416820+00:00",
+    "sha256": "30ebe01920e0b88ee111964a3be9a8ecb404841575ba586051bbb46c1f7e7872",
+    "file": "checkpoint-1213.json",
+    "trials": [
+      {
+        "size": 1000000,
+        "total_collections": 1023502,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 920700,
+          "contributor": 900900,
+          "reader": 900000,
+          "catalog": 900000,
+          "platform": 920700
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/drafts"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 10,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/drafts"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.659672292007599,
+          "peak_logins": 5,
+          "p50_ms": 634.059,
+          "p95_ms": 634.566,
+          "p99_ms": 634.566
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 8.673582982737571,
+            "warm_ms": 3.4040829923469573
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "webtrial": {
+    "started": "2026-12-13T06:29:14.747858+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        100,
+        500
+      ],
+      "surfaces": [
+        "web"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 2,
+      "seconds": 12,
+      "repeats": 1,
+      "pool": 16,
+      "login_batch": 5,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:31:59.552419+00:00",
+    "sha256": "e3afb76a2a2a83b921488ba38b8ed5b9e7d43224fcec6cc8161b4ab52e9f57bb",
+    "file": "webtrial-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "web",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 100,
+            "first_failing": 1,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/restricted-typo",
+              "search/typo"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 100,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest-prefix"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.3363883749989327,
+          "peak_logins": 5,
+          "p50_ms": 189.812,
+          "p95_ms": 191.107,
+          "p99_ms": 191.107
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "ranked": {
+    "started": "2026-12-13T06:32:54.266105+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        1000000
+      ],
+      "large_catalog": true,
+      "users": [
+        1,
+        10,
+        25,
+        50,
+        100,
+        200,
+        500
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 10,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:38:15.867347+00:00",
+    "sha256": "4fcdba3be687686e04f7fd5f3ec80f0d19b1f00008f5b51343e3097a255ccf27",
+    "file": "ranked-1213.json",
+    "trials": [
+      {
+        "size": 1000000,
+        "total_collections": 1023502,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 920700,
+          "contributor": 900900,
+          "reader": 900000,
+          "catalog": 900000,
+          "platform": 920700
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 500,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 500,
+            "first_failing": 50,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "browse",
+              "search/drafts",
+              "suggest/suggest-prefix"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.4679987080162391,
+          "peak_logins": 5,
+          "p50_ms": 444.036,
+          "p95_ms": 444.717,
+          "p99_ms": 444.717
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 6.336874997941777,
+            "warm_ms": 3.61729200812988
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "beyond": {
+    "started": "2026-12-13T06:38:21.176722+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        750,
+        1000
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "search",
+        "mixed"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 2,
+      "seconds": 12,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 10,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:40:09.213893+00:00",
+    "sha256": "658c24c6bb0f4d8734ac35711d3940e4db796f5eaab9573979ec60415a623761",
+    "file": "beyond-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10500,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "search",
+            "phase": "users",
+            "highest_passing": 1,
+            "first_failing": 750,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "suggest/suggest",
+              "suggest/suggest-restricted"
+            ]
+          },
+          {
+            "workload": "mixed",
+            "phase": "users",
+            "highest_passing": 750,
+            "first_failing": 1000,
+            "repeats": 1,
+            "limiting_resource": "not established",
+            "failed_targets": [
+              "search/catalog-second",
+              "suggest/suggest",
+              "suggest/suggest-prefix",
+              "suggest/suggest-restricted"
+            ]
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.06516362499678507,
+          "peak_logins": 5,
+          "p50_ms": 52.275,
+          "p95_ms": 53.623,
+          "p99_ms": 53.623
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 5.106875003548339,
+            "warm_ms": 3.4538329928182065
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "uncached": {
+    "started": "2026-12-13T06:40:09.784889+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        25
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "schema"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 7,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "disabled",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:40:31.570953+00:00",
+    "sha256": "4437ba5947435bd2c30b10ee73b46766e6e809a4ba9b264a4dfafddfe2afbf86",
+    "file": "uncached-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "schema",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.05714270900352858,
+          "peak_logins": 5,
+          "p50_ms": 43.503,
+          "p95_ms": 44.76,
+          "p99_ms": 44.76
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 4.076415993040428,
+            "warm_ms": 2.874333004001528
+          },
+          "failed": []
+        }
+      }
+    ]
+  },
+  "cached": {
+    "started": "2026-12-13T06:40:32.068906+00:00",
+    "settings": {
+      "mode": "stress",
+      "sizes": [
+        10000
+      ],
+      "large_catalog": false,
+      "users": [
+        1,
+        25
+      ],
+      "surfaces": [
+        "api"
+      ],
+      "workloads": [
+        "schema"
+      ],
+      "browser_users": 0,
+      "visibility": "realistic",
+      "warmup": 1,
+      "seconds": 7,
+      "repeats": 1,
+      "pool": 10,
+      "login_batch": 5,
+      "cache": "local",
+      "seed": 1212,
+      "rates": [],
+      "endurance_seconds": [
+        3600,
+        60,
+        600
+      ],
+      "soak": false,
+      "generator": "local",
+      "targets_ms": {
+        "suggest": 100,
+        "search": 500,
+        "browse": 250,
+        "detail": 250,
+        "edit": 500
+      },
+      "timeout_seconds": 15,
+      "think_seconds": [
+        2,
+        5
+      ],
+      "web_api_timeout_seconds": 10,
+      "replicas": 1,
+      "workers": 1,
+      "mixed_percent": {
+        "search": 40,
+        "browse": 30,
+        "detail": 20,
+        "edit": 10
+      }
+    },
+    "commit": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+    "dirty": true,
+    "diff_sha256": "0e8baa8633ceefd97007ca72b14db2242e5ed14de3bdc1d4607bae883af3f5f8",
+    "source_sha256": "92870d2b9ebc506a89cc13e33ba528738538a1d6aec8bb043560ad40187ab1de",
+    "system": "macOS-26.3.1-arm64-arm-64bit",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "python": "3.12.11",
+    "status": "finished",
+    "ended": "2026-12-13T06:40:54.813654+00:00",
+    "sha256": "bf0482116feaf8b848da5b6b84a0bb04d0d436e82b8323da30cb12f03f52b44c",
+    "file": "cached-1213.json",
+    "trials": [
+      {
+        "size": 10000,
+        "total_collections": 10000,
+        "surface": "api",
+        "database": [
+          {
+            "name": "effective_cache_size",
+            "setting": "524288",
+            "unit": "8kB"
+          },
+          {
+            "name": "max_connections",
+            "setting": "100",
+            "unit": null
+          },
+          {
+            "name": "max_parallel_workers",
+            "setting": "8",
+            "unit": null
+          },
+          {
+            "name": "server_version",
+            "setting": "16.14 (Debian 16.14-1.pgdg12+1)",
+            "unit": null
+          },
+          {
+            "name": "shared_buffers",
+            "setting": "16384",
+            "unit": "8kB"
+          },
+          {
+            "name": "statement_timeout",
+            "setting": "0",
+            "unit": "ms"
+          },
+          {
+            "name": "track_io_timing",
+            "setting": "on",
+            "unit": null
+          },
+          {
+            "name": "work_mem",
+            "setting": "4096",
+            "unit": "kB"
+          }
+        ],
+        "visible": {
+          "admin": 8550,
+          "contributor": 4275,
+          "reader": 2137,
+          "catalog": 2137,
+          "platform": 8550
+        },
+        "limits": [
+          {
+            "workload": "schema",
+            "phase": "users",
+            "highest_passing": 25,
+            "first_failing": null,
+            "repeats": 1,
+            "limiting_resource": "not established"
+          }
+        ],
+        "login": {
+          "sessions": 5,
+          "seconds": 0.46995933301514015,
+          "peak_logins": 5,
+          "p50_ms": 448.082,
+          "p95_ms": 449.888,
+          "p99_ms": 449.888
+        },
+        "preflight": {
+          "errors": 0,
+          "race": {
+            "accepted": 1,
+            "intentional_conflicts": 1
+          },
+          "revoke_restore": {
+            "cold_ms": 6.702833983581513,
+            "warm_ms": 4.127457999857143
+          },
+          "failed": []
+        }
+      }
+    ]
+  }
+}

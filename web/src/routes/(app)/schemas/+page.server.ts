@@ -18,23 +18,27 @@ export const load = (async (event) => {
 	const remembered = requestCookies(event).rememberedOrganization();
 	if (selected === null) {
 		const current = visibleOrganization(remembered, organizations.items);
-		redirect(303, `/schemas?organization=${encodeURIComponent(current?.name ?? '')}`);
+		redirect(
+			303,
+			`/schemas?organization=${encodeURIComponent(current?.name ?? organizations.items[0]?.name ?? '')}`
+		);
 	}
 	const owner = selected === '' ? null : await guarded(event, client.organization(selected));
+	const name = event.url.searchParams.get('name')?.trim() || '';
+	const latest = event.url.searchParams.get('latest') === '1';
+	if (name && !isSegment(name)) error(400);
+	const query = { cursor: cursorParam(event.url), limit: LIST_PAGE_SIZE, name, latest };
 	const list = await guarded(
 		event,
-		selected === ''
-			? client.platformSchemas({ cursor: cursorParam(event.url), limit: LIST_PAGE_SIZE })
-			: client.organizationSchemas(selected, {
-					cursor: cursorParam(event.url),
-					limit: LIST_PAGE_SIZE
-				})
+		selected === '' ? client.platformSchemas(query) : client.organizationSchemas(selected, query)
 	);
 	const choices = organizations.items.map(shellOrganization);
 	if (owner !== null && !choices.some(({ id }) => id === owner.id)) {
 		choices.push(shellOrganization(owner));
 	}
 	return {
+		name,
+		latest,
 		organization: owner?.name ?? remembered,
 		schemaOrganization: owner === null ? null : shellOrganization(owner),
 		organizationChoices: choices,

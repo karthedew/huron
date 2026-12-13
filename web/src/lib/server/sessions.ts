@@ -41,9 +41,28 @@ export class SessionError extends Error {
 	}
 }
 
-export interface SessionStore {
+export interface ActiveSession {
+	user: SessionUser;
+	token: string;
+}
+
+export interface SessionCounts {
+	sessions: number;
+	users: number;
+}
+
+/** The guard reads one credential per request. Only plain user data goes into locals. */
+export interface SessionBackend {
+	/** Replace a previous credential only when its successor can be stored. */
+	create(session: NewSession, previousId?: string): CreatedSession | Promise<CreatedSession>;
+	load(id: string): ActiveSession | undefined | Promise<ActiveSession | undefined>;
+	delete(id: string): void | Promise<void>;
+	counts(): SessionCounts | Promise<SessionCounts>;
+}
+
+export interface SessionStore extends SessionBackend {
 	/** Store a new session under a fresh random id; throws `SessionError`. */
-	create(session: NewSession): CreatedSession;
+	create(session: NewSession, previousId?: string): CreatedSession;
 	/** The plain user view of a live session. */
 	user(id: string): SessionUser | undefined;
 	/** The Huron token of a live session. Only the API guard calls this. */
@@ -121,20 +140,26 @@ class MemorySessionStore implements SessionStore {
 		return this.#records.size;
 	}
 
-	create(session: NewSession): CreatedSession {
+	create(session: NewSession, previousId?: string): CreatedSession {
 		const now = this.#now();
 		const expiresAt = Date.parse(session.tokenExpiresAt) - EXPIRY_MARGIN_MS;
 		if (!Number.isFinite(expiresAt) || expiresAt <= now) throw new SessionError('expired');
+		if (this.#records.size >= this.#maxTotal) this.sweep();
+		const previous = previousId && this.#records.has(previousId);
+		if (
+			!previous &&
+			this.#records.size >= this.#maxTotal &&
+			this.#owned(session.subject).length < this.#maxPerSubject
+		)
+			throw new SessionError('capacity');
+		let id = randomBytes(32).toString('base64url');
+		while (this.#records.has(id)) id = randomBytes(32).toString('base64url');
+		if (previousId) this.delete(previousId);
 		let owned = this.#owned(session.subject);
 		while (owned.length >= this.#maxPerSubject) {
 			this.delete(owned[0]);
 			owned = this.#owned(session.subject);
 		}
-		if (this.#records.size >= this.#maxTotal) this.sweep();
-		if (this.#records.size >= this.#maxTotal) throw new SessionError('capacity');
-
-		let id = randomBytes(32).toString('base64url');
-		while (this.#records.has(id)) id = randomBytes(32).toString('base64url');
 		this.#records.set(id, {
 			id,
 			huronToken: session.huronToken,
@@ -146,6 +171,17 @@ class MemorySessionStore implements SessionStore {
 		});
 		this.#bySubject.set(session.subject, [...this.#owned(session.subject), id]);
 		return { id, maxAgeSeconds: Math.max(1, Math.floor((expiresAt - now) / 1000)) };
+	}
+
+	load(id: string): ActiveSession | undefined {
+		const user = this.user(id);
+		const token = this.token(id);
+		return user && token ? { user, token } : undefined;
+	}
+
+	counts(): SessionCounts {
+		this.sweep();
+		return { sessions: this.size, users: this.#bySubject.size };
 	}
 
 	user(id: string): SessionUser | undefined {

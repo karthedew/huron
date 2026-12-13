@@ -1,8 +1,19 @@
 """Browsing and administration verbs that need no share."""
 
 import json
+from pathlib import Path
 
 from tests.support.cli import Cli
+
+
+def test_capabilities_distinguish_features_from_personal_grants(seeded_cli: Cli) -> None:
+    cli = seeded_cli
+    cli.login_as("mallory")
+    assert "directory" in cli.ok("whoami").stdout
+    assert "raw" in cli.ok("get", "capabilities").stdout
+    capabilities = json.loads(cli.ok("-o", "json", "get", "capabilities").stdout)
+    assert capabilities["modules"] == ["raw"]
+    assert capabilities["user_assignments"] and not capabilities["collection_files"]
 
 
 def test_organizations_and_grants(seeded_cli: Cli) -> None:
@@ -35,13 +46,13 @@ def test_catalogs_use_describe_and_roles(seeded_cli: Cli) -> None:
     sources = json.loads(cli.ok("-o", "json", "get", "grants").stdout)
     assert {"role": "reader", "group": "helio-readers", "scope": "catalog"} in sources
     granted = cli.ok("adm", "grant", "reader", "guests", "--catalog", "heliophysics")
-    assert "huron adm apply-acl heliophysics --recursive" in granted.stdout
+    assert "added guests" in granted.stdout
     cli.ok("adm", "revoke", "reader", "guests", "--catalog", "heliophysics")
     assert cli.run("catalog", "missing").exit_code == 5
     assert cli.run("adm", "grant", "owner", "x", "--catalog", "heliophysics").exit_code == 2
 
 
-def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_schemas(seeded_cli: Cli, tmp_path: Path) -> None:
     cli = seeded_cli
     cli.login_as("bob")
     platform = json.loads(cli.ok("-o", "json", "get", "schemas").stdout)
@@ -56,6 +67,20 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
             }
         )
     )
+    preview = cli.ok(
+        "-o",
+        "json",
+        "adm",
+        "publish",
+        "schema",
+        "helio",
+        "helio",
+        str(document),
+        "--extends",
+        base,
+        "--validate",
+    )
+    assert "title" in json.loads(preview.stdout)["properties"]
     published = cli.ok(
         "adm", "publish", "schema", "helio", "helio", str(document), "--extends", base
     )
@@ -66,9 +91,17 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
         cli.ok("-o", "json", "describe", "schema", schema_id, "--resolved").stdout
     )
     assert "mission" in resolved["required"]
+    authored = cli.ok("-o", "json", "describe", "schema", schema_id, "--authored")
+    assert json.loads(authored.stdout) == json.loads(document.read_text())
     assert cli.ok("describe", "schema", schema_id).exit_code == 0
     assigned = cli.ok("adm", "assign", "schema", schema_id, "--catalog", "heliophysics")
     assert "heliophysics now uses helio v1: 0 active" in assigned.stdout
+    latest = cli.ok("-o", "json", "get", "schemas", "helio", "--name", "helio", "--latest")
+    assert json.loads(latest.stdout) == listed
+    changes = cli.ok("-o", "json", "describe", "schema", schema_id, "--changes")
+    assert json.loads(changes.stdout)["previous"] is None
+    using = cli.ok("-o", "json", "find", "", "--org", "helio", "--schema-id", schema_id)
+    assert [r["path"] for r in json.loads(using.stdout)] == ["heliophysics"]
     bad = tmp_path / "bad.json"
     bad.write_text("[1]")
     assert cli.run("adm", "publish", "schema", "helio", "x", str(bad)).exit_code == 2
@@ -79,13 +112,72 @@ def test_schemas(seeded_cli: Cli, tmp_path) -> None:  # type: ignore[no-untyped-
     cli.login_as("alice")
     platform_doc = tmp_path / "base.json"
     platform_doc.write_text(json.dumps({"type": "object"}))
-    assert (
-        "huron-base v2"
-        in cli.ok("adm", "publish", "schema", "platform", "huron-base", str(platform_doc)).stdout
-    )
+    publish = ("adm", "publish", "schema", "platform", "huron-base", str(platform_doc))
+    assert cli.run(*publish).exit_code == 6
+    review = cli.ok("-o", "json", *publish, "--expected-version", "1", "--preview")
+    assert json.loads(review.stdout)["latest_id"] == base
+    assert "huron-base v2" in cli.ok(*publish, "--expected-version", "1").stdout
 
 
-def test_namespaces_collections_search_files_and_log(seeded_cli: Cli) -> None:
+def test_preview_and_publish_an_independent_schema(seeded_cli: Cli, tmp_path: Path) -> None:
+    cli = seeded_cli
+    cli.login_as("bob")
+    document = tmp_path / "instrument.json"
+    document.write_text('{"type": "object"}')
+    publish = ("adm", "publish", "schema", "helio", "instrument", str(document))
+    preview = json.loads(cli.ok("-o", "json", *publish, "--preview").stdout)
+    assert preview["latest_id"] is None
+    assert preview["comparison"]["current"] == 1
+    assert "published instrument v1" in cli.ok(*publish).stdout
+    listing = ("-o", "json", "get", "schemas", "helio", "--name", "instrument")
+    first = json.loads(cli.ok(*listing).stdout)[0]
+    assert first["extends_id"] is None
+    cli.ok("adm", "assign", "schema", first["id"], "--catalog", "heliophysics")
+    proposed = {"type": "object", "properties": {"serial": {"type": "integer", "maximum": 2**60}}}
+    document.write_text(json.dumps(proposed))
+    assert cli.run(*publish, "--preview").exit_code == 6
+    assert cli.run(*publish).exit_code == 6
+    assert json.loads(cli.ok("-o", "json", *publish, "--validate").stdout)["properties"]
+    next_version = (*publish, "--expected-version", "1")
+    review = json.loads(cli.ok("-o", "json", *next_version, "--preview").stdout)
+    assert review["latest_id"] == first["id"]
+    assert review["catalogs"] == 1 and review["pins"] == review["children"] == 0
+    assert review["comparison"]["previous"] == 1 and review["comparison"]["current"] == 2
+    assert review["comparison"]["items"][0]["path"] == "/properties/serial"
+    assert json.loads(cli.ok(*listing).stdout) == [first]
+    assert "published instrument v2" in cli.ok(*next_version).stdout
+    lost = cli.run(*next_version)
+    assert lost.exit_code == 6 and "VERSION_CONFLICT" in lost.stderr and "--preview" in lost.stderr
+    second, historical = json.loads(cli.ok(*listing).stdout)
+    assert second["extends_id"] is None and historical == first
+    exported = cli.ok("-o", "json", "describe", "schema", second["id"], "--authored")
+    assert json.loads(exported.stdout) == proposed
+    catalog = cli.ok("-o", "json", "describe", "catalog", "heliophysics")
+    assert json.loads(catalog.stdout)["schema"]["id"] == first["id"]
+
+
+def test_schema_options_reject_conflicts_and_invalid_versions(
+    seeded_cli: Cli, tmp_path: Path
+) -> None:
+    cli = seeded_cli
+    cli.login_as("bob")
+    document = tmp_path / "schema.json"
+    document.write_text('{"type": "object"}')
+    publish = ("adm", "publish", "schema", "helio", "series", str(document))
+    assert cli.run(*publish, "--validate", "--preview").exit_code == 2
+    assert cli.run(*publish, "--expected-version", "-1").exit_code == 2
+    base = json.loads(cli.ok("-o", "json", "get", "schemas").stdout)[0]["id"]
+    describe = ("describe", "schema", base)
+    for view in [("--resolved",), ("--changes",), ("--previous", base)]:
+        assert cli.run(*describe, "--authored", *view).exit_code == 2
+    assert cli.run(*describe, "--resolved", "--changes").exit_code == 2
+    cli.login_as("erin")
+    for flags in [("--validate",), ("--preview",), ()]:
+        denied = cli.run(*publish, *flags)
+        assert denied.exit_code == 4 and "FORBIDDEN" in denied.stderr
+
+
+def test_namespaces_collections_search_and_log(seeded_cli: Cli) -> None:
     cli = seeded_cli
     from huron.core.lake.collections.models import Update
     from tests.support.lake import CONTRIBUTOR, VALID_METADATA
@@ -110,7 +202,7 @@ def test_namespaces_collections_search_files_and_log(seeded_cli: Cli) -> None:
     assert "Run 7" in cli.ok("describe", "collection", "solar-wind.run7").stdout
     assert "run7" in cli.ok("search", "-q", "solar", "-l", "site=a", "--state", "active").stdout
     assert "run7" in cli.ok("--catalog", "heliophysics", "search").stdout
-    assert "PATH" in cli.ok("get", "files", "solar-wind.run7").stdout
+    assert cli.run("get", "files", "heliophysics.solar-wind.run7").exit_code == 5
     assert "collection.activate" in cli.ok("get", "log", "solar-wind.run7").stdout
     assert cli.run("describe", "collection").exit_code == 2
     assert cli.run("describe", "collection", "solar-wind.missing").exit_code == 5

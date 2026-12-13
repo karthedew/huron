@@ -9,13 +9,14 @@ from typing import TYPE_CHECKING
 from huron.core.metastore.audit.memory import MemoryAudit
 from huron.core.metastore.catalogs.memory import MemoryCatalogs
 from huron.core.metastore.collections.memory import MemoryCollections
-from huron.core.metastore.files.memory import MemoryCommits, MemoryFiles
+from huron.core.metastore.discovery import MemoryDiscovery
 from huron.core.metastore.grants.memory import MemoryGrants
 from huron.core.metastore.keys.memory import MemoryKeys
 from huron.core.metastore.memory import MemoryState
 from huron.core.metastore.namespaces.memory import MemoryNamespaces
 from huron.core.metastore.organizations.memory import MemoryOrganizations
 from huron.core.metastore.schemas.memory import MemorySchemas
+from huron.core.metastore.storage.store import MemoryDirectories
 
 if TYPE_CHECKING:
     import uuid
@@ -33,8 +34,8 @@ class MemoryTransaction:
         self.catalogs = MemoryCatalogs(state)
         self.namespaces = MemoryNamespaces(state)
         self.collections = MemoryCollections(state)
-        self.files = MemoryFiles(state)
-        self.commits = MemoryCommits(state)
+        self.directories = MemoryDirectories(state)
+        self.discovery = MemoryDiscovery(state)
         self.schemas = MemorySchemas(state)
         self.audit = MemoryAudit(state)
         self.grants = MemoryGrants(state)
@@ -55,12 +56,13 @@ class MemoryStore:
         self._lock = asyncio.Lock()
 
     @asynccontextmanager
-    async def transaction(self) -> AsyncGenerator[MemoryTransaction]:
-        """Run a transaction on a copy; commit by replacing the state when the block succeeds."""
+    async def transaction(self, *, snapshot: bool = False) -> AsyncGenerator[MemoryTransaction]:
+        """Read snapshots discard their copy. Successful writes replace the state."""
         async with self._lock:
             working = self.state.copy()
             yield MemoryTransaction(working)
-            self.state = working
+            if not snapshot:
+                self.state = working
 
     async def close(self) -> None:
         """Nothing to release."""

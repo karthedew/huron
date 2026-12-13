@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import httpx
 from rich.console import Console
@@ -14,7 +13,6 @@ from huron.applications.cli.client import ApiClient
 from huron.applications.cli.config import Config
 from huron.applications.cli.errors import UsageError
 from huron.applications.cli.login import Oidc, Session
-from huron.applications.cli.mount import Mount
 from huron.applications.cli.output import OutputFormat
 from huron.applications.cli.prompts import Prompter
 from huron.applications.cli.state import StateDir
@@ -38,12 +36,9 @@ class Services:
     prompter: Prompter
     sleep: Callable[[float], None]
     open_browser: Callable[[str], object]
-    hostname: str
-    storage_factory: Callable[[Config], Any]
     output: OutputFormat = OutputFormat.TABLE
     catalog_override: str | None = None
     _session: Session | None = field(default=None, repr=False)
-    _mount: Mount | None = field(default=None, repr=False)
 
     def oidc(self) -> Oidc:
         """The company identity provider."""
@@ -59,12 +54,6 @@ class Services:
     def api(self) -> ApiClient:
         """The API client, authenticated as the logged-in user."""
         return ApiClient(self.http, self.config.api_url, self.session().token, self.sleep)
-
-    def mount(self) -> Mount:
-        """The share as this machine sees it; one per command, so its checks are cached."""
-        if self._mount is None:
-            self._mount = Mount(self)
-        return self._mount
 
     def organization(self) -> str | None:
         """The current organization: catalogs are listed and created in it, if any."""

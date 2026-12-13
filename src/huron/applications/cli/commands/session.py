@@ -55,12 +55,21 @@ def logout(ctx: typer.Context) -> None:
 
 
 def whoami(ctx: typer.Context) -> None:
-    """Show who you are, your LDAP groups and the roles that they hold."""
+    """Show your account ID, groups and current roles."""
     me = api(ctx).get("/api/v1/auth/whoami")
     if services(ctx).output.value != "table":
         show(ctx, me)
         return
-    show(ctx, {"subject": me["subject"], "name": me["name"], "groups": ", ".join(me["groups"])})
+    show(
+        ctx,
+        {
+            "subject": me["subject"],
+            "user_id": me.get("user_id"),
+            "name": me["name"],
+            "authorization_mode": me.get("authorization_mode", "directory"),
+            "groups": ", ".join(me["groups"]),
+        },
+    )
     show_list(
         ctx,
         me["roles"],

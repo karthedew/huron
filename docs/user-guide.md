@@ -9,8 +9,8 @@ concept pages.
 ```bash
 huron config set api_url https://huron.apps.example.org
 huron config set issuer https://login.example.org/realms/company
-huron login            # device code by default; --browser on a desktop
-huron whoami           # your groups and the roles they hold
+huron login            # use --device or --browser to choose the login flow
+huron whoami           # account ID, groups and current roles
 ```
 
 The CLI keeps your tokens in `~/.local/state/huron/tokens.json` (mode 0600) and renews them
@@ -25,10 +25,10 @@ their purpose:
 
 | Panel | Commands | Purpose |
 | --- | --- | --- |
-| Catalog | `org`, `catalog`, `get`, `describe`, `tree`, `search`, `checkout` | finding your way, searching and selecting a collection |
-| Collection | `status`, `add`, `rm`, `pull`, `push`, `edit`, `validate`, `publish`, `activate` | working on the current collection |
+| Catalog | `org`, `catalog`, `get`, `describe`, `tree`, `search`, `find`, `checkout` | finding your way, searching and selecting a collection |
+| Collection | `edit`, `validate`, `publish`, `activate` | manage collection metadata |
 | Manage | `create`, `delete`, `set`, `unset` | creating, deleting and configuring organizations, catalogs, namespaces and collections |
-| Administration | `adm` | roles, directory ACLs, drift checks and schemas |
+| Administration | `adm` | manage grants and registry schemas |
 | Settings | `login`, `logout`, `whoami`, `config` | who you are and the configuration of the CLI |
 
 ```bash
@@ -44,7 +44,7 @@ huron tree                         # its namespaces, with every collection as a 
 huron get collections              # every collection in the catalog
 huron get collections solar-wind   # only those directly in solar-wind
 huron checkout                     # choose a collection namespace by namespace
-huron status                       # the current collection and what is staged
+huron get meta                     # published metadata and your local draft
 ```
 
 `huron tree` prints the full identifier of each collection. You can copy that identifier into
@@ -60,27 +60,108 @@ In a script, name the collection.
 ```bash
 huron get namespaces                    # the top level of the current catalog
 huron get namespaces solar-wind         # its children
+huron find "solar wind" --org helio    # ranks all visible object types
 huron search -q "parker" -l site=a      # searches the current catalog
 huron describe collection solar-wind.run7
-huron get files solar-wind.run7
 huron get log solar-wind.run7
 ```
 
 To work in another catalog and keep the current one, put `--catalog <name>` before the command, as
-in `huron --catalog <name> get collections`. Then `huron catalog` and `huron status` show the
+in `huron --catalog <name> get collections`. `huron catalog` shows the
 organization of that catalog. The saved catalog does not change.
 
 [How search works](concepts/search.md) tells what a search matches and which collections it finds.
 
+## Manage the catalog in the web app
+
+The **Settings** menu shows only the actions your [roles](concepts/access-and-roles.md) permit at that location.
+If you have read access only, the menu stays hidden.
+
+1. In the organization menu, select **All organizations**. A platform admin can choose **New organization** there.
+2. Open the organization. Select **Settings** next to its name.
+   Choose **Edit organization** to change its display name or description.
+   The service configuration controls some organizations. Ask the operator to change those.
+3. In the organization's **Settings** menu, choose **New catalog**.
+   In the catalog, open **Settings** and choose **New namespace**.
+   To add a child namespace, use the same menu in its parent namespace.
+4. Select **Allow collections** to let contributors create drafts here.
+   To change this option, open **Settings** and choose **Namespace settings**.
+   Leave it on while the namespace contains collections.
+5. In the namespace, open **Settings** and select **New collection**.
+   Give the draft an identifier and a title.
+6. In the collection's **Settings** menu, choose **Edit metadata** for the title and description.
+   Use **Update fields** for other values. Enter a JSON object with only the fields to change.
+   A null value removes a field. An array replaces the previous array.
+7. Check the issues on **Overview**. In **Settings**, choose **Activate collection** to make a valid draft visible to readers.
+
+Only platform admins can open **Admin settings** in the main navigation.
+On a phone, select **Admin**. Then select **Platform access**.
+
+In **Schemas**, select your organization in the toolbar. On small screens, open **Explorer**.
+Expand a schema name and select a version. **Filter schemas** narrows the current list as you type.
+Press Enter to find an exact name across pages. **Shared bases** lists the platform versions.
+
+Organization and platform administrators can publish a schema for the selected organization.
+
+1. Select **New schema** and enter a name. Choose **Start from scratch** for an independent base.
+   To inherit rules, choose **Extend an existing version** and select one exact parent.
+2. For an existing name, open a version and select **New version** instead.
+   The editor starts with the latest authored document and its parent, even from an older page.
+3. Edit the JSON. Open **JSON Schema 2020-12 rules and example** for a sample document.
+   Select **Validate schema** to check the document and inherited rules without publishing.
+   If a check fails, use the field path to find the rule.
+   See [the supported schema rules](concepts/metadata-and-schemas.md#the-allowed-subset-of-json-schema).
+4. Select **Review version** to check the resolved rules and changes.
+   Check the counts of catalogs, collection pins and child versions that still use the previous version.
+5. Select **Edit schema** to revise the document or **Publish version** to save a permanent version.
+   If someone publishes first, compare your edits with the new rules and review again.
+
+Select **Version history** for all versions of a name. Open a version and select **Changes** to compare resolved rules.
+**Used by** shows visible catalog assignments and direct collection pins within one organization.
+
+For example, to revise an independent base at v1, copy its ID from the listing.
+Edit the exported file before you preview it. Publish only after you check the preview.
+
+```sh
+huron get schemas helio --name measurements --latest
+huron -o json describe schema VERSION_ID --authored > schema.json
+huron adm publish schema helio measurements schema.json --expected-version 1 --preview
+huron adm publish schema helio measurements schema.json --expected-version 1
+huron describe schema VERSION_ID --changes
+huron describe schema VERSION_ID --previous OTHER_VERSION_ID
+huron find "" --org helio --schema-id VERSION_ID --drafts
+```
+
+To retain a parent, pass `--extends PARENT_ID` on both commands. Omit it for an independent base.
+Use `--validate` alone to check the rules without comparing versions.
+
+In a catalog, open **Schema** and choose **Assign catalog schema**. Preview the impact before assigning a version.
+The preview counts active and incomplete collections. Metadata can change between preview and assignment.
+On a collection, **Change schema** pins an additional version. **Schema override** changes the rules for that collection alone.
+
+Open **Access** on the organization or catalog to review role assignments.
+If your role applies to one catalog only, open **Access** in that catalog.
+Managers can select **Change access**.
+Choose a role and enter the exact group name or Huron account ID. Get the ID from the person's **Account** page.
+
+## Service features
+
+Open **Account** or run `huron get capabilities` to check how your service assigns roles and whether it supports file downloads.
+These settings apply to the service. Run `huron whoami` to see your own account ID and roles.
+With internal assignments, copy the ID from **Account** and give it to your organization administrator.
+For OIDC group assignments, ask the administrator for the correct group. Sign in again after the group changes.
+
 ## Who has access
 
-Roles belong to LDAP groups, never to people. `huron whoami` shows your groups and the roles they
-hold. `huron get grants` shows who holds which role in a catalog:
+Huron grants roles to groups and accounts. `huron whoami` shows your account ID, groups and effective
+roles. These commands show the assignments by scope:
 
 ```bash
 huron get grants                        # the current catalog
 huron get grants --catalog geoscience   # another one
 huron get grants --org helio            # the organization-wide groups of each role
+huron get user-grants --catalog geoscience
+huron get user-grants --org helio
 ```
 
 For a catalog, the command prints one row for each role and group, with the `SOURCE` of the group:
@@ -98,50 +179,38 @@ that must stay restricted has its own groups and no organization-wide readers.
 `scope`. `--org` prints the groups of the organization for `org_admin`, `catalog_admin`,
 `contributor` and `reader`.
 
-To get a role, ask an administrator of the catalog or of the organization to add you to the
-applicable LDAP group. The change applies at your next `huron login`.
+To request a direct grant, sign in and give your `user_id` from `huron whoami` to an administrator.
+For example, an Org Admin can run `huron adm grant reader --user <user-id> --org helio`.
+The next request uses this grant. LDAP membership changes take effect at the next exchange.
 
-[Access and roles](concepts/access-and-roles.md) explains the roles, their scopes and how they
-become directory ACLs.
-
-## Where your files are
-
-Each organization has its own directory, often on its own NFS export. `huron org` and
-`huron get orgs` show this directory in the `PATH` column, for example `/data1/huron/helio`. A path
-marked `(prefix)` is under your `mount_prefix` (`huron config show`), because the organization has
-no root of its own. The files of a collection are in the directory of the organization, under the
-catalog, the namespaces and the collection: `/data1/huron/helio/heliophysics/solar-wind/ace/run7/`.
-
-The machine that you work on must mount the export of each organization that you write to, at that
-path. `huron adm verify-mounts` lists each organization with `ok` or with the problem:
-
-- `missing`: the export is not mounted on this machine.
-- `no marker`, `wrong instance` or `wrong org`: ask your storage admin.
-
-When the service configuration no longer declares an organization, `huron adm verify-mounts` marks
-it `undeclared` and `huron get orgs` marks its path `(undeclared)`. Its catalogs are still there.
-But the CLI cannot find its directory until your operators declare the organization again.
-
-Your operators configure the organizations and who administers them. When the service
-configuration declares the organizations, the service refuses `huron create org`.
-
-[The layout of the share](concepts/raw-ingest.md#the-layout-of-the-share) and
-[the marker](concepts/raw-ingest.md#the-marker) explain why the CLI checks each directory.
+[Access and roles](concepts/access-and-roles.md) explains which roles each administrator can grant.
+Huron roles control catalog access and downloads. The storage owner controls direct NFS access.
 
 ## In a browser
 
-The Huron web app shows the same catalog, read-only. Open its address (your operators have it).
+The web app uses the same catalog as the CLI. Ask your operator for its address.
 Choose **Sign in with your company account** and use the same account as for the CLI. In the web
 app, you can:
 
 - switch between the organizations that you can see.
-- browse catalogs, namespaces and collections with their metadata, files, commits, activity and
-  schema.
+- browse catalogs, namespaces and collections with their metadata, schema and activity.
 - search a catalog or a whole organization.
 
-You make changes with the CLI. Where you could make a change, the page shows the `huron` command to
-run. The web reads your groups when you sign in. After a change to your groups, sign out and sign in
-again.
+Open a collection and select **Metadata**. To change the title and description, open **Settings** and choose **Edit metadata**.
+Select **Save changes** or **Cancel**. A draft stays a draft when you save.
+Catalog administrators can choose **Edit catalog** in the catalog’s **Settings** menu. The identifier stays the same.
+After a change to your groups, sign out and sign in again.
+
+### If another person saves first
+
+The editor shows the latest values beside your changes. Review both before saving.
+The CLI keeps your draft when its version no longer matches. Older drafts without a version also need review.
+
+1. Run `huron -o json get meta` to compare your draft with the published fields.
+2. Run `huron describe collection` to check the revision. Confirm it matches the version in the conflict message.
+3. Save the complete merged metadata object in `reviewed.json`. Keep the other person's changes.
+4. Run `huron edit meta --file reviewed.json --reviewed-version 4`. Replace `4` with the version you reviewed.
+5. Run `huron validate meta` and then `huron publish meta`.
 
 ## Creating a collection
 
@@ -149,89 +218,18 @@ again.
 huron create collection solar-wind.run7
 ```
 
-Huron reserves the name. Then it does these steps:
-
-1. It asks for each required metadata field of the catalog schema, and it offers the optional
-   fields.
-2. It creates the directory with the applicable permissions.
-3. It activates the collection.
-4. It writes `metadata.json` next to your files.
-5. It selects the collection as the current collection.
-
-Use `--metadata file.json` to skip the questions. Use `--draft` to stop before activation. Then run
-`huron activate collection` later. With `--draft`, Huron stops after step 1, and the draft becomes
-the current collection.
+Huron reserves the name and prompts for metadata. It validates the metadata before activation
+and selects the new collection. Use `--metadata file.json` to supply metadata without a prompt.
+Use `--schema <id>` to pin a registry version. Use `--draft` to defer activation.
+When the draft satisfies the schema, run `huron activate collection`.
 
 [The collection lifecycle](concepts/how-huron-works.md#the-collection-lifecycle) explains the
 states of a collection.
 
-## Staging and pushing files
-
-```bash
-huron add data/*.h5
-huron add results/ --recursive
-huron add notes.txt --as docs/notes.txt
-huron rm old.h5
-huron status
-huron push -m "first run"
-```
-
-`huron status` shows where you are and what the next push holds:
-
-```text
-On collection heliophysics.solar-wind.run7 (version 4, up to date) in catalog heliophysics, organization helio
-STAGED  PATH          SIZE       FROM
-add     kp/q1.txt     179.1 KiB  /home/you/data/kp-q1.txt
-remove  old.h5        -          -
-Unrecorded files on the share: stray.txt
-To push, run `huron push -m "<message>"`. To unstage a path, run `huron rm <path>`
-```
-
-`Unrecorded files on the share` lists the files in the directory of the collection that no commit
-recorded. When this machine does not mount the share, the line says
-`The share is not mounted on this machine` instead. When someone else changed the collection
-after the version of your working copy, the first line says
-`behind the service's version N` and the hint is `huron pull`.
-
-Each working copy keeps its own stage. `huron status --all` shows each working copy on this
-machine that has something staged, with `*` on the current collection. When no working copy has
-something staged, the command shows only the current collection and says
-`Nothing is staged in any working copy`.
-
-`huron rm <path>` does one of these:
-
-- It unstages an add (`unstaged notes.txt`) or a staged removal (`unstaged removal of old.h5`).
-- On a recorded file with nothing staged, it stages the removal of the file
-  (`staged removal of old.h5`).
-
-Before `push` copies anything, it asks the service whether the service would accept the commit. In
-these cases, the push stops with the error and copies nothing onto the share:
-
-- You may not write files to the collection.
-- The collection changed after the version of your working copy.
-
-Otherwise, `push` copies each file onto the share and records the batch in one commit.
-
-If something interrupts the push, run it again. The push does not copy a file again when it copied
-that file before.
-
-[The push, step by step](concepts/raw-ingest.md#the-push-step-by-step) explains what the CLI does
-at each step. [When a push stops](concepts/raw-ingest.md#when-a-push-stops) tells what stays on the
-share and in the stage.
-
 ## When someone else changed the collection
 
-Each commit carries the version of your working copy. If someone published metadata or pushed
-files after the version of your working copy, the push stops before the CLI copies a file:
-
-```text
-error: … is at version 6, but your working copy is at version 5 [BASE_VERSION_CONFLICT]
-hint: run `huron pull`
-```
-
-Run `huron pull`, then run `huron push` again. Your staged files stay staged.
-[Base version conflicts](concepts/raw-ingest.md#base-version-conflicts-and-huron-pull) explains
-what `huron pull` changes.
+Each write must match the current record version. On `VERSION_CONFLICT`, read the collection again.
+Compare your local draft with the published metadata before you retry.
 
 ## Editing metadata
 
@@ -240,33 +238,58 @@ huron get meta           # the published metadata and your draft
 huron edit meta          # walk through the fields again (--from-scratch starts empty)
 huron edit meta --file metadata.json   # take the draft from a JSON document, nothing asked
 huron validate meta
-huron publish meta       # sends the change and rewrites metadata.json
+huron publish meta       # updates the catalog
 huron set override extra-fields.json   # add fields required for this collection only
 huron unset override
+huron set schema <id>    # pin an exact registry version
+huron unset schema       # clear the pin and keep the inline override
 ```
 
 [Metadata and schemas](concepts/metadata-and-schemas.md) explains the schemas, the overrides and
 what Huron does when metadata does not match its schema.
 
+## Files on managed storage
+
+Open **Files** on a collection to check its directory. **Pending** means that the owner is preparing the directory.
+For **Blocked**, give the operation ID to your administrator. Collections without a storage binding have no Files action.
+
+When the directory is **Ready**, contributors in the writer group can copy data to the relative path on their NFS mount.
+This includes drafts. A Huron role alone gives no direct write access.
+Use group-readable files and traversable directories. Ask the file owner to correct a private file.
+Copying can preserve private permissions. Huron leaves your files unchanged.
+
+Readers can list and download files from active and incomplete collections. Contributors and administrators can also open drafts.
+Use **Files** or select the catalog in the CLI and run these commands.
+
+```sh
+huron catalog sun
+huron get files psp.fields.run042
+huron get files psp.fields.run042 --path measurements
+huron get files psp.fields.run042 --path measurements/run.csv --save-to run.csv
+```
+
+Choose a new local filename. Downloads use the reader service. You need no NFS mount.
+The directory is live. Activation does not freeze the files. Check with the contributor before using a file during a copy.
+
 ## Deleting
 
-`huron delete collection solar-wind.run7` deletes every recorded file, the collection and its
-directory. Its creator or a catalog admin may delete it. Files that nobody recorded stop the
-delete, so you lose nothing of yours.
+Huron blocks deletion of resources with reserved directories. For a collection without a storage binding,
+`huron delete collection solar-wind.run7` removes the catalog record. Raw data, storage permissions
+and audit history survive. A Contributor can delete a collection they created with their account.
+A Catalog Admin can also delete records created before Huron recorded account IDs.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | success |
-| 1 | failure (also findings from `huron adm check`) |
+| 1 | failure |
 | 2 | usage: wrong arguments, no current collection, no current catalog |
 | 3 | not logged in |
 | 4 | forbidden |
 | 5 | not found |
 | 6 | conflict: stale version, not empty, name taken |
 | 7 | validation: metadata, schema or names |
-| 8 | the directory of an organization or the share is missing or not writable, or its marker is missing or names a different instance or organization |
 | 130 | cancelled |
 
 An error prints `error: <message> [<code>]` and often a `hint:` line.
@@ -276,16 +299,11 @@ An error prints `error: <message> [<code>]` and often a `hint:` line.
 
 | Term | Meaning |
 | --- | --- |
-| organization | The top level of Huron. An organization holds catalogs and has its own directory on the share. LDAP groups hold its organization-wide roles. One organization is current in the CLI. |
+| organization | The top-level scope for catalogs and organization-wide grants. |
 | catalog | A tree of namespaces and collections in one organization, with one metadata schema. One catalog is current in the CLI, and identifiers are relative to it. |
 | namespace | A level in a catalog. A namespace holds other namespaces. It can hold collections when it allows them (`--allow-collections`). |
-| collection | A set of files in one directory on the share, with its metadata, in a namespace of a catalog. A collection has a version, which `huron status` shows. |
+| collection | A record that describes raw data. Each collection belongs to one namespace. |
 | identifier | The full name of a namespace or a collection: the catalog, the namespaces and the name, with dots between them, as in `heliophysics.solar-wind.run7`. |
-| working copy | The record of one collection on this machine: the version of the collection that it holds, the stage and your metadata draft. `huron checkout` records one. |
-| current collection | The working copy that the commands of the Collection panel use. `huron checkout` selects it. |
-| stage | The adds and removals that the next push holds. Each working copy has its own stage. `huron add` and `huron rm` change it. |
-| push | The command that copies the staged files onto the share and records the batch in one commit. |
-| pull | The command that updates the working copy to the current version of the collection on the service. |
-| share | The NFS exports that hold the directories of the organizations, mounted at the same path on each machine that runs the CLI. |
-| root | An absolute path that the service configuration sets for an organization. The directory of the organization is then `<root>/<name>`. Without a root, the directory is under the `mount_prefix`. |
-| marker | The `.huron` file in the directory of an organization. It names the instance of the service and the organization. The CLI touches the directory only when its marker names this instance and this organization. An organization without its own marker uses the marker at the mount prefix, which names only the instance. |
+| current collection | The collection selected with `huron checkout`. Metadata commands use it when you omit an identifier. |
+| metadata draft | A local document that you can edit and validate before you publish it. |
+| schema pin | The exact registry version selected for one collection, in addition to its catalog requirements. |

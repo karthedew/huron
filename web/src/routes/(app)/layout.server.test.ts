@@ -63,11 +63,10 @@ function signedInEvent(path = '/', browserCookies: Record<string, string> = {}) 
 	};
 }
 
-function api(answers: { organizations: FetchAnswer; whoami: FetchAnswer }) {
+function api(
+	answer: FetchAnswer = jsonResponse({ organizations: pageFixture([]), whoami: whoamiFixture() })
+) {
 	const fake = fakeFetch((call) => {
-		const answer = call.url.startsWith(`${API}/organizations`)
-			? answers.organizations
-			: answers.whoami;
 		if (answer instanceof Error) throw answer;
 		return typeof answer === 'function' ? answer(call) : answer.clone();
 	});
@@ -78,10 +77,9 @@ function api(answers: { organizations: FetchAnswer; whoami: FetchAnswer }) {
 describe('(app) layout load', () => {
 	it('returns the user, the visible organizations and the roles', async () => {
 		const organizations = [organizationFixture(), organizationFixture({ id: 'o2', name: 'geo' })];
-		const calls = api({
-			organizations: jsonResponse(pageFixture(organizations)),
-			whoami: jsonResponse(whoamiFixture())
-		});
+		const calls = api(
+			jsonResponse({ organizations: pageFixture(organizations), whoami: whoamiFixture() })
+		);
 		const { event } = signedInEvent();
 		expect(await load(event)).toEqual({
 			user: event.locals.user,
@@ -96,26 +94,33 @@ describe('(app) layout load', () => {
 			rolesUnavailable: false,
 			rememberedOrganization: null
 		});
-		expect(calls.map(({ url }) => url).sort()).toEqual([
-			`${API}/auth/whoami`,
-			`${API}/organizations?limit=500`
-		]);
+		expect(calls.map(({ url }) => url).sort()).toEqual([`${API}/context`]);
 	});
 
+	it.each([true, false])(
+		'returns storage profiles only for platform admins (admin=%s)',
+		async (admin) => {
+			const roles = admin
+				? [{ scope: 'platform', scope_id: null, role: 'platform_admin' }]
+				: [{ scope: 'organization', scope_id: 'o', role: 'org_admin' }];
+			const whoami = whoamiFixture({ roles, raw_profiles: ['archive'] });
+			api(jsonResponse({ organizations: pageFixture([]), whoami }));
+			const data = await load(signedInEvent().event);
+			expect(data.rawProfiles).toEqual(admin ? ['archive'] : undefined);
+		}
+	);
+
 	it('passes on the remembered organization only when it is a well-formed name', async () => {
-		api({ organizations: jsonResponse(pageFixture([])), whoami: jsonResponse(whoamiFixture()) });
+		api();
 		const remembered = await load(signedInEvent('/', { huron_org: 'geo' }).event);
 		expect(remembered.rememberedOrganization).toBe('geo');
 		const malformed = await load(signedInEvent('/', { huron_org: 'Not a name' }).event);
 		expect(malformed.rememberedOrganization).toBeNull();
 	});
 
-	it('still renders the shell when the API fails, and logs each failure', async () => {
+	it('still renders the shell and logs the shared read failure once', async () => {
 		const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-		api({
-			organizations: problemResponse(503, 'DEPENDENCY_UNAVAILABLE'),
-			whoami: new TypeError('fetch failed')
-		});
+		api(problemResponse(503, 'DEPENDENCY_UNAVAILABLE'));
 		const { event } = signedInEvent('/orgs/helio');
 		expect(await load(event)).toMatchObject({
 			organizations: [],
@@ -124,23 +129,32 @@ describe('(app) layout load', () => {
 			rolesUnavailable: true
 		});
 		expect(log.mock.calls.map(([, entry]) => entry)).toEqual([
-			expect.objectContaining({ status: 503, code: 'DEPENDENCY_UNAVAILABLE', path: '/orgs/helio' }),
-			expect.objectContaining({ status: 503, code: 'API_UNREACHABLE', path: '/orgs/helio' })
+			expect.objectContaining({ status: 503, code: 'DEPENDENCY_UNAVAILABLE', path: '/orgs/helio' })
 		]);
 	});
 
+	it('keeps the shell during a transport failure', async () => {
+		const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+		api(new TypeError('fetch failed'));
+		expect(await load(signedInEvent().event)).toMatchObject({
+			organizationsUnavailable: true,
+			rolesUnavailable: true
+		});
+		expect(log).toHaveBeenCalledExactlyOnceWith(
+			'huron-web API call failed',
+			expect.objectContaining({ code: 'API_UNREACHABLE' })
+		);
+	});
+
 	it('fails loudly on an error that is not an API failure', async () => {
-		api({ organizations: jsonResponse(pageFixture([])), whoami: jsonResponse(whoamiFixture()) });
+		api();
 		const bug = new TypeError('a bug');
 		vi.spyOn(HuronApi.prototype, 'whoami').mockRejectedValue(bug);
 		await expect(load(signedInEvent().event)).rejects.toBe(bug);
 	});
 
 	it('ends the session when the Huron token is no longer accepted', async () => {
-		api({
-			organizations: jsonResponse(pageFixture([])),
-			whoami: problemResponse(401, 'TOKEN_INVALID')
-		});
+		api(problemResponse(401, 'TOKEN_INVALID'));
 		const { id, cookies, event } = signedInEvent('/orgs/helio');
 		try {
 			await load(event);

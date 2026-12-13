@@ -7,9 +7,10 @@ from fastapi import APIRouter
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import RuntimeDep
 from huron.applications.api.routes.v1.schema.auth import ExchangeIn, ExchangeOut, RoleOut, WhoAmI
-from huron.core.security.rbac import Authorizer
+from huron.applications.api.settings import Settings
+from huron.core.security.rbac import Actor, Authorizer, Role, Scope
 
-__all__ = ["router"]
+__all__ = ["router", "whoami_view"]
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -19,6 +20,9 @@ async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
     """Exchange a company ID token for a Huron token carrying the user's LDAP groups."""
     result = await (await runtime.exchange()).exchange(body.company_token)
     claims = result.claims
+    identity = result.identity
+    async with runtime.store.transaction() as tx:
+        await tx.grants.remember_user(identity.user_id, identity.issuer, identity.subject)
     return ExchangeOut(
         huron_token=result.token,
         expires_at=claims.exp,
@@ -30,13 +34,24 @@ async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
 
 @router.get("/whoami")
 async def whoami(actor: ActorDep, runtime: RuntimeDep) -> WhoAmI:
-    """The caller, their groups and the roles those groups hold now."""
+    """The caller's account, groups and current roles."""
     async with runtime.store.transaction() as tx:
         roles = await Authorizer(tx.grants).roles_for(actor)
+    return whoami_view(actor, runtime.settings, roles)
+
+
+def whoami_view(actor: Actor, settings: Settings, roles: frozenset[tuple[Scope, Role]]) -> WhoAmI:
+    """Render the caller's current assignments and deployment settings."""
     return WhoAmI(
+        user_id=actor.user_id,
         subject=actor.subject,
         name=actor.display_name,
         groups=sorted(actor.groups),
+        authorization_mode=actor.authorization_mode,
+        organizations_managed=settings.declarations.managed,
+        raw_profiles=sorted(settings.raw_profiles)
+        if any(role is Role.PLATFORM_ADMIN for _, role in roles)
+        else [],
         roles=[
             RoleOut(
                 scope=str(scope.type),

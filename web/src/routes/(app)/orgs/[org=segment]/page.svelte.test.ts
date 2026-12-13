@@ -17,7 +17,7 @@ const HELIO = organizationFixture();
 
 async function show(
 	catalogs: Catalog[],
-	{ roles = [], nextCursor = null, path = '/orgs/helio' }: ShowOptions = {}
+	{ roles = [], nextCursor = null, path = '/orgs/helio', rawProfiles }: ShowOptions = {}
 ) {
 	state.page.url = new URL(`http://localhost:4173${path}`);
 	render(Page, {
@@ -27,11 +27,12 @@ async function show(
 				organizations: [HELIO],
 				organizationsUnavailable: false,
 				roles,
+				rawProfiles,
 				rolesUnavailable: false,
 				rememberedOrganization: null,
 				organization: 'helio',
 				organizationDetails: HELIO,
-				organizationPath: '/projects/huron/helio',
+
 				catalogs,
 				catalogSort: { sort: 'name', order: 'asc' },
 				nextCursor
@@ -44,12 +45,26 @@ async function show(
 }
 
 interface ShowOptions {
+	rawProfiles?: string[];
 	roles?: RoleGrant[];
 	nextCursor?: string | null;
 	path?: string;
 }
 
 describe('/orgs/[org] page', () => {
+	it.each([true, false])(
+		'limits storage setup and instructions to platform administrators (admin=%s)',
+		async (admin) => {
+			const roles = admin
+				? [{ scope: 'platform', scope_id: null, role: 'platform_admin' }]
+				: [{ scope: 'organization', scope_id: HELIO.id, role: 'org_admin' }];
+			await show([], { roles, rawProfiles: ['archive'] });
+			const storage = screen.queryByRole('link', { name: 'Storage' });
+			if (admin) expect(storage).toHaveAttribute('href', '/storage/' + HELIO.id + '?org=helio');
+			else expect(storage).toBeNull();
+			expect(screen.queryAllByText(/For NFS files/)).toHaveLength(admin ? 1 : 0);
+		}
+	);
 	it('lists the catalogs with their names and separate namespace counts', async () => {
 		await show([
 			catalogFixture({ description: 'Solar wind and fields.', namespace_count: 9 }),

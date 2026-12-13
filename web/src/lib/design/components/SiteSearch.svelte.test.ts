@@ -55,6 +55,24 @@ describe('the site search box', () => {
 		expect(field).toHaveValue('solar wind');
 	});
 
+	it('submits the visible organization even if another tab changed the remembered one', () => {
+		render(SiteSearch, {
+			props: {
+				action: '/search',
+				ranked: true,
+				name: null,
+				q: 'solar',
+				org: 'helio',
+				scope: 'Heliophysics'
+			}
+		});
+		expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search Heliophysics…');
+		expect(submitted()).toEqual([
+			['q', 'solar'],
+			['organization', 'helio'],
+			['type', 'all']
+		]);
+	});
 	it('submits the text trimmed, and nothing for no text', () => {
 		show();
 		const field = screen.getByRole('searchbox', { name: 'Search Heliophysics' });

@@ -87,7 +87,7 @@ describe('/catalogs/[catalog]/collections/[identifier]/activity load', () => {
 
 	it("reads a draft's log too", async () => {
 		const api = routes({
-			[COLLECTION]: jsonResponse(collectionFixture({ state: 'draft', path: null }))
+			[COLLECTION]: jsonResponse(collectionFixture({ state: 'draft' }))
 		});
 		expect((await load(activityEvent())).entries).toEqual(ENTRIES);
 		expect(api.calls).toHaveLength(2);

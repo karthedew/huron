@@ -8,8 +8,9 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
 
+    from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.listing import ListOrder, Position
-    from huron.core.lake.namespaces.models import Namespace
+    from huron.core.lake.namespaces.models import Namespace, NamespaceView
 
 __all__ = ["NamespaceStore"]
 
@@ -38,6 +39,12 @@ class NamespaceStore(Protocol):
         ordering: ListOrder | None = None,
     ) -> Sequence[Namespace]:
         """Direct children of ``parent_id`` (``None``: the catalog root), in the requested order."""
+        ...
+
+    async def views(
+        self, catalog: Catalog, namespaces: Sequence[Namespace], drafts: bool
+    ) -> Sequence[NamespaceView]:
+        """Attach child counts, owner and storage flags in order. Count drafts only if allowed."""
         ...
 
     async def child_counts(self, namespace_id: uuid.UUID) -> tuple[int, int]:

@@ -35,6 +35,11 @@ describe('ACTION_LABELS', () => {
 
 /** One case per action: the action, its object type, a detail, the label and the summary. */
 const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]> = [
+	['storage.bind', 'organization', {}, 'Bound storage', ''],
+	['storage.retry', 'catalog', {}, 'Requested a storage retry', ''],
+	['storage.prepare', 'namespace', {}, 'Checked directory permissions', ''],
+	['files.list', 'collection', {}, 'Requested a file listing', ''],
+	['files.download', 'collection', {}, 'Requested a download', ''],
 	[
 		'platform.grant',
 		'platform',
@@ -78,6 +83,13 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		{ name: 'heliophysics', schema_id: BASE },
 		'Created the catalog',
 		'heliophysics with schema huron-base v1'
+	],
+	[
+		'catalog.update',
+		'catalog',
+		{ name: 'sun', fields: ['description'] },
+		'Updated the catalog',
+		'sun (description)'
 	],
 	['catalog.delete', 'catalog', { name: 'old' }, 'Deleted the catalog', 'old'],
 	[
@@ -125,6 +137,13 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		''
 	],
 	['collection.update_metadata', 'collection', { version: 5 }, 'Updated metadata', '(revision 5)'],
+	[
+		'collection.assign_schema',
+		'collection',
+		{ schema_id: null },
+		'Changed the collection schema',
+		'Uses the catalog schema'
+	],
 	[
 		'collection.set_schema_override',
 		'collection',

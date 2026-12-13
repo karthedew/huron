@@ -20,7 +20,7 @@ describe('collectionRow', () => {
 			catalog: 'heliophysics',
 			state: 'active',
 			title: 'ACE magnetometer level 2, 2024',
-			fileCount: 3,
+
 			createdBy: 'sub-dave',
 			createdAt: '2026-10-02T09:00:00+00:00',
 			updatedAt: '2026-10-03T09:00:00+00:00'
@@ -79,8 +79,7 @@ describe('collectionSummary', () => {
 				collectionFixture({
 					metadata: { title: 'ACE MAG', description: 'Vectors.', labels: { mission: 'ace' } },
 					schema_override: { type: 'object' }
-				}),
-				'/projects/huron'
+				})
 			)
 		).toEqual({
 			id: '0192f2a4-0000-7000-8000-000000000401',
@@ -90,16 +89,16 @@ describe('collectionSummary', () => {
 			title: 'ACE MAG',
 			description: 'Vectors.',
 			shortened: false,
-			fileCount: 3,
+
 			revision: 3,
 			createdAt: '2026-10-02T09:00:00+00:00',
 			createdBy: 'sub-dave',
 			updatedAt: '2026-10-03T09:00:00+00:00',
 			activatedAt: '2026-10-02T09:05:00+00:00',
-			sharePath: '/projects/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024',
+			schemaId: null,
 			schema: { name: 'huron-base', version: 1 },
 			hasOverride: true,
-			overrideIncompatible: false
+			schemaIncompatible: false
 		});
 	});
 
@@ -116,30 +115,21 @@ describe('collectionSummary', () => {
 				}
 			]
 		});
-		expect(collectionSummary(clash, '/projects/huron').overrideIncompatible).toBe(true);
+		expect(collectionSummary(clash).schemaIncompatible).toBe(true);
 		const lacking = collectionFixture({
 			state: 'incomplete',
 			problems: [{ path: '/', message: "'mission' is a required property", rule: 'required' }]
 		});
-		expect(collectionSummary(lacking, '/projects/huron').overrideIncompatible).toBe(false);
+		expect(collectionSummary(lacking).schemaIncompatible).toBe(false);
 	});
 
-	it("puts the share path under the organization's root when the API names one", () => {
-		const rooted = collectionFixture({ share_root: '/data1/huron' });
-		expect(collectionSummary(rooted, '/projects/huron').sharePath).toBe(
-			'/data1/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-		);
-	});
-
-	it('gives a draft no share path, and no title or description it lacks', () => {
+	it('gives a draft no title or description it lacks', () => {
 		const draft = collectionFixture({
 			state: 'draft',
-			path: null,
 			activated_at: null,
 			metadata: { description: '' }
 		});
-		expect(collectionSummary(draft, '/mnt/share')).toMatchObject({
-			sharePath: null,
+		expect(collectionSummary(draft)).toMatchObject({
 			activatedAt: null,
 			title: null,
 			description: null,
@@ -149,8 +139,7 @@ describe('collectionSummary', () => {
 
 	it('can be page data whatever keys the metadata holds', () => {
 		const summary = collectionSummary(
-			collectionFixture({ metadata: parsedObject('{"title":"P","__proto__":{"x":1}}') }),
-			'/projects/huron'
+			collectionFixture({ metadata: parsedObject('{"title":"P","__proto__":{"x":1}}') })
 		);
 		expect(() => serializePageData(summary)).not.toThrow();
 	});
@@ -161,8 +150,7 @@ describe('collectionSummary of long metadata', () => {
 		const summary = collectionSummary(
 			collectionFixture({
 				metadata: { title: 'T'.repeat(250), description: '<'.repeat(1_000_000) }
-			}),
-			'/projects/huron'
+			})
 		);
 		expect(summary.title).toBe(`${'T'.repeat(TITLE_LENGTH)}…`);
 		expect(summary.description).toBe(`${'<'.repeat(HEAD_DESCRIPTION_LENGTH)}…`);
@@ -176,8 +164,7 @@ describe('collectionSummary of long metadata', () => {
 					title: 'T'.repeat(TITLE_LENGTH),
 					description: 'd'.repeat(HEAD_DESCRIPTION_LENGTH)
 				}
-			}),
-			'/projects/huron'
+			})
 		);
 		expect(summary.shortened).toBe(false);
 		expect(summary.description).toHaveLength(HEAD_DESCRIPTION_LENGTH);

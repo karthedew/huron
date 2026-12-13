@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../scaled
+  - worker.yaml
+configMapGenerator:
+  - name: huron-search
+    literals:
+      - 'HURON_SEARCH={"ranking":"hybrid","endpoint":"http://huron-embeddings:8080/embed","model":"science-v1","dimensions":384}'
+patches:
+  - target: {kind: Deployment, name: huron}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value: {configMapRef: {name: huron-search}}
+replacements:
+  - source:
+      kind: Deployment
+      name: huron
+      fieldPath: spec.template.spec.containers.[name=api].image
+    targets:
+      - select: {kind: Deployment, name: huron-worker}
+        fieldPaths: ['spec.template.spec.containers.[name=worker].image']

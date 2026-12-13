@@ -284,10 +284,12 @@ test.describe('the organization search', () => {
 			.getByRole('link', { name: 'Search' })
 			.click();
 		await expect(page).toHaveURL('/search');
-		const search = searchPage(page);
-		await search.form.getByRole('combobox', { name: 'Catalog' }).selectOption('heliophysics');
-		await search.text.fill('run');
-		await search.submit.click();
+		const form = page.getByRole('main').getByRole('search');
+		await form.getByRole('searchbox').fill('run');
+		await form.getByLabel('Object type').selectOption('collection');
+		await form.getByLabel('Exact text and state filters').check();
+		await form.getByRole('combobox', { name: 'Catalog' }).selectOption('heliophysics');
+		await form.getByRole('button', { name: 'Search' }).click();
 		await expect(page).toHaveURL('/search?catalog=heliophysics&q=run');
 		await expect(page.getByRole('list', { name: 'Results' }).locator(':scope > li')).toHaveCount(
 			25
@@ -301,7 +303,7 @@ test.describe('the organization search', () => {
 			await signIn(page, 'bob');
 			await page.goto(HELIO);
 			const search = searchPage(page);
-			// As the server writes it: Search leads to this very page, which it says.
+			// All searches use the same route.
 			const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
 			await expect(sidebar.getByRole('link', { name: 'Search' })).toHaveAttribute(
 				'aria-current',
@@ -313,7 +315,7 @@ test.describe('the organization search', () => {
 			await search.text.fill('wind');
 			await search.submit.click();
 			await expect(page).toHaveURL(
-				'/search?organization=helio&catalog=&q=wind&label=&state=active&state=incomplete'
+				'/search?q=wind&organization=helio&type=collection&catalog=&label=&match=exact&state=active&state=incomplete'
 			);
 			await expect(titles(search.group('Heliophysics'))).toHaveText(
 				searchMatches('heliophysics', { q: 'wind' }).slice(0, 5).map(titleOf)

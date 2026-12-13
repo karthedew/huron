@@ -6,7 +6,16 @@ metadata:
     {{- include "huron.labels" . | nindent 4 }}
     app.kubernetes.io/component: api
 spec:
+  {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  strategy:
+    {{- if eq .Values.config.store "memory" }}
+    type: Recreate
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+    {{- end }}
   selector:
     matchLabels:
       {{- include "huron.selectorLabels" (dict "root" . "component" "api") | nindent 6 }}
@@ -24,6 +33,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      {{- include "huron.pod" (dict "root" . "component" "api") | nindent 6 }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -40,9 +50,25 @@ spec:
             - name: HURON_CONFIG_FILE
               value: /etc/huron/huron.yaml
             {{- include "huron.databaseEnv" . | nindent 12 }}
+            {{- if eq .Values.config.cache.provider "valkey" }}
+            - name: HURON_CACHE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "cacheSecret is required for Valkey caching" .Values.cacheSecret }}
+                  key: HURON_CACHE_URL
+            {{- end }}
+            {{- with .Values.metricsSecret }}
+            - name: HURON_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ . }}, key: HURON_METRICS_TOKEN}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 10

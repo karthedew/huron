@@ -26,7 +26,7 @@ async function show(
 ) {
 	render(Page, {
 		props: {
-			data: { ...catalogPageData({ roles, groups: mine }), access },
+			data: { ...catalogPageData({ roles, groups: mine }), access, users: [] },
 			params: { catalog: 'heliophysics' },
 			form: undefined
 		}
@@ -52,9 +52,7 @@ describe('the catalog access tab', () => {
 			'Contributor',
 			'Reader'
 		]);
-		expect(role('Reader')).toHaveTextContent(
-			'Can browse namespaces, collections, files and activity.'
-		);
+		expect(role('Reader')).toHaveTextContent('Can browse namespaces, collections and activity.');
 		const readers = within(role('Reader')).getAllByRole('listitem');
 		expect(readers.map((item) => item.textContent?.trim())).toEqual([
 			'helio-readers You',
@@ -65,7 +63,9 @@ describe('the catalog access tab', () => {
 	});
 
 	it('says where each group was granted, linking the organization', async () => {
-		await show(ACCESS);
+		await show(ACCESS, {
+			roles: [{ role: 'reader', scope: 'organization', scope_id: organizationFixture().id }]
+		});
 		const inherited = within(role('Reader')).getByRole('list', {
 			name: 'Inherited from Heliophysics Division'
 		});
@@ -102,7 +102,7 @@ describe('the catalog access tab', () => {
 	it('names an organization it cannot see by its name', async () => {
 		render(Page, {
 			props: {
-				data: { ...catalogPageData(), organizations: [], access: ACCESS },
+				data: { ...catalogPageData(), organizations: [], access: ACCESS, users: [] },
 				params: { catalog: 'heliophysics' },
 				form: undefined
 			}
@@ -125,13 +125,19 @@ describe('the catalog access tab', () => {
 		expect(role('Contributor')).toHaveTextContent('No groups.');
 	});
 
-	it('shows contributors and readers no hint', async () => {
+	it('names the owner without linking its grants for a catalog-only contributor', async () => {
 		await show(ACCESS, { roles: [catalogRole('contributor')] });
+		expect(
+			within(role('Reader')).getByRole('list', { name: 'Inherited from Heliophysics Division' })
+		).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Heliophysics Division' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
 		expect(screen.queryByRole('region', { name: /Grant a role/ })).toBeNull();
 	});
 
 	it("says so when the API refuses the catalog's groups", async () => {
-		await show(null);
+		await show(null, { roles: [catalogRole('catalog_admin')] });
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
 		expect(screen.getByText("You don't have permission to see this.")).toBeInTheDocument();
 		expect(screen.queryByRole('list', { name: 'Roles' })).toBeNull();
 	});

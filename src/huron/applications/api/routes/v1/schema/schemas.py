@@ -17,6 +17,12 @@ class SchemaIn(BaseModel):
     name: str = Field(min_length=1, max_length=63)
     extends_id: uuid.UUID | None = None
     document: dict[str, Any]
+    expected_version: int = Field(
+        default=0,
+        ge=0,
+        strict=True,
+        description="Latest reviewed version. Zero starts a new series.",
+    )
 
 
 class SchemaRefOut(BaseModel):

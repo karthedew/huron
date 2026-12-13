@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { isRedirect } from '@sveltejs/kit';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { env } from '$env/dynamic/private';
+import { getConfig, resetConfig } from '$lib/server/config';
+import { sessionsFor } from '$lib/server/session-provider';
+import { SessionConnection, SessionUnavailable } from '$lib/server/valkey';
 import { sessionStore } from '$lib/server/sessions';
 import { fakeFetch, jsonResponse, type FetchCall } from '$lib/testing/api-fixtures';
 import { fakeRequestEvent } from '$lib/testing/events';
@@ -176,3 +180,69 @@ function logoutEvent(
 		request: { method: 'POST', ...request }
 	});
 }
+
+it('finishes sign-in across replicas and confirms logout only after revocation', async () => {
+	const settings = {
+		HURON_WEB_SESSION_PROVIDER: 'valkey',
+		HURON_WEB_SESSION_KEY: 'ab'.repeat(32),
+		HURON_WEB_SESSION_URL: 'rediss://valkey'
+	};
+	Object.assign(env, settings);
+	resetConfig();
+	let saved: string | null = null;
+	const command = vi
+		.spyOn(SessionConnection.prototype, 'command')
+		.mockImplementation(async (...args) => {
+			if (args[0] === 'EVAL' && args[2] === '2') return saved;
+			if (args[0] === 'EVAL') {
+				saved = args[8] === 'create' ? args[10] : null;
+				return 1;
+			}
+			throw new Error('unexpected command');
+		});
+	try {
+		const cookies = new FakeCookies();
+		const authorize = new URL(
+			await location(() =>
+				login(
+					fakeRequestEvent({
+						url: ORIGIN + '/auth/login?returnTo=%2Faccount',
+						routeId: '/auth/login',
+						params: {},
+						cookies
+					})
+				)
+			)
+		);
+		const state = authorize.searchParams.get('state')!;
+		signIn.nonce = authorize.searchParams.get('nonce')!;
+		resetConfig();
+		const next = await location(() =>
+			callback(
+				fakeRequestEvent({
+					url: ORIGIN + '/auth/callback?code=redeem&state=' + state,
+					routeId: '/auth/callback',
+					params: {},
+					cookies
+				})
+			)
+		);
+		expect(next).toBe('/account');
+		const id = cookies.get('huron_session')!;
+		resetConfig();
+		const replacement = sessionsFor(getConfig());
+		expect((await replacement.load(id))?.user.name).toBe('Erin Example');
+		resetConfig();
+		const post = () => logout(logoutEvent(cookies, { headers: { origin: ORIGIN } }));
+		command.mockRejectedValueOnce(new SessionUnavailable());
+		expect((await post()).status).toBe(503);
+		expect(cookies.get('huron_session')).toBe(id);
+		expect(new URL(await location(post)).pathname).toBe('/logout');
+		expect(await replacement.load(id)).toBeUndefined();
+		expect(cookies.get('huron_session')).toBeUndefined();
+	} finally {
+		command.mockRestore();
+		for (const name of Object.keys(settings)) delete env[name];
+		resetConfig();
+	}
+});

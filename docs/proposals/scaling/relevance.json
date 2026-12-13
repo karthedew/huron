@@ -1,0 +1,152 @@
+{
+  "utc": "2026-12-13T06:33:08.371125+00:00",
+  "revision": "f9c716d21aa1ff06acb6e363a40416f569e910fd",
+  "dirty": true,
+  "host": "macOS-26.3.1-arm64-arm-64bit",
+  "cpus": 8,
+  "memory_bytes": 8589934592,
+  "postgres": {
+    "version": "16.14 (Debian 16.14-1.pgdg12+1)",
+    "shared_buffers": "128MB",
+    "work_mem": "4MB",
+    "pgvector": "0.8.2"
+  },
+  "mode": "direct domain, one reader, one worker, pool=2, no HTTP frontend or cache",
+  "capacity": "not tested",
+  "model": "deterministic-topic-fixture-v1",
+  "collections": 12,
+  "indexing": {
+    "from_commit_ms": {
+      "p50_ms": 39.86,
+      "p95_ms": 58.52,
+      "p99_ms": 58.52
+    },
+    "jobs": 12,
+    "searches_during_indexing": 3,
+    "search_ms": {
+      "p50_ms": 10.169,
+      "p95_ms": 32.13,
+      "p99_ms": 32.13
+    }
+  },
+  "lexical": {
+    "queries": 30,
+    "elapsed_seconds": 0.12270699997316115,
+    "queries_per_second": 244.4848297697906,
+    "warmup_queries": 1,
+    "errors": 0,
+    "unauthorized": 0,
+    "recall@5": 0.6666666666666666,
+    "precision@5": 0.13333333333333333,
+    "mrr": 0.6666666666666666,
+    "identifier_accuracy": 1,
+    "semantic_success": 0,
+    "p50_ms": 3.805,
+    "p95_ms": 5.482,
+    "p99_ms": 5.982
+  },
+  "hybrid": {
+    "queries": 30,
+    "elapsed_seconds": 0.2166592919966206,
+    "queries_per_second": 138.4662514288468,
+    "warmup_queries": 1,
+    "errors": 0,
+    "unauthorized": 0,
+    "recall@5": 1.0,
+    "precision@5": 0.2,
+    "mrr": 1.0,
+    "identifier_accuracy": 1,
+    "semantic_success": 1,
+    "p50_ms": 6.758,
+    "p95_ms": 9.769,
+    "p99_ms": 10.689
+  },
+  "neighbors": {
+    "points": 10000,
+    "dimensions": 32,
+    "ef_search": "40",
+    "visible_1_percent": {
+      "queries_per_mode": 20,
+      "recall@5": 0.09,
+      "unauthorized": 0,
+      "exact": {
+        "p50_ms": 0.912,
+        "p95_ms": 1.414,
+        "p99_ms": 1.817
+      },
+      "hnsw": {
+        "p50_ms": 0.714,
+        "p95_ms": 1.068,
+        "p99_ms": 1.807
+      },
+      "plan": [
+        "Limit  (cost=120.45..300.67 rows=5 width=12) (actual time=0.276..0.276 rows=0 loops=1)",
+        "  Buffers: local hit=1085",
+        "  ->  Index Scan using approximate on points  (cost=120.45..3220.22 rows=86 width=12) (actual time=0.276..0.276 rows=0 loops=1)",
+        "        Order By: (v <=> '[0.12398616,0.24843746,0.31226492,0.91811615,0.3899813,0.58368343,0.9403571,0.9062428,0.46874845,0.17215873,0.95056474,0.19705604,0.65900713,0.53061986,0.005277066,0.2722454,0.9929985,0.3837235,0.75255084,0.51196575,0.68567514,0.66773087,0.87437236,0.78982353,0.12105813,0.49258664,0.98661375,0.77909225,0.32881913,0.83356255,0.053948402,0.81049377]'::vector)",
+        "        Filter: ((NOT draft) AND (catalog < 1))",
+        "        Rows Removed by Filter: 40",
+        "        Buffers: local hit=1085",
+        "Planning:",
+        "  Buffers: local hit=1",
+        "Planning Time: 0.028 ms",
+        "Execution Time: 0.283 ms"
+      ]
+    },
+    "visible_10_percent": {
+      "queries_per_mode": 20,
+      "recall@5": 0.72,
+      "unauthorized": 0,
+      "exact": {
+        "p50_ms": 0.989,
+        "p95_ms": 1.377,
+        "p99_ms": 14.063
+      },
+      "hnsw": {
+        "p50_ms": 0.742,
+        "p95_ms": 0.909,
+        "p99_ms": 0.99
+      },
+      "plan": [
+        "Limit  (cost=120.45..138.55 rows=5 width=12) (actual time=0.264..0.274 rows=4 loops=1)",
+        "  Buffers: local hit=1085",
+        "  ->  Index Scan using approximate on points  (cost=120.45..3222.14 rows=857 width=12) (actual time=0.264..0.274 rows=4 loops=1)",
+        "        Order By: (v <=> '[0.12398616,0.24843746,0.31226492,0.91811615,0.3899813,0.58368343,0.9403571,0.9062428,0.46874845,0.17215873,0.95056474,0.19705604,0.65900713,0.53061986,0.005277066,0.2722454,0.9929985,0.3837235,0.75255084,0.51196575,0.68567514,0.66773087,0.87437236,0.78982353,0.12105813,0.49258664,0.98661375,0.77909225,0.32881913,0.83356255,0.053948402,0.81049377]'::vector)",
+        "        Filter: ((NOT draft) AND (catalog < 10))",
+        "        Rows Removed by Filter: 36",
+        "        Buffers: local hit=1085",
+        "Planning:",
+        "  Buffers: local hit=1",
+        "Planning Time: 0.031 ms",
+        "Execution Time: 0.280 ms"
+      ]
+    },
+    "visible_100_percent": {
+      "queries_per_mode": 20,
+      "recall@5": 1.0,
+      "unauthorized": 0,
+      "exact": {
+        "p50_ms": 1.721,
+        "p95_ms": 1.883,
+        "p99_ms": 1.903
+      },
+      "hnsw": {
+        "p50_ms": 0.729,
+        "p95_ms": 1.13,
+        "p99_ms": 2.616
+      },
+      "plan": [
+        "Limit  (cost=120.45..122.27 rows=5 width=12) (actual time=0.247..0.249 rows=5 loops=1)",
+        "  Buffers: local hit=1050",
+        "  ->  Index Scan using approximate on points  (cost=120.45..3241.43 rows=8572 width=12) (actual time=0.247..0.248 rows=5 loops=1)",
+        "        Order By: (v <=> '[0.12398616,0.24843746,0.31226492,0.91811615,0.3899813,0.58368343,0.9403571,0.9062428,0.46874845,0.17215873,0.95056474,0.19705604,0.65900713,0.53061986,0.005277066,0.2722454,0.9929985,0.3837235,0.75255084,0.51196575,0.68567514,0.66773087,0.87437236,0.78982353,0.12105813,0.49258664,0.98661375,0.77909225,0.32881913,0.83356255,0.053948402,0.81049377]'::vector)",
+        "        Filter: ((NOT draft) AND (catalog < 100))",
+        "        Buffers: local hit=1050",
+        "Planning:",
+        "  Buffers: local hit=1",
+        "Planning Time: 0.034 ms",
+        "Execution Time: 0.254 ms"
+      ]
+    }
+  }
+}

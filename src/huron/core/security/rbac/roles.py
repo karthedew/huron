@@ -16,6 +16,7 @@ __all__ = [
     "ROLE_PRIVILEGES",
     "Role",
     "ScopeType",
+    "role_scope",
     "scope_types_of",
 ]
 
@@ -49,10 +50,10 @@ _READER = frozenset({_P.ORGANIZATION_READ, _P.CATALOG_READ, _P.COLLECTION_READ, 
 _CONTRIBUTOR = _READER | {
     _P.COLLECTION_CREATE,
     _P.COLLECTION_WRITE_METADATA,
-    _P.COLLECTION_WRITE_FILES,
     _P.COLLECTION_DELETE_OWN,
 }
 _CATALOG_ADMIN = _CONTRIBUTOR | {
+    _P.CATALOG_UPDATE,
     _P.CATALOG_GRANT_MEMBER,
     _P.SCHEMA_ASSIGN,
     _P.NAMESPACE_CREATE,
@@ -61,6 +62,7 @@ _CATALOG_ADMIN = _CONTRIBUTOR | {
     _P.COLLECTION_DELETE_ANY,
 }
 _ORG_ADMIN = _CATALOG_ADMIN | {
+    _P.ORGANIZATION_UPDATE,
     _P.CATALOG_CREATE,
     _P.CATALOG_DELETE,
     _P.CATALOG_GRANT_ADMIN,
@@ -94,3 +96,12 @@ def scope_types_of(role: Role) -> frozenset[ScopeType]:
     catalog of the organization, existing and future.
     """
     return _SCOPES[role]
+
+
+def role_scope(role: Role) -> ScopeType:
+    """The single grant scope for deployments with an explicit identity source."""
+    if role is Role.PLATFORM_ADMIN:
+        return ScopeType.PLATFORM
+    if role is Role.CATALOG_ADMIN:
+        return ScopeType.CATALOG
+    return ScopeType.ORGANIZATION

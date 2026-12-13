@@ -8,14 +8,30 @@ import Page from './+page.svelte';
 const state = vi.hoisted(() => ({ page: { url: new URL('http://localhost:4173/account') } }));
 vi.mock('$app/state', () => state);
 
-async function show(roleSentences: RoleSentence[] | null, groups = ['helio-contributors']) {
+async function show(
+	roleSentences: RoleSentence[] | null,
+	groups = ['helio-contributors'],
+	internal = false,
+	admin = false
+) {
 	render(Page, {
 		props: {
 			data: {
+				deployment: internal
+					? {
+							modules: ['raw'],
+							authorization_mode: 'internal',
+							organizations_managed: true,
+							group_assignments: false,
+							user_assignments: true,
+							collection_files: false
+						}
+					: null,
+				userId: '0192f2a4-0000-7000-8000-000000000123',
 				user: fakeUser({ name: 'Dave Diaz', subject: 'dave', groups }),
 				organizations: [],
 				organizationsUnavailable: false,
-				roles: [],
+				roles: admin ? [{ role: 'platform_admin', scope: 'platform', scope_id: null }] : [],
 				rolesUnavailable: false,
 				rememberedOrganization: null,
 				organization: null,
@@ -61,6 +77,12 @@ const SENTENCES: RoleSentence[] = [
 ];
 
 describe('/account page', () => {
+	it('keeps platform management out of personal settings for administrators', async () => {
+		await show(SENTENCES, [], false, true);
+		expect(screen.queryByRole('link', { name: 'New organization' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Platform access' })).not.toBeInTheDocument();
+	});
+
 	it('shows who is signed in, until when, and offers to sign out', async () => {
 		await show(SENTENCES);
 		expect(screen.getByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument();
@@ -89,10 +111,22 @@ describe('/account page', () => {
 		);
 	});
 
+	it('directs users to their account ID when the service assigns roles internally', async () => {
+		await show([], [], true);
+		expect(screen.getByRole('region', { name: 'Account access' })).toHaveTextContent(
+			'give your account ID'
+		);
+		expect(screen.queryByRole('region', { name: 'Groups' })).toBeNull();
+		expect(screen.getByRole('region', { name: 'Service features' })).toHaveTextContent(
+			'Not configured'
+		);
+		expect(screen.getByText('0192f2a4-0000-7000-8000-000000000123')).toBeVisible();
+	});
+
 	it('says when Huron received no groups', async () => {
 		await show([], []);
 		expect(screen.getByText('Huron received no groups for your account.')).toBeInTheDocument();
-		expect(screen.getByText('Your groups hold no roles in Huron.')).toBeInTheDocument();
+		expect(screen.getByText('You have no roles in Huron.')).toBeInTheDocument();
 	});
 
 	it('describes each role as a sentence with links to its scope', async () => {

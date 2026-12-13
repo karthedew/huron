@@ -6,10 +6,8 @@ import {
 	auditFixture,
 	catalogFixture,
 	collectionFixture,
-	commitFixture,
 	connectionReset,
 	fakeFetch,
-	fileFixture,
 	hangingAnswer,
 	jsonResponse,
 	jsonTextResponse,
@@ -171,18 +169,6 @@ describe('HuronApi URLs', () => {
 		],
 		['collection', (api) => api.collection(ID), `/api/v1/collections/${ID}`, collectionFixture()],
 		['collectionSchema', (api) => api.collectionSchema(ID), `/api/v1/collections/${ID}/schema`, {}],
-		[
-			'files',
-			(api) => api.files(ID, { limit: 50 }),
-			`/api/v1/collections/${ID}/files?limit=50`,
-			pageFixture([fileFixture()], 'next')
-		],
-		[
-			'commits',
-			(api) => api.commits(ID),
-			`/api/v1/collections/${ID}/commits`,
-			pageFixture([commitFixture(), commitFixture({ message: null })])
-		],
 		['collectionLog', (api) => api.collectionLog(ID), `/api/v1/collections/${ID}/log`, page],
 		[
 			'search',
@@ -624,5 +610,123 @@ describe('exchange', () => {
 		const error = await failure(exchange('t', { baseUrl: BASE, fetch, timeoutMs: 1000 }));
 		expect(error.code).toBe('API_UNREACHABLE');
 		expect(calls).toHaveLength(1);
+	});
+});
+
+describe('edits', () => {
+	it('keeps validation, preview and publication separate for the platform registry', async () => {
+		const body = { name: 'huron-base', expected_version: 1, document: { type: 'object' } };
+		const entry = schemaFixture();
+		const preview = {
+			comparison: { previous: 1, current: 2, items: [], truncated: false },
+			latest_id: entry.id,
+			resolved: body.document,
+			catalogs: 0,
+			children: 1,
+			pins: 0
+		};
+		const { api, calls } = client([
+			jsonResponse(pageFixture([entry])),
+			jsonResponse(body.document),
+			jsonResponse(preview),
+			jsonResponse({ ...entry, version: 2 })
+		]);
+		expect(await api.latestSchema('', body.name)).toEqual(entry);
+		expect(await api.validateSchema('', body)).toEqual(body.document);
+		expect(await api.previewSchema('', body)).toEqual(preview);
+		expect((await api.publishSchema('', body)).version).toBe(2);
+		const registry = BASE + '/api/v1/platform/schemas';
+		expect(calls.map((c) => c.url)).toEqual([
+			registry + '?limit=1&name=huron-base&latest=true',
+			registry + '/validate',
+			registry + '/preview',
+			registry
+		]);
+	});
+
+	it('binds the catalog revision to its GET and drops stale reads after saving', async () => {
+		const first = jsonResponse(catalogFixture());
+		first.headers.set('etag', '"abc123"');
+		const update = catalogFixture({ description: 'New', version: 2 });
+		const { api, calls } = client([first, jsonResponse(update), jsonResponse(update)], {
+			memoize: true
+		});
+		const { tag, value } = await api.catalogForEdit('heliophysics');
+		expect(tag).toBe('"abc123"');
+		expect(value.description).toBe('');
+		await api.catalogForEdit('heliophysics');
+		await api.updateCatalog('heliophysics', tag, { description: 'New' });
+		expect(calls[1].init?.method).toBe('PATCH');
+		expect(new Headers(calls[1].init?.headers).get('if-match')).toBe(tag);
+		expect(calls[1].init?.body).toBe('{"description":"New"}');
+		expect((await api.catalog('heliophysics')).description).toBe('New');
+		expect(calls).toHaveLength(3);
+	});
+	it('never retries an uncertain write or uses an unversioned response', async () => {
+		const { api, calls } = client([jsonResponse(collectionFixture()), connectionReset()]);
+		await expect(api.collectionForEdit('sun', 'fields.run1')).rejects.toBeInstanceOf(HuronApiError);
+		await expect(
+			api.updateCollection('id', '"3"', { metadata: { title: 'Sun' } })
+		).rejects.toMatchObject({ status: 503 });
+		expect(calls).toHaveLength(2);
+		expect(calls[1].init?.body).toBe('{"metadata":{"title":"Sun"}}');
+	});
+});
+
+describe('web request budgets', () => {
+	it('shares one context read with the shell, the organization and the search page', async () => {
+		const org = organizationFixture(),
+			identity = whoamiFixture();
+		const first = pageFixture([org], 'next');
+		const { api, calls } = client(
+			[jsonResponse({ organizations: first, whoami: identity }), jsonResponse(pageFixture([]))],
+			{ memoize: true }
+		);
+		api.useContext();
+		expect(
+			await Promise.all([
+				api.whoami(),
+				api.organizations({ limit: 500 }),
+				api.organization(org.name)
+			])
+		).toEqual([identity, first, org]);
+		expect(calls.map(({ url }) => url)).toEqual([BASE + '/api/v1/context']);
+		await api.organizations({ limit: 500, cursor: 'next' });
+		expect(calls[1].url).toBe(BASE + '/api/v1/organizations?cursor=next&limit=500');
+	});
+	it('uses one cancellable request for each suggestion search', async () => {
+		const { api, calls } = client(
+			[
+				hangingAnswer,
+				jsonResponse({ items: [], suggestion: null, next_cursor: null, drafts_allowed: false })
+			],
+			{ memoize: true }
+		);
+		const controller = new AbortController();
+		const superseded = api.suggestions('helio', 'a+b', controller.signal);
+		const latest = api.suggestions('helio', 'a+b', new AbortController().signal);
+		controller.abort();
+		expect(await failure(superseded)).toMatchObject({ status: 503 });
+		expect((await latest).items).toEqual([]);
+		expect(calls.map(({ url }) => url)).toEqual(
+			Array(2).fill(BASE + '/api/v1/search/suggestions?org=helio&q=a%2Bb&limit=5')
+		);
+	});
+});
+
+describe('trace context forwarding', () => {
+	const valid = '00-' + 'a'.repeat(32) + '-' + 'b'.repeat(16) + '-01';
+	it.each([
+		valid,
+		'not a trace',
+		valid + ',private',
+		valid.replaceAll('a', '0'),
+		valid.replaceAll('b', '0')
+	])('filters trace context %s', async (traceparent) => {
+		const { api, calls } = client([jsonResponse(whoamiFixture())], { traceparent });
+		await api.whoami();
+		expect(new Headers(calls[0].init?.headers).get('traceparent')).toEqual(
+			traceparent === valid ? valid : null
+		);
 	});
 });

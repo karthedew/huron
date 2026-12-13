@@ -49,13 +49,13 @@ def alembic_config(url: str) -> Config:
 
 
 @contextmanager
-def migrated_database(server: str) -> Iterator[str]:
-    """Create a uniquely named database, migrate it to head, and drop it afterwards."""
+def migrated_database(server: str, revision: str = "head") -> Iterator[str]:
+    """Create a temporary database at the requested revision."""
     name = f"huron_test_{uuid.uuid4().hex[:12]}"
     asyncio.run(_admin(server, f'create database "{name}"'))
     url = with_database(server, name)
     try:
-        command.upgrade(alembic_config(url), "head")
+        command.upgrade(alembic_config(url), revision)
         yield url
     finally:
         asyncio.run(_admin(server, f'drop database if exists "{name}" with (force)'))

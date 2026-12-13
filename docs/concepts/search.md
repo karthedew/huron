@@ -1,6 +1,37 @@
 # How search works
 
-A Huron search matches a text in the identifier, the title and the description of each collection
+## Search all objects
+
+Open **Search**. The page searches all object types by default. You can also press Ctrl+K or Command+K in the desktop toolbar.
+Start typing to see up to five matches in the current organization. Use the arrow keys to choose a match.
+Press Enter to open it or Escape to dismiss the list.
+
+```bash
+huron find "solar wind" --org helio
+huron find "mag" --org helio --type collection --label instrument=ACE --drafts
+```
+
+The clients use `GET /api/v1/search`. Huron checks every visible catalog in the selected organization.
+You can find catalogs, namespaces, collections and schema versions.
+Select **Include drafts** to include drafts in catalogs where you can create collections.
+Label filters select collections only. Keys and values must match exactly.
+An exact path ranks first. Next come names and title prefixes, then words in paths, titles, keywords and descriptions.
+For a word match, all words must match. You can change their order.
+If a word has no match, Huron can suggest a similar word from visible names.
+
+The toolbar uses `GET /api/v1/search/suggestions`. It searches visible paths, names and titles.
+It excludes drafts, spelling corrections and matches by meaning.
+
+Each page of a full search contains up to 25 results. Start again if access or records change between pages.
+PostgreSQL indexes the searchable fields when you save a change.
+Your administrator can also enable search by meaning for published collections.
+This option can find a relevant collection even when you use different words.
+Exact paths still come first. The same labels, permissions and scope apply to every match.
+You can still find a changed collection by its words while the service updates its match by meaning.
+
+## Collection search
+
+A collection search matches a text in the identifier, the title and the description of each collection
 in one catalog. Label filters must equal the `labels` in the metadata exactly. By default, a search
 finds active and incomplete collections. The service sorts the results by identifier and sends one
 page at a time. You find only what your roles let you read. The CLI searches one catalog, and the
@@ -8,7 +39,7 @@ web searches one catalog or one organization.
 
 ## The path of a search
 
-The service has one search operation: `GET /api/v1/catalogs/{catalog}/search`. The CLI and the web
+Collection search uses `GET /api/v1/catalogs/{catalog}/search`. The CLI and the web
 both use it. The web makes one request for each catalog of an organization.
 
 ```text
@@ -31,7 +62,7 @@ both use it. The web makes one request for each catalog of an organization.
 ```
 
 Each result is one collection, with the same fields that the API returns for one collection. A
-search never returns a namespace, a catalog or a file.
+collection search never returns a namespace, a catalog or a file.
 
 ## The search text
 
@@ -124,10 +155,17 @@ The options are in the CLI reference for [huron search](/docs/reference/cli/sear
 
 ## Search in the web
 
-The web has one Search page. The search box at the top of each page opens it with your text. On
-the Search page, you select an organization, and then a catalog or all the catalogs of that
-organization. The form has a text field, label filters and the states. The form offers drafts
-only when you may see drafts in the catalog, or in one catalog of the organization.
+Enter text in the toolbar or open **Search**. Select an organization and an optional catalog.
+Use **Object type** to narrow the results.
+
+1. Select **Collection** to search only collections.
+2. For a phrase or a specific state, select **Exact text and state filters**.
+3. Select the states to include. Huron shows **Draft** only if you have access to drafts.
+4. To filter metadata, enter a label such as `mission=ace`.
+5. Select **Search**. To add another label, enter it and search again.
+
+Clear **Exact text and state filters** to rank matches by relevance again.
+**Clear filters** keeps the submitted text and searches all types in the selected organization.
 
 When you do not select an organization, the page uses one of these, in this order:
 
@@ -135,7 +173,7 @@ When you do not select an organization, the page uses one of these, in this orde
 2. The last organization that you used in this browser, when you can still see it.
 3. The first organization that you can see.
 
-A search of one catalog shows 25 results on a page, with a link to the next page. It also shows the
+An exact text search of one catalog shows up to 25 results on a page, with a link to the next page. It also shows the
 `huron search` command for the same search. A label on a result can be a link that adds
 that label as a filter.
 
@@ -157,8 +195,8 @@ text of more than one word, it also offers to search for one word of the text.
 
 ## Organization search in the web
 
-The API has no search across catalogs. Thus the web sends the same search to each catalog of the
-organization and shows the results catalog by catalog. These limits apply:
+Ranked search includes every visible catalog. For exact text and state filters, the web searches each catalog separately.
+These limits apply only to that exact search.
 
 | Limit | Value |
 | --- | --- |
@@ -183,14 +221,12 @@ arrived in time. It names each catalog that did not answer in time, with a link 
 that catalog. A catalog that failed shows "Couldn't search this catalog." The other catalogs still
 show their results.
 
-## What search does not do
+## Limits of collection search
 
-- It does not search the contents of files, or the names and paths of files. Use
-  `huron get files <collection>` for the list of the files of one collection.
+- Search reads catalog metadata. It does not index individual files or their contents.
 - It does not compare the text with other metadata fields, for example `keywords`, `instrument` or
   `campaign`. Only labels filter by metadata values.
-- It does not find namespaces or catalogs. To list them, use `huron get namespaces` and
-  `huron get catalogs`.
+- Use [Search all objects](#search-all-objects) to find namespaces and catalogs.
 - It does not search across organizations. The CLI and the API search one catalog. The web
   searches one catalog or one organization.
 - It does not match words one by one, and it has no wildcards, no fuzzy match and no ranking.

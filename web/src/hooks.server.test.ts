@@ -3,7 +3,12 @@ import { isHttpError, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { fileURLToPath } from 'node:url';
 import * as devalue from 'devalue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetConfig } from '$lib/server/config';
+import { SessionConnection, SessionUnavailable } from '$lib/server/valkey';
+import { getConfig, resetConfig } from '$lib/server/config';
+import { sessionsFor } from '$lib/server/session-provider';
+import { api, failureResponse } from '$lib/server/guard';
+import { HuronApiError } from '$lib/server/huron-api';
+import { formToken, submission } from '$lib/server/forms';
 import { sessionStore } from '$lib/server/sessions';
 import { fakeRequestEvent } from '$lib/testing/events';
 import { FakeCookies } from '$lib/testing/fake-cookies';
@@ -307,5 +312,126 @@ describe('handleError', () => {
 		const logged = JSON.stringify(log.mock.calls);
 		expect(logged).toContain('"cause":"string"');
 		expect(logged).not.toContain('token-shaped text');
+	});
+});
+
+describe('web observability', () => {
+	it('hides the scrape until configured and omits user input and credentials', async () => {
+		expect((await run(request('/metrics'))).response?.status).toBe(404);
+		environment.HURON_WEB_METRICS_TOKEN = 'monitor-only';
+		resetConfig();
+		expect((await run(request('/metrics'))).response?.status).toBe(401);
+		const id = session();
+		const cookies = new FakeCookies({ huron_session: id });
+		await run(request('/search?q=private-query', { cookies }));
+		await run(request('/catalogs/private-catalog', { cookies }));
+		const result = await run(
+			request('/metrics', { headers: { authorization: 'Bearer monitor-only' } })
+		);
+		expect(result.response?.status).toBe(200);
+		expect(result.response?.headers.get('cache-control')).toBe('private, no-store');
+		const metrics = await result.response?.text();
+		expect(metrics).toContain('huron_web_sessions{provider="memory"} 1');
+		expect(metrics).toContain('huron_web_session_users{provider="memory"} 1');
+		expect(metrics).toContain(
+			'huron_web_request_duration_seconds_bucket{operation="search",le="0.1"}'
+		);
+		expect(metrics).toContain('huron_web_requests_total{operation="search",status="2xx"}');
+		expect(metrics).toContain('huron_web_requests_in_flight 0');
+		for (const sensitive of [
+			'monitor-only',
+			id,
+			'private-query',
+			'private-catalog',
+			'sub-erin',
+			'huron-token-value'
+		])
+			expect(metrics).not.toContain(sensitive);
+		expect((await run(request('/readyz'))).response?.status).toBe(200);
+	});
+});
+
+describe('Valkey sessions', () => {
+	beforeEach(() => {
+		Object.assign(environment, {
+			HURON_WEB_SESSION_PROVIDER: 'valkey',
+			HURON_WEB_SESSION_URL: 'rediss://svc:private@valkey',
+			HURON_WEB_SESSION_KEY: 'ab'.repeat(32),
+			HURON_WEB_METRICS_TOKEN: 'monitor'
+		});
+		resetConfig();
+	});
+	it('keeps a session during outages and does not fall back to local credentials', async () => {
+		vi.spyOn(SessionConnection.prototype, 'command').mockRejectedValue(new SessionUnavailable());
+		const cookies = new FakeCookies({ huron_session: session() });
+		const { response, resolve } = await run(request('/account', { cookies }));
+		expect(response?.status).toBe(503);
+		expect(resolve).not.toHaveBeenCalled();
+		expect(cookies.writes).toHaveLength(0);
+		expect((await run(request('/readyz'))).response?.status).toBe(503);
+		expect((await run(request('/healthz', { cookies }))).response?.status).toBe(200);
+		const scrape = await run(request('/metrics', { headers: { authorization: 'Bearer monitor' } }));
+		expect(await scrape.response?.text()).toContain('huron_web_session_store_up 0');
+	});
+	it('rejects a read-only session replica even when its counts still answer', async () => {
+		vi.spyOn(SessionConnection.prototype, 'command').mockImplementation(async (op) => {
+			if (op === 'ZCOUNT') return 1;
+			if (op === 'GET') return null;
+			throw new SessionUnavailable();
+		});
+		const cookies = new FakeCookies({ huron_session: session() });
+		const { response, resolve } = await run(request('/account', { cookies }));
+		expect(response?.status).toBe(503);
+		expect(resolve).not.toHaveBeenCalled();
+		expect(cookies.writes).toHaveLength(0);
+		expect((await run(request('/readyz'))).response?.status).toBe(503);
+		const scrape = await run(request('/metrics', { headers: { authorization: 'Bearer monitor' } }));
+		expect(await scrape.response?.text()).toContain('huron_web_session_store_up 0');
+	});
+	it('lets a different replica verify edits and waits for an API 401 revocation', async () => {
+		let saved: string | null = null;
+		vi.spyOn(SessionConnection.prototype, 'command').mockImplementation(async (...args) => {
+			if (args[0] === 'EVAL' && args[2] === '2') return saved;
+			if (args[0] === 'EVAL') {
+				saved = args[8] === 'create' ? args[10] : null;
+				return 1;
+			}
+			throw new Error('unexpected request');
+		});
+		const { id } = await sessionsFor(getConfig()).create({
+			subject: 'sub-erin',
+			name: 'Erin Example',
+			groups: [],
+			huronToken: 'private-token',
+			tokenExpiresAt: new Date(Date.now() + 100000).toISOString()
+		});
+		const cookies = new FakeCookies({ huron_session: id });
+		const first = request('/manage/metadata', { cookies });
+		await run(first);
+		const csrf = formToken(first, 'edit', 'tag');
+		resetConfig();
+		const second = request('/manage/metadata', { cookies });
+		second.request = new Request(second.url, {
+			method: 'POST',
+			headers: { origin: SETTINGS.ORIGIN },
+			body: new URLSearchParams({ csrf, tag: 'tag' })
+		});
+		const reply = await handle({
+			event: second,
+			resolve: async (event) => {
+				expect((await submission(event, 'edit', [], ['tag'])).tag).toBe('tag');
+				expect(api(event)).toBe(api(event));
+				expect(JSON.stringify(event.locals)).not.toContain('private-token');
+				return failureResponse(
+					event,
+					new HuronApiError({ status: 401, code: 'TOKEN_INVALID', title: 'Expired' })
+				);
+			}
+		});
+		expect(reply.status).toBe(401);
+		expect(saved).toBeNull();
+		resetConfig();
+		const stale = request('/account', { cookies: new FakeCookies({ huron_session: id }) });
+		expect(isRedirect((await run(stale)).thrown)).toBe(true);
 	});
 });

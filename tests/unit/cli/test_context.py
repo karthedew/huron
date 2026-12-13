@@ -1,17 +1,14 @@
 """The current organization and catalog: ``huron org``, ``huron catalog`` and their listings."""
 
 import json
-import re
 from pathlib import Path
 
 import httpx
 import pytest
 
 from huron.applications.cli.config import Config
-from huron.core.storage.memory import MemoryStorage
 from tests.support.cli import API, Cli
 from tests.support.lake import ORG_ADMIN, PLATFORM_ADMIN
-from tests.unit.cli.conftest import PREFIX
 
 COPY = "0192b6a0-0000-7000-8000-00000000c0de"
 
@@ -198,7 +195,7 @@ def test_catalog_override_is_shown_in_its_own_organization(orgs: Cli) -> None:
     assert (
         f"The current catalog is heliophysics in organization helio on {API}" in shown.splitlines()
     )
-    report = json.loads(orgs.ok("-o", "json", "--catalog", "heliophysics", "status").stdout)
+    report = json.loads(orgs.ok("-o", "json", "--catalog", "heliophysics", "catalog").stdout)
     assert (report["organization"], report["catalog"]) == ("helio", "heliophysics")
     assert saved(orgs).current_organization == "quiet"
 
@@ -208,7 +205,7 @@ def test_catalog_override_that_cannot_be_found_omits_its_organization(orgs: Cli)
     shown = orgs.ok("--catalog", "vanished", "catalog").stdout
     assert names(shown) == ["heliophysics", "spare", "terra"] and marked(shown) == []
     assert f"The current catalog is vanished on {API}" in shown.splitlines()
-    report = json.loads(orgs.ok("-o", "json", "--catalog", "vanished", "status").stdout)
+    report = json.loads(orgs.ok("-o", "json", "--catalog", "vanished", "catalog").stdout)
     assert (report["organization"], report["catalog"]) == (None, "vanished")
 
 
@@ -241,30 +238,14 @@ def test_get_catalogs_refuses_org_with_all_orgs(orgs: Cli) -> None:
     assert refused.exit_code == 2 and "use `--org` or `--all-orgs`, not both" in refused.stderr
 
 
-def test_create_catalog_defaults_to_the_current_organization(
-    orgs: Cli, share: MemoryStorage
-) -> None:
+def test_create_catalog_defaults_to_the_current_organization(orgs: Cli) -> None:
     refused = orgs.run("create", "catalog", "extra")
     assert refused.exit_code == 2 and "there is no current organization" in refused.stderr
     assert "use `--org <org>`, or run `huron org <name>`" in refused.stderr
     orgs.ok("org", "helio")
     assert "huron catalog extra" in orgs.ok("create", "catalog", "extra").stdout
-    assert share.is_directory(PREFIX / "helio" / "extra")
     rows = json.loads(orgs.ok("-o", "json", "get", "catalogs", "--org", "helio").stdout)
     assert "extra" in [row["name"] for row in rows]
-
-
-def test_status_reports_the_organization(orgs: Cli) -> None:
-    assert json.loads(orgs.ok("-o", "json", "status").stdout)["organization"] is None
-    orgs.ok("catalog", "heliophysics")
-    report = json.loads(orgs.ok("-o", "json", "status").stdout)
-    assert report == {
-        "organization": "helio",
-        "catalog": "heliophysics",
-        "api_url": API,
-        "collection": None,
-    }
-    assert re.search(r"^organization\s+helio$", orgs.ok("status").stdout, re.MULTILINE)
 
 
 def test_current_organization_round_trips_through_the_config_file(tmp_path: Path) -> None:
@@ -370,8 +351,6 @@ def test_get_catalogs_explains_an_empty_current_organization(orgs: Cli) -> None:
 
 def test_no_catalog_hints_point_at_the_catalog_listing(orgs: Cli) -> None:
     orgs.ok("org", "quiet")
-    status = " ".join(orgs.ok("status").stdout.split())
-    assert "To list the catalogs, run `huron catalog`. Then run `huron catalog <name>`" in status
     refused = orgs.run("get", "collections")
     assert refused.exit_code == 2
     assert "to list the catalogs, run `huron catalog`. Then run `huron catalog <name>`" in " ".join(

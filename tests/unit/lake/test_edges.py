@@ -7,15 +7,15 @@ import pytest
 
 from huron.core.lake.bootstrap import build_lake
 from huron.core.lake.collections.models import UNSET
-from huron.core.lake.files.models import Commit, FileRecord
 from huron.core.lake.lookups import find_collection
 from huron.core.lake.schemas import registry
+from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.core.lake.schemas.registry import SchemaResolver
 from huron.core.metastore.store import MemoryStore
 from huron.core.security.rbac import PLATFORM, Authorizer, Role
 from huron.pkg.errors import NotFound
-from tests.support.clock import START, frozen
+from tests.support.clock import frozen
 from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, SETTINGS, VALID_METADATA, World
 
 PORTS = [
@@ -23,7 +23,6 @@ PORTS = [
     "huron.core.lake.catalogs.ports",
     "huron.core.lake.namespaces.ports",
     "huron.core.lake.collections.ports",
-    "huron.core.lake.files.ports",
     "huron.core.lake.schemas.ports",
 ]
 
@@ -37,14 +36,6 @@ def test_ports_are_protocols(module: str) -> None:
 
 def test_unset_has_a_readable_repr() -> None:
     assert repr(UNSET) == "UNSET"
-
-
-def test_file_and_commit_renderings() -> None:
-    commit_id = uuid.uuid4()
-    record = FileRecord(uuid.uuid4(), "a/B.txt", "a/b.txt", 3, "f" * 64, START, "dave", commit_id)
-    assert record.as_dict()["commit_id"] == str(commit_id)
-    commit = Commit(commit_id, uuid.uuid4(), 1, 2, 1, 0, "h", None, "dave", START)
-    assert commit.as_dict()["new_version"] == 2
 
 
 async def test_resolver_caches_and_evicts(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -62,6 +53,32 @@ async def test_resolver_caches_and_evicts(world: World, monkeypatch: pytest.Monk
     async with world.store.transaction() as tx:
         one = await cached.resolve(tx.schemas, base.id)
         assert await cached.resolve(tx.schemas, base.id) is one
+
+
+async def test_new_references_use_local_ancestry_without_hiding_history(seeded: World) -> None:
+    resolver = SchemaResolver()
+    lake = seeded.lake
+    org = (await lake.organizations.get(PLATFORM_ADMIN, "helio")).organization.id
+    async with seeded.store.transaction() as tx:
+        platform = await resolver.for_assignment(tx.schemas, org, None)
+        assert platform.organization_id is None
+        assert await resolver.for_assignment(tx.schemas, org, platform.id) == platform
+    root = await lake.schemas.publish(
+        PLATFORM_ADMIN, "helio", BASE_SCHEMA_NAME, None, {"type": "object"}
+    )
+    child = await lake.schemas.publish(
+        PLATFORM_ADMIN, "helio", "child", root.id, {"type": "object"}
+    )
+    async with seeded.store.transaction() as tx:
+        assert await resolver.for_assignment(tx.schemas, org, None) == root
+        assert await resolver.for_assignment(tx.schemas, org, child.id) == child
+        with pytest.raises(NotFound):
+            await resolver.for_assignment(tx.schemas, org, uuid.uuid4())
+        with pytest.raises(SchemaScope):
+            await resolver.for_assignment(tx.schemas, org, platform.id)
+        with pytest.raises(SchemaScope):
+            await resolver.for_assignment(tx.schemas, uuid.uuid4(), child.id)
+        assert "title" in (await resolver.resolve(tx.schemas, platform.id))["required"]
 
 
 async def test_collections_can_be_locked_by_identifier(seeded: World) -> None:

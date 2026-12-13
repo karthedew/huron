@@ -6,16 +6,15 @@ import pytest
 
 from huron.core.lake.audit import Action
 from huron.core.lake.collections.errors import (
-    CollectionNotEmpty,
     CollectionsNotAllowed,
     MetadataInvalid,
 )
-from huron.core.lake.collections.metadata import check_metadata, merge_patch, render_sidecar
+from huron.core.lake.collections.metadata import check_metadata, merge_patch, render_export
 from huron.core.lake.collections.models import Search, State, Update
 from huron.core.lake.errors import NameTaken, VersionConflict
-from huron.core.lake.files.models import CommitRequest, FileAdd
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.pkg.errors import Conflict, Forbidden, NotFound
+from huron.pkg.paging import InvalidCursor
 from huron.schema.composition import SchemaIncompatible
 from huron.schema.naming import NamingError
 from huron.schema.validator import SchemaInvalid
@@ -46,7 +45,6 @@ async def test_drafts_accept_invalid_metadata_and_report_problems(seeded: World)
     lake = seeded.lake
     draft = await lake.collections.create(CONTRIBUTOR, "heliophysics", "solar-wind", "run7")
     assert draft.collection.state is State.DRAFT
-    assert draft.disk_path is None
     rules = {p["path"] for p in draft.problems}
     assert rules == {"/"}
     with pytest.raises(MetadataInvalid):
@@ -57,8 +55,6 @@ async def test_drafts_accept_invalid_metadata_and_report_problems(seeded: World)
     assert patched.problems == [] and patched.collection.version == 2
     activated = await lake.collections.activate(CONTRIBUTOR, draft.collection.id, 2)
     assert activated.collection.state is State.ACTIVE
-    assert activated.disk_path == "helio/heliophysics/solar-wind/run7"
-    assert activated.as_dict()["path"] == "helio/heliophysics/solar-wind/run7"
     with pytest.raises(Conflict):
         await lake.collections.activate(CONTRIBUTOR, draft.collection.id, 3)
 
@@ -96,6 +92,28 @@ async def test_drafts_are_hidden_from_readers(seeded: World) -> None:
         await lake.collections.get(STRANGER, identifier="heliophysics.solar-wind.a")
     with pytest.raises(NotFound):
         await lake.collections.get(READER, uuid.uuid4())
+
+
+async def test_explorer_names_keep_draft_visibility_and_listing_cursors(seeded: World) -> None:
+    lake = seeded.lake
+    cat, path = "heliophysics", "solar-wind"
+    assert not (await lake.collections.names(READER, cat, path, 1)).items
+    await lake.collections.create(CONTRIBUTOR, cat, path, "b")
+    await active(seeded, "c")
+    await active(seeded, "a")
+    for actor, visible in [(READER, ("c",)), (CONTRIBUTOR, ("b", "c"))]:
+        first = await lake.collections.names(actor, cat, path, 1)
+        assert first.items == ("a",) and first.next_cursor
+        listing = await lake.collections.list(actor, cat, path, limit=1)
+        assert first.next_cursor == listing.next_cursor
+        more = await lake.collections.names(actor, cat, path, 10, first.next_cursor)
+        assert more.items == visible and more.next_cursor is None
+    with pytest.raises(InvalidCursor):
+        await lake.collections.names(READER, cat, path, 1, "bad")
+    with pytest.raises(NotFound):
+        await lake.collections.names(STRANGER, cat, path, 1)
+    with pytest.raises(NotFound):
+        await lake.collections.names(READER, cat, "missing", 1)
 
 
 async def test_settled_collections_refuse_invalid_metadata(seeded: World) -> None:
@@ -239,15 +257,9 @@ async def test_deletion_rules(seeded: World) -> None:
     cid = view.collection.id
     with pytest.raises(Forbidden):
         await lake.collections.delete(OTHER_CONTRIBUTOR, cid, 2)
-    await lake.commits.commit(
-        CONTRIBUTOR, cid, CommitRequest(2, (FileAdd("a.txt", 1, SHA),), (), "host")
-    )
-    with pytest.raises(CollectionNotEmpty):
-        await lake.collections.delete(CONTRIBUTOR, cid, 3)
     with pytest.raises(VersionConflict):
-        await lake.collections.delete(CONTRIBUTOR, cid, 2)
-    await lake.commits.commit(CONTRIBUTOR, cid, CommitRequest(3, (), ("a.txt",), "host"))
-    await lake.collections.delete(CATALOG_ADMIN, cid, 4)
+        await lake.collections.delete(CONTRIBUTOR, cid, 1)
+    await lake.collections.delete(CATALOG_ADMIN, cid, 2)
     with pytest.raises(NotFound):
         await lake.collections.get(CONTRIBUTOR, cid)
     other = await active(seeded, "own")
@@ -257,13 +269,13 @@ async def test_deletion_rules(seeded: World) -> None:
 async def test_sidecar_is_canonical_and_absent_for_drafts(seeded: World) -> None:
     lake = seeded.lake
     view = await active(seeded)
-    sidecar = await lake.collections.sidecar(READER, view.collection.id)
+    sidecar = await lake.collections.metadata_export(READER, view.collection.id)
     assert sidecar.endswith(b"\n")
     assert b'"identifier":"heliophysics.solar-wind.run7"' in sidecar
-    assert render_sidecar(view) == sidecar
+    assert render_export(view) == sidecar
     draft = await lake.collections.create(CONTRIBUTOR, "heliophysics", "solar-wind", "d")
     with pytest.raises(Conflict):
-        await lake.collections.sidecar(CONTRIBUTOR, draft.collection.id)
+        await lake.collections.metadata_export(CONTRIBUTOR, draft.collection.id)
 
 
 def test_merge_patch_follows_rfc_7396() -> None:
@@ -300,11 +312,11 @@ async def test_sidecar_writes_integers_of_any_size_exactly(seeded: World) -> Non
     updated = await lake.collections.update(
         CONTRIBUTOR, view.collection.id, view.collection.version, Update(schema_override=override)
     )
-    sidecar = await lake.collections.sidecar(READER, updated.collection.id)
+    sidecar = await lake.collections.metadata_export(READER, updated.collection.id)
     assert b'"epoch":9223372036854775808' in sidecar
     assert b'"fill":-10000000000000000000000000000000' in sidecar
     assert b'"maximum":18446744073709551616' in sidecar
-    assert sidecar == render_sidecar(updated)
+    assert sidecar == render_export(updated)
 
 
 async def test_a_collection_stays_readable_when_a_new_catalog_schema_conflicts_with_its_override(
@@ -334,13 +346,10 @@ async def test_a_dry_run_delete_checks_rights_and_version_but_changes_nothing(
     lake = seeded.lake
     view = await active(seeded)
     collection_id = view.collection.id
-    await lake.commits.commit(
-        CONTRIBUTOR, collection_id, CommitRequest(2, (FileAdd("a", 1, SHA),), (), "h")
-    )
     with pytest.raises(Forbidden):
-        await lake.collections.delete(OTHER_CONTRIBUTOR, collection_id, 3, dry_run=True)
+        await lake.collections.delete(OTHER_CONTRIBUTOR, collection_id, 2, dry_run=True)
     with pytest.raises(VersionConflict):
-        await lake.collections.delete(CONTRIBUTOR, collection_id, 2, dry_run=True)
-    await lake.collections.delete(CONTRIBUTOR, collection_id, 3, dry_run=True)
-    await lake.collections.delete(CATALOG_ADMIN, collection_id, 3, dry_run=True)
-    assert (await lake.collections.get(READER, collection_id)).collection.file_count == 1
+        await lake.collections.delete(CONTRIBUTOR, collection_id, 1, dry_run=True)
+    await lake.collections.delete(CONTRIBUTOR, collection_id, 2, dry_run=True)
+    await lake.collections.delete(CATALOG_ADMIN, collection_id, 2, dry_run=True)
+    assert (await lake.collections.get(READER, collection_id)).collection.version == 2

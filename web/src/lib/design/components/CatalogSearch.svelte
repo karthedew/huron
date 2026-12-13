@@ -18,6 +18,7 @@
 	import type { SearchPage } from '$lib/server/catalog-search';
 	import type { SearchCatalogScope } from '$lib/search-links';
 	interface PageProps {
+		organizations?: ShellOrganization[];
 		data: SearchPage & {
 			catalog: Catalog;
 			roles: RoleGrant[];
@@ -28,7 +29,7 @@
 		form?: unknown;
 	}
 
-	let { data }: PageProps = $props();
+	let { data, organizations }: PageProps = $props();
 
 	const catalog = $derived(data.catalog);
 	const search = $derived(data.search);
@@ -74,6 +75,7 @@
 <svelte:head><title>{title}</title></svelte:head>
 
 <SearchForm
+	{organizations}
 	label="Catalog search"
 	action={href(emptySearch())}
 	{search}

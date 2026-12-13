@@ -35,6 +35,8 @@ function failure(overrides: Record<string, string | undefined>, dev = false): Co
 describe('parseConfig', () => {
 	it('reads the required settings and applies the defaults', () => {
 		expect(parse()).toEqual({
+			sessions: { provider: 'memory' },
+			metricsToken: null,
 			origin: 'https://huron-web.apps.example.org',
 			apiUrl: 'http://127.0.0.1:8080',
 			oidc: {
@@ -44,7 +46,7 @@ describe('parseConfig', () => {
 				scopes: 'openid profile email',
 				logout: true
 			},
-			mountPrefix: '/projects/huron',
+
 			apiTimeoutMs: 10_000,
 			exchangeTimeoutMs: 35_000
 		});
@@ -55,7 +57,7 @@ describe('parseConfig', () => {
 			HURON_WEB_OIDC_CLIENT_SECRET: 's3cret',
 			HURON_WEB_OIDC_SCOPES: '  openid   email ',
 			HURON_WEB_OIDC_LOGOUT: 'false',
-			HURON_WEB_MOUNT_PREFIX: '/mnt/share/',
+
 			HURON_WEB_API_TIMEOUT_MS: '20000'
 		});
 		expect(config.oidc).toMatchObject({
@@ -63,7 +65,7 @@ describe('parseConfig', () => {
 			scopes: 'openid email',
 			logout: false
 		});
-		expect(config.mountPrefix).toBe('/mnt/share');
+
 		expect(config.apiTimeoutMs).toBe(20_000);
 		expect(config.exchangeTimeoutMs).toBe(60_000);
 	});
@@ -113,7 +115,7 @@ describe('parseConfig', () => {
 		['HURON_WEB_OIDC_CLIENT_ID', 'huron web', 'must not contain whitespace or control characters'],
 		['HURON_WEB_OIDC_SCOPES', 'profile email', 'must include openid'],
 		['HURON_WEB_OIDC_LOGOUT', 'yes', 'must be true or false'],
-		['HURON_WEB_MOUNT_PREFIX', 'projects/huron', 'must be an absolute path'],
+
 		...['0', '1.5', '600001', 'soon'].map((value) => [
 			'HURON_WEB_API_TIMEOUT_MS',
 			value,
@@ -161,5 +163,52 @@ describe('publicOrigin', () => {
 		const url = new URL('http://localhost:5173/catalogs');
 		expect(publicOrigin(parse(), url)).toBe('https://huron-web.apps.example.org');
 		expect(publicOrigin(parse({}, true), url)).toBe('http://localhost:5173');
+	});
+});
+
+describe('session settings', () => {
+	const shared = {
+		HURON_WEB_SESSION_PROVIDER: 'valkey',
+		HURON_WEB_SESSION_KEY: 'ab'.repeat(32),
+		HURON_WEB_SESSION_URL: 'rediss://svc:private@valkey:6379'
+	};
+	it('requires the shared secret and a validated URL only for Valkey', () => {
+		expect(parse(shared).sessions).toMatchObject({
+			provider: 'valkey',
+			key: Buffer.alloc(32, 0xab),
+			timeoutMs: 1000
+		});
+		const settings = parse({
+			...shared,
+			HURON_WEB_SESSION_TIMEOUT_MS: '500',
+			HURON_WEB_METRICS_TOKEN: 'monitor'
+		});
+		expect(settings.sessions).toMatchObject({ timeoutMs: 500 });
+		expect(settings.metricsToken).toBe('monitor');
+	});
+	it.each([
+		['HURON_WEB_SESSION_PROVIDER', 'bad'],
+		['HURON_WEB_SESSION_PROVIDER', 'memory'],
+		['HURON_WEB_SESSION_KEY', ''],
+		['HURON_WEB_SESSION_KEY', 'g'.repeat(64)],
+		['HURON_WEB_SESSION_KEY', '9'.repeat(63)],
+		['HURON_WEB_SESSION_TIMEOUT_MS', '0'],
+		['HURON_WEB_SESSION_TIMEOUT_MS', '-1'],
+		...[
+			'',
+			'https://private',
+			'redis://',
+			'redis://private@server',
+			'redis://server:0',
+			'redis://server/4',
+			'rediss://server?private',
+			'rediss://server/#private',
+			'redis://:private%XZ@host'
+		].map((url) => ['HURON_WEB_SESSION_URL', url])
+	])('rejects invalid settings for %s without quoting their values', (name, value) => {
+		const problem = failure({ ...shared, [name]: value });
+		expect(problem.variable).toBe(name);
+		expect(problem.message).not.toContain('private');
+		expect(problem.message).not.toContain(shared.HURON_WEB_SESSION_KEY);
 	});
 });

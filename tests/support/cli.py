@@ -18,7 +18,6 @@ from huron.applications.cli.config import Config
 from huron.applications.cli.services import Services
 from huron.applications.cli.state import StateDir, Tokens
 from huron.core.metastore.store import MemoryStore
-from huron.core.security.broker import TokenIssuer
 from tests.fakes.groups import FakeGroups
 from tests.fakes.issuer import ISSUER, FakeIssuer
 from tests.fakes.prompter import ScriptedPrompter
@@ -79,7 +78,6 @@ class Router(httpx.BaseTransport):
     def __init__(self, issuer: FakeIssuer, service: httpx.BaseTransport) -> None:
         self._issuer = httpx.MockTransport(issuer.handler)
         self._service = service
-        self.fail_commits: str | None = None
         self.observe: Callable[[httpx.Request], None] | None = None
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
@@ -87,12 +85,6 @@ class Router(httpx.BaseTransport):
             return self._issuer.handle_request(request)
         if self.observe is not None:
             self.observe(request)
-        if self.fail_commits and _is_commit(request):
-            mode, self.fail_commits = self.fail_commits, None
-            if mode == "before":
-                raise httpx.ConnectError("connection refused", request=request)
-            self._service.handle_request(request)
-            raise httpx.ReadError("connection reset", request=request)
         return self._service.handle_request(request)
 
 
@@ -102,8 +94,6 @@ class Cli:
     def __init__(
         self,
         home: Path,
-        storage_factory: Callable[[Config], Any],
-        mount_prefix: Path,
         **service_settings: object,
     ) -> None:
         self.loop = LoopThread()
@@ -127,11 +117,10 @@ class Cli:
         self.opened: list[str] = []
         self.slept: list[float] = []
         self.home = home
-        config = Config(api_url=API, issuer=ISSUER, mount_prefix=str(mount_prefix))
+        config = Config(api_url=API, issuer=ISSUER)
         self.config_path = home / "config" / "huron" / "config.yaml"
         config.save(self.config_path)
         self.state = StateDir(home / "state" / "huron")
-        self.storage_factory = storage_factory
         self.environ: dict[str, str] = {}
 
     def services(self) -> tuple[Services, io.StringIO, io.StringIO]:
@@ -148,8 +137,6 @@ class Cli:
             prompter=self.prompter,
             sleep=self.slept.append,
             open_browser=self.opened.append,
-            hostname="ws1",
-            storage_factory=self.storage_factory,
         )
         return services, out, err
 
@@ -166,15 +153,13 @@ class Cli:
         return result
 
     def login_as(self, user: str) -> None:
-        ring = self.loop.call(self.runtime.ring())
-        issuer = TokenIssuer(
-            ring,
-            self.clock,
-            self.runtime.settings.issuer,
-            self.runtime.settings.audience,
-            self.runtime.settings.token_ttl,
+        response = self.http.post(
+            f"{API}/api/v1/auth/exchange",
+            json={"company_token": self.issuer.sign(user, now=self.clock.now().timestamp())},
         )
-        token, claims = issuer.issue(user, user.title(), USERS[user])
+        response.raise_for_status()
+        token = response.json()["huron_token"]
+        claims = self.loop.call(self.runtime.verifier()).verify(token)
         self.state.write_tokens(Tokens(token, claims.exp.timestamp(), user, f"refresh-{user}"))
 
     def config_current(self) -> str:
@@ -190,12 +175,3 @@ class Cli:
         self.http.close()
         self.loop.call(self.runtime.close())
         self.loop.stop()
-
-
-def _is_commit(request: httpx.Request) -> bool:
-    """A real commit; the dry run a push sends before copying is not one."""
-    return (
-        request.method == "POST"
-        and request.url.path.endswith("/commits")
-        and request.url.params.get("dry_run") != "true"
-    )

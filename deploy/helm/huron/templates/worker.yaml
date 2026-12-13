@@ -1,0 +1,62 @@
+{{- if .Values.worker.enabled }}
+{{- if or (ne .Values.config.search.ranking "hybrid") (not .Values.config.search.endpoint) (not .Values.config.search.model) }}
+{{- fail "set config.search.ranking=hybrid, endpoint and model before enabling the worker" }}
+{{- end }}
+{{- $context := dict "root" . "component" "worker" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huron.fullname" . | trunc 56 | trimSuffix "-" }}-worker
+  labels:
+    {{- include "huron.selectorLabels" $context | nindent 4 }}
+spec:
+  replicas: {{ .Values.worker.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels:
+      {{- include "huron.selectorLabels" $context | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huron.selectorLabels" $context | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "huron.configFile" . | sha256sum }}
+    spec:
+      {{- include "huron.pod" $context | nindent 6 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: {{ include "huron.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["python", "-m", "huron.applications.indexer"]
+          {{- if .Values.metricsSecret }}
+          ports: [{name: metrics, containerPort: 9090}]
+          {{- end }}
+          env:
+            - name: HURON_CONFIG_FILE
+              value: /etc/huron/huron.yaml
+            {{- include "huron.databaseEnv" . | nindent 12 }}
+            {{- with .Values.metricsSecret }}
+            - name: HURON_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ . }}, key: HURON_METRICS_TOKEN}
+            {{- end }}
+          securityContext:
+            {{- include "huron.containerSecurityContext" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/huron, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: {{ include "huron.fullname" . }}}
+        - name: tmp
+          emptyDir: {}
+{{- end }}

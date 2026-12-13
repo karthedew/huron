@@ -14,9 +14,7 @@
 
 	const collection = $derived(data.collection);
 	const catalog = $derived(data.catalog);
-	const shown = $derived(
-		statePresentation(collection.state, { overrideIncompatible: collection.overrideIncompatible })
-	);
+	const shown = $derived(statePresentation(collection.state, collection));
 	const draft = $derived(collection.state === 'draft');
 	const params = $derived({
 		catalog: collection.catalog,
@@ -28,16 +26,9 @@
 			params
 		)
 	);
-	/**
-	 * What it takes to make the collection valid again. A schema override that no longer fits
-	 * the catalog's schema is its only problem then: the metadata cannot be checked before it is
-	 * fixed or removed.
-	 */
 	const problemsNote = $derived.by(() => {
-		if (collection.overrideIncompatible) {
-			return draft
-				? 'The draft can be activated once its schema override is fixed or removed and its metadata is valid.'
-				: 'The collection is active again once its schema override is fixed or removed and its metadata is valid.';
+		if (collection.schemaIncompatible) {
+			return 'Check the Schema tab for conflicting rules. A contributor can change the pin or the inline override there.';
 		}
 		return draft
 			? 'The draft can be activated once its metadata is fixed.'
@@ -53,6 +44,12 @@
 	<time datetime={timestampAttribute(iso)}>{formatTimestamp(iso)}</time>
 {/snippet}
 
+{#if collection.storage}<div class="mb-4 flex flex-wrap items-center gap-3 text-sm">
+		<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: collection.id })}
+			>{collection.storage === 'ready' ? 'Files' : 'Storage'}</a
+		>
+		Directory {collection.storage}
+	</div>{/if}
 <div class="mb-5">
 	<Badge tone={shown.tone}>{shown.label}</Badge>
 	{#if shown.explanation}<p class="mt-2 mb-0 text-sm wrap-anywhere text-app-muted">
@@ -72,7 +69,7 @@
 	>
 		<h2 id="collection-problems" class="m-0 border-0 p-0 text-sm font-semibold">
 			{countLabel(data.problems.rows.length + data.problems.more, 'problem')}
-			{collection.overrideIncompatible ? 'with the schema override' : 'in the metadata'}
+			{collection.schemaIncompatible ? 'with the collection schema' : 'in the metadata'}
 		</h2>
 		<p class="mt-1 mb-2 text-sm">{problemsNote}</p>
 		<ul class="m-0 grid list-disc gap-1 pl-5 text-sm">
@@ -91,7 +88,7 @@
 {/if}
 
 <div class="@container">
-	<div class="grid items-start gap-6 @3xl:grid-cols-2">
+	<div class="grid items-start gap-6">
 		<section aria-labelledby="collection-summary" class="min-w-0">
 			<div
 				class="flex flex-wrap items-baseline justify-between gap-2 border-b border-app-line pb-2"
@@ -128,39 +125,6 @@
 				</p>
 			{/if}
 		</section>
-
-		<div class="min-w-0">
-			<section aria-labelledby="collection-access">
-				<h2 id="collection-access" class="m-0 border-b border-app-line pb-2 text-sm font-semibold">
-					Use this collection
-				</h2>
-				<dl class="m-0 text-sm">
-					<div class="min-w-0 py-3">
-						<dt class="text-xs font-medium text-app-muted">Share path</dt>
-						<dd class="m-0 min-w-0">
-							{#if collection.sharePath !== null}<CopyText
-									label="share path"
-									value={collection.sharePath}
-								/>{:else}<span class="text-app-muted">No directory yet</span>{/if}
-						</dd>
-					</div>
-					{#if !draft}
-						<div class="flex flex-wrap items-baseline gap-3 pb-3">
-							<dt class="text-xs font-medium text-app-muted">Files</dt>
-							<dd class="m-0">
-								<a
-									href={resolve(
-										'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/files',
-										params
-									)}
-									class="underline underline-offset-2">{countLabel(collection.fileCount, 'file')}</a
-								>
-							</dd>
-						</div>
-					{/if}
-				</dl>
-			</section>
-		</div>
 	</div>
 </div>
 
@@ -168,7 +132,7 @@
 	<summary class="w-fit cursor-pointer text-sm font-semibold">Record details</summary>
 	<p class="mt-3 mb-0 text-sm">Record revision {formatCount(collection.revision)}</p>
 	<p class="mt-0.5 mb-0 text-xs text-app-muted">
-		It goes up with every change to the record, commits included; it is not a version of the data.
+		Each change to the catalog record increases its revision.
 	</p>
 	<dl class="mt-4 mb-0 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
 		<div class="min-w-0">

@@ -98,7 +98,6 @@ export interface SearchResult {
 	title: string | null;
 	/** The metadata's description, shortened to `DESCRIPTION_LENGTH`; `null` when it has none. */
 	description: string | null;
-	fileCount: number;
 	/** When the record last changed, as the API's ISO time. */
 	updatedAt: string;
 	/**
@@ -489,7 +488,6 @@ export function searchResult(collection: Collection): SearchResult {
 		state: collection.state,
 		title: title === null ? null : shortened(title, TITLE_LENGTH),
 		description: description === null ? null : shortened(description, DESCRIPTION_LENGTH),
-		fileCount: collection.file_count,
 		updatedAt: collection.updated_at,
 		labels: labels.items,
 		moreLabels: labels.more

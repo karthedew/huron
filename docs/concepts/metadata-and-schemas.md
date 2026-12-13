@@ -1,11 +1,8 @@
 # Metadata and schemas
 
-Each collection has metadata: one JSON object that describes the files of the collection. A schema
-tells which fields the metadata must have and which values they can hold. The schema registry
-keeps the schemas, and each catalog uses one of them. A collection can add a schema override to the
-schema of its catalog. The service validates the metadata against the result, and the result sets
-the state of the collection. This page tells how the registry, the overrides, the validation, the
-CLI commands, the `metadata.json` sidecar and the search use the metadata.
+Each collection has one JSON metadata document. Its catalog selects an exact registry version.
+A collection can pin another version and supply an inline override. The API validates the resulting
+document and stores it in PostgreSQL. Readers can retrieve it as a `metadata.json` export.
 
 ## From the registry to the metadata
 
@@ -13,7 +10,7 @@ The service keeps the metadata in its PostgreSQL database. The database is the s
 The schema that validates the metadata of one collection comes from these parts:
 
 ```text
-  huron-base v1            platform schema, seeded by the service
+  huron-base v1            organization base in this example
         ▲
         │ extends
   helio-obs v2             organization schema (optional)
@@ -21,14 +18,16 @@ The schema that validates the metadata of one collection comes from these parts:
         │ assigned to
   catalog heliophysics     one schema for each catalog
         │
-        │ composed with the override of the collection (optional)
+        │ optional registry pin, then optional inline override
         ▼
   schema of the collection ──validates──▶ metadata of the collection
 ```
 
 In this figure, `helio-obs` is an example name. `extends` and the override use the same
 composition rules ([How extends composes schemas](#how-extends-composes-schemas)). The service composes the chain
-from `huron-base` down to the collection.
+from the chosen base down to the collection. An organization can have several independent bases.
+Every collection needs a JSON object of at most 1 MiB. Only the selected rules require specific fields.
+For example, `{"type":"object"}` accepts empty metadata. Huron can show the collection identifier without a title.
 
 ## The schema registry
 
@@ -38,7 +37,7 @@ A registry entry is one version of a named schema. Each entry has these parts:
 - a version, which the service sets. It is one more than the highest version of that name in that
   scope. The first version is 1.
 - a scope: the platform, or one organization.
-- the ID of the entry that it extends. Only the platform schema `huron-base` extends nothing.
+- an optional parent ID. It selects the exact version that supplies inherited rules.
 - the schema document.
 
 The service never changes an entry after it publishes it. To change a schema, publish a new
@@ -47,9 +46,10 @@ version. A new version changes no catalog ([Assigning a schema to a catalog](#as
 | Action | Command | Role |
 | --- | --- | --- |
 | Publish a platform schema | `huron adm publish schema platform <name> <file> --extends <id>` | Platform Admin |
-| Publish an organization schema | `huron adm publish schema <org> <name> <file> --extends <id>` | Org Admin |
+| Start an organization schema | `huron adm publish schema <org> <name> <file> [--extends <id>]` | Org Admin |
 | List the schemas | `huron get schemas [org]` | See below |
 | Show one entry | `huron describe schema <id>` | See below |
+| Export the authored document | `huron -o json describe schema <id> --authored` | See below |
 | Show the composed document | `huron describe schema <id> --resolved` | See below |
 
 `huron get schemas` without an organization lists the platform schemas. Each user with a login can
@@ -57,8 +57,22 @@ see the platform schemas. The schemas of an organization are visible to the user
 that organization. The listing sorts the entries by name, with the newest version of each name
 first. Its columns are `ID`, `NAME`, `VERSION`, `SCOPE` and `EXTENDS`.
 
-`--extends` takes the ID of an entry. To find the ID of `huron-base`, run `huron get schemas`. A
-successful publish prints `published <name> v<version> (<id>)`.
+## Publishing another version
+
+The version number records history. The parent supplies rules. For example, v3 can keep the same parent as v2.
+To adopt a newer parent, select its exact ID with `--extends`. Omit this option to publish an independent base.
+The authored document contains only the rules you wrote. The resolved document also includes inherited rules.
+
+1. Find the latest entry with `huron get schemas <org> --name <name> --latest`.
+2. Export the authored document. Edit that file and decide which parent, if any, to use.
+3. Add `--expected-version 2 --preview` to the publish command if v2 is latest.
+   Check the resolved rules, the changes and the direct uses of v2.
+4. Repeat the same command without `--preview` to create v3.
+
+The default expected version is zero. It only permits a new name in that scope.
+If another publisher wins the race, Huron refuses the stale version with HTTP 412.
+Review the latest document before you retry. The [user guide](../user-guide.md) includes a command example.
+Publishing leaves existing catalogs, collection pins and child versions on their original IDs.
 
 ## The allowed subset of JSON Schema
 
@@ -83,12 +97,35 @@ A property can also have these keywords:
 The subset has no `$ref`, no conditionals and no `patternProperties`. The service refuses a
 document outside the subset with `SCHEMA_INVALID`, and `context.problems` lists each problem.
 
+### Required fields and boolean values
+
+Use `required` on the object that contains the fields. Give it an array of unique field names.
+Each field in this list must be present. To make a field optional, omit it from the list.
+The example requires a boolean field named `approved`.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "approved": { "type": "boolean" }
+  },
+  "required": ["approved"]
+}
+```
+
+Both `{"approved":true}` and `{"approved":false}` pass. An empty object fails because the field is missing.
+The value `"false"` fails because it is text. The schema rule `"required": true` is invalid.
+
+A metadata field can itself have the name `required`. In that case, put its definition under
+`properties` and include `"required"` in the list to make the field mandatory.
+
 ## How extends composes schemas
 
-Each schema except `huron-base` extends one other entry. Thus each organization schema extends
-`huron-base`, directly or through other entries. An organization schema can extend a platform
-schema or a schema of the same organization. Composition puts the child on top of the parent with
-these rules:
+An organization schema can start without a parent or extend one version in the same organization.
+After an organization adopts its own `huron-base`, all ancestors of new references must belong to that organization.
+Until then, it can also use platform versions. Existing versions stay readable.
+At platform scope, only `huron-base` can have no parent. In both scopes, `huron-base` must have no parent.
+Composition puts the child on top of the parent with these rules:
 
 1. The properties merge. When the child defines a property that the parent also defines, the
    definition of the child replaces the full definition of the parent.
@@ -107,8 +144,8 @@ A child that sets only `type: string` and `maxLength: 80` removes the minimum le
 To keep a nonempty title, the child must also set `minLength: 1`. Composition replaces a property
 definition as a whole, rather than combining its individual constraints.
 
-The service refuses a schema that breaks rule 4 with `SCHEMA_INCOMPATIBLE`. It also refuses a
-schema without a parent with that code. It refuses a parent of another organization with
+The service refuses a schema that breaks rule 4 with `SCHEMA_INCOMPATIBLE`.
+It refuses a parent of another organization with
 `SCHEMA_SCOPE`.
 
 `huron-base` v1 requires two fields and offers seven more:
@@ -128,38 +165,46 @@ schema without a parent with that code. It refuses a parent of another organizat
 ## Assigning a schema to a catalog
 
 Each catalog uses exactly one registry entry, at one version. `huron create catalog --schema <id>`
-sets that entry. Without `--schema`, the catalog uses the newest version of `huron-base`.
+sets that entry. Without `--schema`, the catalog uses the newest local base named `huron-base`.
+Organizations without that base use the platform default. Creating another base does not change the default.
 `huron describe catalog` shows the name, version and ID of the schema of the catalog.
 
 A new version of a schema changes no catalog. To use a new version, a Catalog Admin, or a role
 above it, assigns it:
 
 ```bash
+huron adm assign schema <schema_id> --preview           # check the current catalog
 huron adm assign schema <schema_id>                     # the current catalog
 huron adm assign schema <schema_id> --catalog geoscience
 ```
 
-The entry must be a platform schema or a schema of the organization of the catalog. Otherwise the
-service refuses it with `SCHEMA_SCOPE`.
+The same organization and ancestry rules apply to assignments, pins and parents.
+The service refuses an entry outside the permitted scope with `SCHEMA_SCOPE`.
 
 The assignment re-validates the collections of the catalog in the same transaction:
 
 1. The service reads each active and incomplete collection of the catalog. Draft collections stay
    as they are.
-2. It validates the metadata of each collection against the new schema of the catalog, composed
-   with the override of the collection.
+2. It checks the new catalog requirements, the collection pin and any inline override.
 3. A collection that passes becomes active. A collection that fails becomes incomplete.
 4. When the state of a collection changes, its version increases by 1. The audit log records
    `collection.mark_active` or `collection.mark_incomplete`.
 
 The CLI prints the counts, for example
-`heliophysics now uses helio-obs v2: 40 active, 3 incomplete, 5 changed`. A working copy of a
-changed collection is then behind the service. Its next push stops with `BASE_VERSION_CONFLICT`
-([When someone else changed the collection](../user-guide.md#when-someone-else-changed-the-collection)).
+`heliophysics now uses helio-obs v2: 40 active, 3 incomplete, 5 changed`.
 
-The service does not write to the share. Thus the `metadata.json` of each active and incomplete
-collection still names the old schema, and `huron adm check` reports `sidecar_stale`
-([The metadata.json sidecar](#the-metadatajson-sidecar)).
+## Pinning a registry version on a collection
+
+Use `huron create collection <identifier> --schema <id>` or `huron set schema <id> <identifier>`.
+The ID selects one permitted version.
+Publishing another version changes neither the pin nor the catalog requirement.
+
+The effective document combines catalog fields, pinned fields and the inline override in that order.
+With a pin, metadata must also satisfy both resolved registry documents. An override cannot relax their constraints.
+Without a pin, existing inline overrides use the original composition rules below.
+
+`huron unset schema <identifier>` clears only the pin. Both commands include the local metadata
+draft if present. The API validates the candidate, checks the version and audits the change in one transaction.
 
 ## Collection schema overrides
 
@@ -190,8 +235,7 @@ document outside the subset stops the command with exit code 7. When the working
 metadata draft, the CLI sends the draft and the override in one request. The service validates
 them together, and the CLI deletes the metadata draft after the change.
 
-`huron unset override` clears the override. The service then validates the metadata against the
-schema of the catalog alone.
+`huron unset override` clears only the inline override. The catalog requirement and any registry pin still apply.
 
 A later assignment can give a catalog schema that the override contradicts. Then the metadata has
 one problem with the rule `schema_incompatible`, and the collection becomes incomplete.
@@ -200,19 +244,17 @@ one problem with the rule `schema_incompatible`, and the collection becomes inco
 
 Huron uses the word draft for two different things:
 
-- A draft collection is a collection in the state `draft`. The service holds it, but it has no
-  directory on the share.
+- A draft collection is a server record. It can have incomplete metadata.
 - A metadata draft is the file `metadata.draft.json` in your working copy, under
   `~/.local/state/huron/collections/<collection-id>/` (or `$XDG_STATE_HOME/huron`). Only the CLI
   on your machine reads it.
 
 The state of a collection controls how the service treats invalid metadata:
 
-| State | Directory | Metadata that does not satisfy the schema |
-| --- | --- | --- |
-| `draft` | no | The service accepts it and returns the problems. Activation refuses it. |
-| `active` | yes | The service refuses it with `METADATA_INVALID`. |
-| `incomplete` | yes | The service refuses it with `METADATA_INVALID`. |
+| State | Metadata that does not satisfy the schema |
+| --- | --- |
+| `draft` | The service accepts it and returns problems. Activation requires valid metadata. |
+| `active` or `incomplete` | The service refuses the change with `METADATA_INVALID`. |
 
 ```text
           activate             re-validation fails
@@ -222,13 +264,11 @@ The state of a collection controls how the service treats invalid metadata:
                re-validation passes, or a valid change
 ```
 
-When the service creates a draft collection, it does not validate the metadata against the schema.
-It only makes sure of three things. The metadata is a JSON object, JSON can hold each value, and
-the metadata is at most 1 MiB. Activation then requires metadata without problems.
+A draft can contain invalid metadata. It must still contain a JSON object no larger than 1 MiB.
+The API returns its validation problems.
 
 A collection becomes incomplete only when a schema assignment re-validates it. A metadata change
-that satisfies the schema makes an incomplete collection active again. An incomplete collection
-still accepts pushes, and `huron adm check` reports it as `incomplete`.
+that satisfies the schema makes an incomplete collection active again.
 
 Each problem has a `path` (a JSON pointer into the metadata), a `message` and a `rule`. The rule
 is the JSON Schema keyword that failed, or one of `json`, `size`, `type` and
@@ -295,13 +335,7 @@ problems. The CLI uses the schema that it reads from the service and the same va
 service.
 
 `huron publish meta` needs a metadata draft. Without one, it stops with exit code 2 and the hint
-`run huron edit meta`. After a successful publish, the CLI does these steps:
-
-1. It writes `metadata.json` again, when the collection has a directory.
-2. It deletes the metadata draft.
-3. It records the new version in the working copy, when the working copy had the version that the
-   CLI read before the publish.
-4. It prints `published <identifier> at version <N>`.
+`run huron edit meta`. After a successful publish, the CLI clears the local draft and prints the new revision.
 
 The patch turns the published metadata into your metadata draft. Thus a field that someone else
 published after you started your draft gets the value of your draft. When your draft does not
@@ -311,7 +345,7 @@ before you publish, run `huron get meta`.
 ## The merge patch and the version
 
 The CLI sends each metadata change as `PATCH /api/v1/collections/{id}` with the body
-`{metadata?, schema_override?}`. The `metadata` member is a JSON merge patch (RFC 7396):
+`{metadata?, schema_id?, schema_override?}`. The `metadata` member is a JSON merge patch (RFC 7396):
 
 - A member with the value `null` deletes that field.
 - A member with an object value merges into the object of that field, one member at a time.
@@ -328,8 +362,8 @@ clears it. When a request has both members, the service validates the new metada
 override.
 
 A collection has one version, which starts at 1. Each change to the collection increases it by 1.
-The changes are metadata, override, activation, commits and state changes from a schema
-assignment. The service sends the version in the `ETag` header, as in `"4"`.
+Metadata edits, pin changes, overrides, activation and state transitions advance the version.
+The service sends it in the `ETag` header, as in `"4"`.
 
 Metadata changes, override changes, activation and deletion use the `If-Match` header.
 These requests must send exactly one quoted version:
@@ -340,43 +374,25 @@ These requests must send exactly one quoted version:
 | an older version | 412 `VERSION_CONFLICT`. `context.current_version` gives the current version. |
 | the current version | the change |
 
-The CLI shows `VERSION_CONFLICT` with exit code 6 and the hint `run huron pull`.
-`huron publish meta` sends the version that it read just before the patch. Thus it gets
-`VERSION_CONFLICT` only when another change arrives between that read and the patch. A commit
-uses the `base_version` in its body instead of `If-Match`. A stale `base_version` gives
-409 `BASE_VERSION_CONFLICT`. Both checks compare against the same collection version.
+On `VERSION_CONFLICT`, read the current record before you retry. An unsuccessful change preserves the local draft.
 
-## The metadata.json sidecar
+## The metadata.json export
 
-The CLI writes a `metadata.json` file into the directory of each active and incomplete collection.
-The file keeps the metadata on the share, apart from the service. The CLI writes it at these times:
-
-- After activation, by `huron create collection` and `huron activate collection`.
-- After each change by `huron publish meta`, `huron set override` and `huron unset override`.
-
-The CLI does not make the file itself. It writes the bytes that
-`GET /api/v1/collections/{id}/metadata.json` returns. The file is canonical JSON (RFC 8785) with a
-newline at the end, and it holds these members:
+`GET /api/v1/collections/{id}/metadata.json` returns the current record of an active or incomplete
+collection as canonical JSON with a trailing newline. The web links to this read-only export.
+Huron does not write a file beside the raw data. The export contains these fields:
 
 | Member | Content |
 | --- | --- |
 | `huron` | The format of the file, now `1`. |
 | `identifier`, `organization`, `catalog` | Where the collection is. |
-| `schema` | The `id`, `name` and `version` of the schema of the catalog. |
+| `schema` | The selected registry entry: the collection pin when present, otherwise the catalog requirement. |
+| `schema_id` | The collection pin, or `null`. |
 | `schema_override` | The override of the collection, or `null`. |
 | `metadata` | The published metadata. |
 | `created_by`, `created_at` | Who created the collection, and when. |
 
-The file does not hold the version or the file count. Thus a push does not make it stale. A
-change to the metadata, the override or the schema of the catalog makes it stale. A draft
-collection has no `metadata.json`, and the API answers 409 `STATE_CONFLICT` for one.
-
-Editing the sidecar does not update the metadata in the service. To change the published metadata,
-use `huron edit meta` and `huron publish meta`. The sidecar is a copy for readers of the share.
-
-`huron adm check` compares the file with the bytes of the service. When the file is missing or
-different, it reports the warning `sidecar_stale`
-([Reading `huron adm check`](../operator.md#reading-huron-adm-check)).
+A draft has no export. The API returns 409 `STATE_CONFLICT`.
 
 ## Labels and search
 
@@ -435,7 +451,5 @@ integers with their exact digits.
   [`huron search`](/docs/reference/cli/search/),
   [`huron adm publish schema`](/docs/reference/cli/adm/#huron-adm-publish-schema),
   [`huron adm assign schema`](/docs/reference/cli/adm/#huron-adm-assign-schema).
-- [Reading `huron adm check`](../operator.md#reading-huron-adm-check) for operators.
 - [API error codes](../api-errors.md).
 - [How search works](search.md).
-- [The metadata.json sidecar](raw-ingest.md#the-metadatajson-sidecar) in How raw ingest works.

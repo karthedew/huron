@@ -1,19 +1,23 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { page, resetAppState } from '$lib/testing/app-state.svelte';
-import { catalogPageData, collectionOf } from '$lib/testing/catalog-data';
+import { catalogPageData, catalogRole, collectionOf } from '$lib/testing/catalog-data';
 import Layout from './+layout.svelte';
 vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
+vi.mock('$app/navigation', () => ({ afterNavigate: () => undefined }));
 afterEach(() => {
 	resetAppState();
 	Reflect.deleteProperty(navigator, 'clipboard');
 });
-async function show(route = '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]') {
+const OVERVIEW = '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]';
+const TARGET = 'catalog=heliophysics&identifier=solar-wind.ace.mag-l2-2024';
+
+async function show(route = OVERVIEW, role = 'reader', collection = collectionOf()) {
 	page.route = { id: route };
 	render(Layout, {
 		props: {
-			data: { ...catalogPageData(), collection: collectionOf(), trail: [] },
+			data: { ...catalogPageData({ roles: [catalogRole(role)] }), collection, trail: [] },
 			params: { catalog: 'heliophysics', identifier: 'solar-wind.ace.mag-l2-2024' },
 			children: createRawSnippet(() => ({ render: () => '<p>The tab</p>' }))
 		}
@@ -34,6 +38,41 @@ describe('Collection header', () => {
 		expect(within(header).queryByText('Share path')).toBeNull();
 		expect(screen.getByText('The tab')).toBeInTheDocument();
 	});
+	it('hides collection settings from readers', async () => {
+		await show();
+		expect(screen.queryByText('Settings')).toBeNull();
+	});
+	it('offers both metadata editors for a contributor on another tab', async () => {
+		await show(OVERVIEW + '/activity', 'contributor');
+		const header = within(screen.getByRole('banner'));
+		await fireEvent.click(header.getByText('Settings'));
+		expect(header.getByRole('link', { name: 'Edit metadata' })).toHaveAttribute(
+			'href',
+			'/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/metadata/edit'
+		);
+		expect(header.getByRole('link', { name: 'Update fields' })).toHaveAttribute(
+			'href',
+			'/manage/metadata?' + TARGET
+		);
+		expect(header.queryByRole('link', { name: 'Activate collection' })).toBeNull();
+	});
+	it.each([undefined, 'ready'])(
+		'offers activation for a draft with %s storage',
+		async (storage) => {
+			await show(OVERVIEW, 'contributor', collectionOf({ state: 'draft', storage }));
+			await fireEvent.click(screen.getByText('Settings'));
+			expect(screen.getByRole('link', { name: 'Activate collection' })).toHaveAttribute(
+				'href',
+				'/manage/activate?' + TARGET
+			);
+		}
+	);
+	it('keeps metadata editable while a draft waits for storage', async () => {
+		await show(OVERVIEW, 'catalog_admin', collectionOf({ state: 'draft', storage: 'pending' }));
+		await fireEvent.click(screen.getByText('Settings'));
+		expect(screen.getByRole('link', { name: 'Edit metadata' })).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Activate collection' })).toBeNull();
+	});
 	it('links every section and marks CLI as the current page', async () => {
 		await show('/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/cli');
 		const links = within(screen.getByRole('navigation', { name: 'Collection' })).getAllByRole(
@@ -42,8 +81,7 @@ describe('Collection header', () => {
 		expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
 			['Overview', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024'],
 			['Metadata', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/metadata'],
-			['Files3', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/files'],
-			['Commits', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/commits'],
+
 			['Activity', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/activity'],
 			['Schema', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/schema'],
 			['CLI', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/cli']

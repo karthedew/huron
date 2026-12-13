@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from huron.core.lake.catalogs.models import Catalog
+from huron.core.lake.catalogs.models import Catalog, CatalogView
 from huron.core.lake.listing import ListOrder, Position
+from huron.core.lake.schemas.models import SchemaRef
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
 
@@ -101,6 +102,35 @@ class PostgresCatalogs:
     async def delete(self, catalog_id: uuid.UUID) -> None:
         """Remove a catalog."""
         await self._db.execute("delete from huron.catalogs where id = $1", catalog_id)
+
+    async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
+        """Attach the owner, exact schema reference, namespace count and storage flag in order."""
+        if not catalogs:
+            return ()
+        # Use the supplied assignment, including an uncommitted preview.
+        rows = await self._db.fetch(
+            """select o.name as owner, s.name, s.version, d.id is not null as storage,
+                      (select count(*) from huron.namespaces where catalog_id = c.id) as total
+               from unnest($1::uuid[], $2::uuid[], $3::uuid[])
+                   with ordinality as c(id, owner, schema_id, position)
+               join huron.organizations o on o.id = c.owner
+               join huron.schemas s on s.id = c.schema_id
+               left join huron.directories d on d.id = c.id
+               order by c.position""",
+            [c.id for c in catalogs],
+            [c.organization_id for c in catalogs],
+            [c.schema_id for c in catalogs],
+        )
+        return tuple(
+            CatalogView(
+                c,
+                row["owner"],
+                SchemaRef(c.schema_id, row["name"], row["version"]),
+                row["total"],
+                row["storage"],
+            )
+            for c, row in zip(catalogs, rows, strict=True)
+        )
 
     async def namespace_count(self, catalog_id: uuid.UUID) -> int:
         """How many namespaces the catalog has."""

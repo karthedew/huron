@@ -6,8 +6,6 @@ import type {
 	AuditOut,
 	CatalogOut,
 	CollectionOut,
-	CommitOut,
-	FileOut,
 	GrantSourceOut,
 	NamespaceOut,
 	OrganizationGroupsOut,
@@ -18,22 +16,44 @@ import type {
 	SchemaOut,
 	SchemaRefOut,
 	State,
+	UserGrantOut,
 	WhoAmI as ApiWhoAmI
 } from './openapi';
 
+export type {
+	CatalogIn,
+	CollectionIn,
+	NamespaceIn,
+	OrganizationIn,
+	SchemaIn,
+	RecomputeOut
+} from './openapi';
+export type Deployment = import('./openapi').CapabilitiesOut;
+export type StorageOperation = import('./openapi').OperationOut;
+export type StorageFiles = import('./openapi').FilesOut;
+export type SchemaComparison = import('./openapi').Comparison;
+export type SchemaPreview = Omit<import('./openapi').SchemaPreview, 'resolved'> & {
+	resolved: JsonSchemaDocument;
+};
+export type ApplicationContext = import('./openapi').ApplicationContext;
+export type CatalogExplorer = import('./openapi').CatalogExplorer;
+export type ExplorerProjection = import('./openapi').ExplorerLevel;
+export type Discovery = import('./openapi').DiscoveryOut;
+export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;
 export type Catalog = CatalogOut;
+export type CatalogChanges = import('./openapi').CatalogPatch;
+export type CollectionChanges = import('./openapi').CollectionPatch;
 export type Namespace = NamespaceOut;
 export type Collection = CollectionOut;
 export type CollectionState = State;
 export type CollectionProblem = ProblemOut;
-export type FileRecord = FileOut;
-export type Commit = CommitOut;
 export type AuditEntry = AuditOut;
 /** The API decoder narrows each authored schema from an arbitrary object to JSON values. */
 export type SchemaEntry = Omit<SchemaOut, 'document'> & { document: JsonSchemaDocument };
 export type SchemaRef = SchemaRefOut;
 export type GrantSource = GrantSourceOut;
+export type UserGrant = UserGrantOut;
 export type OrganizationGroups = OrganizationGroupsOut;
 export type WhoAmI = ApiWhoAmI;
 export type RoleGrant = RoleOut;
@@ -85,6 +105,11 @@ export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 
 /** The closed audit vocabulary of `src/huron/core/lake/audit/models.py`. */
 export const AUDIT_ACTIONS = [
+	'storage.bind',
+	'storage.prepare',
+	'storage.retry',
+	'files.list',
+	'files.download',
 	'platform.grant',
 	'platform.revoke',
 	'organization.create',
@@ -93,6 +118,7 @@ export const AUDIT_ACTIONS = [
 	'organization.grant',
 	'organization.revoke',
 	'catalog.create',
+	'catalog.update',
 	'catalog.delete',
 	'catalog.grant',
 	'catalog.revoke',
@@ -104,6 +130,7 @@ export const AUDIT_ACTIONS = [
 	'collection.create',
 	'collection.update_metadata',
 	'collection.set_schema_override',
+	'collection.assign_schema',
 	'collection.activate',
 	'collection.mark_incomplete',
 	'collection.mark_active',

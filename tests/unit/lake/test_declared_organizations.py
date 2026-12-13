@@ -33,12 +33,8 @@ HELIO = DeclaredOrganization(
     "Heliophysics",
     "Sun and wind",
     OrganizationGroups(org_admin=("helio-org-admins",)),
-    "/data1/huron",
-    "nfs1:/x",
 )
-GEO = DeclaredOrganization(
-    "geo", groups=OrganizationGroups(org_admin=("geo-org-admins",)), root="/data2/huron"
-)
+GEO = DeclaredOrganization("geo", groups=OrganizationGroups(org_admin=("geo-org-admins",)))
 FULL = OrganizationGroups(
     org_admin=("helio-org-admins",),
     catalog_admin=("helio-catalog-admins",),
@@ -62,19 +58,8 @@ async def org_groups(world: World, name: str, role: Role = Role.ORG_ADMIN) -> li
 # The declaration values
 
 
-def test_a_declaration_has_a_path_under_its_root_and_a_title() -> None:
-    assert HELIO.path == "/data1/huron/helio"
-    assert HELIO.title == "Heliophysics"
-    assert GEO.title == "geo"
-    assert DeclaredOrganization("bare").path is None
-    assert DeclaredOrganization("top", root="/").path == "/top"
-    assert HELIO.as_dict() == {
-        "declared": True,
-        "root": "/data1/huron",
-        "path": "/data1/huron/helio",
-        "export": "nfs1:/x",
-    }
-    assert DeclaredOrganization("bare").as_dict()["export"] is None
+def test_a_declaration_defaults_the_title_to_its_name() -> None:
+    assert HELIO.title == "Heliophysics" and GEO.title == "geo"
 
 
 def test_role_groups_are_deduplicated_and_sorted() -> None:
@@ -116,15 +101,6 @@ def test_a_declared_name_follows_the_segment_rules() -> None:
         DeclaredOrganization("Bad Name")
 
 
-@pytest.mark.parametrize(
-    "root",
-    ["relative/path", "/data1/huron/", "/data1/../etc", "/data1/./huron", "//host/x", "/a\nb", ""],
-)
-def test_a_root_must_be_absolute_and_normalized(root: str) -> None:
-    with pytest.raises(DeclarationInvalid):
-        DeclaredOrganization("helio", root=root)
-
-
 def test_declarations_refuse_a_name_declared_twice() -> None:
     with pytest.raises(DeclarationInvalid):
         Declarations.of([HELIO, DeclaredOrganization("helio")])
@@ -138,9 +114,6 @@ def test_declarations_look_up_by_name_and_know_their_mode() -> None:
     assert [d.name for d in declarations] == ["helio", "geo"]
     assert list(UNMANAGED) == []
     assert declarations.get("geo") == GEO and declarations.get("nope") is None
-    assert declarations.share_root("helio") == "/data1/huron"
-    assert declarations.share_root("nope") is None
-    assert Declarations.of([DeclaredOrganization("bare")]).share_root("bare") is None
 
 
 def test_the_guards_refuse_only_in_managed_mode_and_for_declared_names() -> None:
@@ -373,22 +346,7 @@ async def test_views_carry_the_declaration() -> None:
         v.organization.name: v.as_dict()
         for v in (await world.lake.organizations.list(PLATFORM_ADMIN)).items
     }
-    assert {k: rows["helio"][k] for k in ("declared", "root", "path", "export")} == {
-        "declared": True,
-        "root": "/data1/huron",
-        "path": "/data1/huron/helio",
-        "export": "nfs1:/x",
-    }
-    assert (rows["bare"]["root"], rows["bare"]["path"], rows["bare"]["export"]) == (
-        None,
-        None,
-        None,
-    )
+    assert rows["helio"]["declared"] and rows["bare"]["declared"]
     plain = await make_world()
     created = await plain.lake.organizations.create(PLATFORM_ADMIN, "helio")
-    assert {k: created.as_dict()[k] for k in ("declared", "root", "path", "export")} == {
-        "declared": False,
-        "root": None,
-        "path": None,
-        "export": None,
-    }
+    assert not created.as_dict()["declared"]

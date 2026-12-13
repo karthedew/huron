@@ -16,7 +16,7 @@ router = APIRouter(tags=["health"])
 
 @router.get("/healthz")
 async def healthz(runtime: RuntimeDep) -> Health:
-    """The service is up; reports the instance the share marker must name."""
+    """Report liveness, the service instance ID and the organization management mode."""
     settings = runtime.settings
     return Health(
         status="ok",

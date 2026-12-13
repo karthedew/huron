@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	CLI_VERBS,
-	addFilesHint,
 	cliCommand,
 	cliReferencePath,
 	cliReferences,
@@ -36,8 +35,6 @@ describe('cliCommand', () => {
 			},
 			'huron --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024'
 		],
-		[{ verb: 'add', catalog: 'heliophysics' }, 'huron --catalog heliophysics add <file>…'],
-		[{ verb: 'push', catalog: 'heliophysics' }, 'huron --catalog heliophysics push -m "<message>"'],
 		[
 			{
 				verb: 'activate collection',
@@ -93,16 +90,12 @@ describe('cliCommand', () => {
 			'huron --catalog heliophysics create namespace heliophysics.solar-wind.<name> --allow-collections'
 		],
 		[
-			{ verb: 'adm grant', catalog: 'heliophysics' },
+			{ verb: 'adm grant', catalog: 'heliophysics', grantee: 'group' },
 			'huron --catalog heliophysics adm grant <role> <ldap-group>'
 		],
 		[
-			{ verb: 'adm grant', organization: 'helio' },
+			{ verb: 'adm grant', organization: 'helio', grantee: 'group' },
 			'huron adm grant <role> <ldap-group> --org helio'
-		],
-		[
-			{ verb: 'adm apply-acl', catalog: 'heliophysics' },
-			'huron --catalog heliophysics adm apply-acl heliophysics --recursive'
 		],
 		[{ verb: 'create catalog', organization: 'helio' }, 'huron create catalog <name> --org helio'],
 		[{ verb: 'search', catalog: 'heliophysics' }, 'huron --catalog heliophysics search'],
@@ -197,7 +190,9 @@ describe('collectionHints', () => {
 		identifier: 'heliophysics.solar-wind.ace.mag-l2-2024',
 		state: 'active',
 		hasProblems: false,
-		overrideIncompatible: false
+		schemaIncompatible: false,
+		hasOverride: false,
+		schemaId: null
 	};
 
 	it('shows readers how to check the collection out, and nothing else', () => {
@@ -211,16 +206,18 @@ describe('collectionHints', () => {
 			collectionHints({ ...ACTIVE, state: 'incomplete', hasProblems: true }, false)
 		).toHaveLength(1);
 		expect(
-			collectionHints({ ...ACTIVE, state: 'incomplete', overrideIncompatible: true }, false)
+			collectionHints({ ...ACTIVE, state: 'incomplete', schemaIncompatible: true }, false)
 		).toHaveLength(1);
 	});
 
-	it('shows contributors how to add files to this collection and push them', () => {
+	it('shows contributors how to assign a schema', () => {
 		expect(collectionHints(ACTIVE, true).map(({ title }) => title)).toEqual([
 			'Select this collection',
-			'Add files to this collection'
+			'Assign a registry schema'
 		]);
-		expect(collectionHints(ACTIVE, true)[1]).toEqual(addFilesHint(ACTIVE));
+		expect(collectionHints(ACTIVE, true)[1].command).toBe(
+			`huron --catalog heliophysics set schema <schema-id> ${ACTIVE.identifier}`
+		);
 	});
 
 	it('shows contributors how to complete and publish the metadata of an incomplete collection', () => {
@@ -230,14 +227,16 @@ describe('collectionHints', () => {
 				identifier: 'space-weather.alerts.flare-list-2024',
 				state: 'incomplete',
 				hasProblems: true,
-				overrideIncompatible: false
+				schemaIncompatible: false,
+				hasOverride: false,
+				schemaId: null
 			},
 			true
 		);
 		expect(hints.map(({ title }) => title)).toEqual([
 			'Select this collection',
 			'Complete the metadata, then publish it',
-			'Add files to this collection'
+			'Assign a registry schema'
 		]);
 		expect(hints[1].command).toBe(
 			'huron --catalog space-weather edit meta space-weather.alerts.flare-list-2024\n' +
@@ -253,13 +252,15 @@ describe('collectionHints', () => {
 		};
 		expect(collectionHints(draft, true).map(({ title }) => title)).toEqual([
 			'Select this collection',
-			'Activate this draft'
+			'Activate this draft',
+			'Assign a registry schema'
 		]);
 		const lacking = collectionHints({ ...draft, hasProblems: true }, true);
 		expect(lacking.map(({ title }) => title)).toEqual([
 			'Select this collection',
 			'Complete the metadata, then publish it',
-			'Activate this draft'
+			'Activate this draft',
+			'Assign a registry schema'
 		]);
 		expect(lacking[2].command).toBe(
 			'huron --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l1-draft'
@@ -272,7 +273,9 @@ describe('collectionHints', () => {
 			identifier: 'adv-cat.box.clash',
 			state: 'incomplete',
 			hasProblems: true,
-			overrideIncompatible: true
+			schemaIncompatible: true,
+			hasOverride: true,
+			schemaId: null
 		};
 		const hints = collectionHints(clash, true);
 		// `edit meta` needs the resolved schema, which the API refuses while the override clashes.
@@ -289,29 +292,18 @@ describe('collectionHints', () => {
 				title: 'Remove the schema override',
 				command: 'huron --catalog adv-cat unset override adv-cat.box.clash'
 			},
-			addFilesHint(clash)
+			{
+				title: 'Assign a registry schema',
+				command: 'huron --catalog adv-cat set schema <schema-id> adv-cat.box.clash'
+			}
 		]);
 		expect(collectionHints({ ...clash, state: 'draft' }, true).map(({ title }) => title)).toEqual([
 			'Select this collection',
 			'Replace the schema override with one that fits the catalog schema',
 			'Remove the schema override',
-			'Activate this draft'
+			'Activate this draft',
+			'Assign a registry schema'
 		]);
-	});
-});
-
-describe('addFilesHint', () => {
-	it('checks the collection out, stages files, then pushes them with a message', () => {
-		// `add` and `push` act on the collection selected last, whichever that is.
-		expect(
-			addFilesHint({ catalog: 'heliophysics', identifier: 'heliophysics.fields.run001' })
-		).toEqual({
-			title: 'Add files to this collection',
-			command:
-				'huron --catalog heliophysics checkout heliophysics.fields.run001\n' +
-				'huron --catalog heliophysics add <file>…\n' +
-				'huron --catalog heliophysics push -m "<message>"'
-		});
 	});
 });
 
@@ -367,12 +359,6 @@ describe('cliReferences', () => {
 	});
 
 	it('finds the verb after the global options of each command, once each', () => {
-		const hint = addFilesHint({ catalog: 'heliophysics', identifier: 'heliophysics.a.b' });
-		expect(cliReferences(hint.command)).toEqual([
-			{ verb: 'checkout', href: '/docs/reference/cli/checkout/' },
-			{ verb: 'add', href: '/docs/reference/cli/add/' },
-			{ verb: 'push', href: '/docs/reference/cli/push/' }
-		]);
 		expect(cliReferences('huron login\nhuron whoami\nhuron login').map((r) => r.verb)).toEqual([
 			'login',
 			'whoami'
@@ -403,8 +389,6 @@ describe('cliReferences', () => {
 	it('links every verb the hints use', () => {
 		const commands: CliCommand[] = [
 			{ verb: 'checkout', catalog: 'c', collection: 'c.x' },
-			{ verb: 'add', catalog: 'c' },
-			{ verb: 'push', catalog: 'c' },
 			{ verb: 'activate collection', catalog: 'c', collection: 'c.x' },
 			{ verb: 'edit meta', catalog: 'c', collection: 'c.x' },
 			{ verb: 'publish meta', catalog: 'c', collection: 'c.x' },
@@ -412,9 +396,8 @@ describe('cliReferences', () => {
 			{ verb: 'unset override', catalog: 'c', collection: 'c.x' },
 			{ verb: 'create collection', catalog: 'c', namespace: 'c.n' },
 			{ verb: 'create namespace', catalog: 'c', parent: 'c', allowCollections: false },
-			{ verb: 'adm grant', catalog: 'c' },
-			{ verb: 'adm grant', organization: 'o' },
-			{ verb: 'adm apply-acl', catalog: 'c' },
+			{ verb: 'adm grant', catalog: 'c', grantee: 'user' },
+			{ verb: 'adm grant', organization: 'o', grantee: 'user' },
 			{ verb: 'create catalog', organization: 'o' },
 			{ verb: 'search', catalog: 'c', q: 'solar wind' }
 		];

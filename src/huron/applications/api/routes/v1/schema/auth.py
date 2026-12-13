@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, Field
@@ -34,10 +35,25 @@ class RoleOut(BaseModel):
     role: str
 
 
+class CapabilitiesOut(BaseModel):
+    """Non-secret deployment features. Roles and resource policy still control each action."""
+
+    modules: list[str]
+    authorization_mode: str
+    organizations_managed: bool
+    group_assignments: bool
+    user_assignments: bool
+    collection_files: bool
+
+
 class WhoAmI(BaseModel):
     """The caller, their groups and their effective roles."""
 
     subject: str
+    user_id: uuid.UUID | None = None
     name: str
     groups: list[str]
     roles: list[RoleOut]
+    authorization_mode: str = "directory"
+    organizations_managed: bool = False
+    raw_profiles: list[str] = []

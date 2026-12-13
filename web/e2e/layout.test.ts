@@ -1,11 +1,17 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { VIEWPORTS, horizontalOverflow, signIn, test } from './support/harness.ts';
+import {
+	VIEWPORTS,
+	horizontalOverflow,
+	openSettingsDialog,
+	signIn,
+	test
+} from './support/harness.ts';
 
 /**
  * The pages of a platform admin, who sees everything, with what each shows once loaded. The
  * walks sign in as paula, whom no other test uses: they take long, and a user's oldest session
  * ends once she holds ten. The descriptions of planetary and exoplanets hold long unbroken paths,
- * which must wrap; so must share paths and identifiers, the key no line can break that
+ * which must wrap; so must identifiers, the key no line can break that
  * swe-2023's metadata holds in an object and in a list's item, and a search's text and labels,
  * however long.
  */
@@ -15,9 +21,11 @@ const PAGES = [
 	{ path: '/orgs/helio', heading: 'Heliophysics Division' },
 	{ path: '/orgs/helio/access', heading: 'Heliophysics Division' },
 	{ path: '/orgs/helio/cli', heading: 'Heliophysics Division' },
+	{ path: '/orgs/helio/settings', heading: 'Heliophysics Division' },
 	{ path: '/orgs/planetary', heading: 'Planetary Science' },
 	{ path: '/orgs/astro', heading: 'Astrophysics' },
 	{ path: '/account', heading: 'Account' },
+	{ path: '/admin', heading: 'Admin settings' },
 	{ path: '/orgs/nope', heading: "Not found, or you don't have access." },
 	{ path: '/catalogs/heliophysics', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/access', heading: 'Heliophysics' },
@@ -25,6 +33,7 @@ const PAGES = [
 	{ path: '/catalogs/heliophysics/schema', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/cli', heading: 'Heliophysics' },
 	{ path: '/catalogs/heliophysics/namespaces/solar-wind/cli', heading: 'solar-wind' },
+	{ path: '/catalogs/heliophysics/settings', heading: 'Heliophysics' },
 	{ path: '/catalogs/space-weather/schema', heading: 'Space Weather' },
 	{ path: '/catalogs/space-weather/activity', heading: 'Space Weather' },
 	{ path: '/catalogs/exoplanets', heading: 'Exoplanets' },
@@ -55,14 +64,14 @@ const PAGES = [
 	].map((query) => ({ path: `/catalogs/heliophysics/search${query}`, heading: 'Search' })),
 	// An organization without catalogs, which has nothing to search.
 	{ path: '/orgs/planetary/search?q=wind', heading: 'Search' },
-	...['', '/metadata', '/files', '/commits', '/activity', '/schema', '/cli'].map((tab) => ({
+	...['', '/metadata', '/activity', '/schema', '/cli'].map((tab) => ({
 		path: `/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024${tab}`,
 		heading: 'ACE MAG level 2, 2024'
 	})),
-	...['', '/files', '/commits'].map((tab) => ({
-		path: `/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft${tab}`,
+	{
+		path: '/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft',
 		heading: 'ACE MAG level 1 (draft)'
-	})),
+	},
 	{
 		path: '/catalogs/space-weather/collections/alerts.flare-list-2024',
 		heading: 'Flare list 2024'
@@ -72,7 +81,7 @@ const PAGES = [
 		heading: 'Wind SWE ion moments, 2023'
 	})),
 	{
-		path: '/catalogs/heliophysics/collections/fields.run001/files',
+		path: '/catalogs/heliophysics/collections/fields.run001/schema',
 		heading: 'Encounter 17 run 001'
 	},
 	{ path: '/catalogs/heliophysics/collections/deep.a.b.c.leaf', heading: 'Deeply nested leaf' },
@@ -124,6 +133,27 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
 				await page.goto(path);
 				await expect(page.getByRole('heading', { name: heading, level: 1 }), path).toBeVisible();
 				expect(await horizontalOverflow(page), path).toBe(0);
+			}
+		});
+
+		test('Settings dialogs fit the viewport at each level', async ({ page }) => {
+			await signIn(page, 'paula');
+			for (const [path, action] of [
+				['/orgs/helio', 'Edit organization'],
+				['/catalogs/heliophysics', 'Edit catalog'],
+				['/catalogs/heliophysics/namespaces/solar-wind.ace', 'Namespace settings'],
+				['/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft', 'Edit metadata']
+			]) {
+				await page.goto(path);
+				const dialog = await openSettingsDialog(page, action);
+				await expect(dialog, action).toBeInViewport({ ratio: 1 });
+				expect(await dialog.evaluate((node) => node.scrollWidth - node.clientWidth), action).toBe(
+					0
+				);
+				expect(await horizontalOverflow(page), path).toBe(0);
+				await page.keyboard.press('Escape');
+				await expect(dialog).toBeHidden();
+				await expect(page).toHaveURL(path);
 			}
 		});
 
@@ -194,18 +224,16 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
 	});
 }
 
-test('seven collection sections wrap as pills with a pinned sidebar at tablet width', async ({
-	page
-}) => {
+test('the five collection sections fit with a pinned sidebar at tablet width', async ({ page }) => {
 	await page.setViewportSize(VIEWPORTS.tablet);
 	await signIn(page, 'dave');
 	await page.goto('/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024');
 	await page.getByRole('button', { name: 'Expand sidebar' }).click();
 	const navigation = page.getByRole('navigation', { name: 'Collection', exact: true });
-	await expect(navigation.getByRole('link')).toHaveCount(7);
+	await expect(navigation.getByRole('link')).toHaveCount(5);
 	await expect
 		.poll(() => sectionsDrawn(navigation))
-		.toEqual({ rows: 2, framed: true, onBorder: false });
+		.toEqual({ rows: 1, framed: true, onBorder: false });
 	expect(await horizontalOverflow(page)).toBe(0);
 });
 
@@ -292,12 +320,8 @@ for (const viewport of [VIEWPORTS.phone, { width: 1440, height: 500 }]) {
 		await page.goto('/account');
 		const main = page.getByRole('main');
 		const signOut = main.getByRole('button', { name: 'Sign out', exact: true });
-		// Focus starts on the element after the button: the first role's link, to an organization
-		// that grants dave's groups in all its catalogs.
-		await main
-			.getByRole('region', { name: 'Roles' })
-			.getByRole('link', { name: 'Earth Science' })
-			.focus();
+		// The first theme choice follows Sign out in keyboard order.
+		await main.getByRole('button', { name: 'Light', exact: true }).focus();
 		// Scrolled until the button is inside the viewport but partly under the 64px header:
 		// browsers scroll a focused element only when it leaves the viewport less its scroll
 		// padding.

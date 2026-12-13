@@ -2,12 +2,10 @@ import { expect, type Locator } from '@playwright/test';
 import {
 	CATALOGS,
 	COLLECTIONS,
-	MOUNT_PREFIX,
 	NAMESPACES,
 	SCHEMAS,
 	USERS,
 	collectionIdentifier,
-	recordedFiles,
 	titleOf,
 	type Username
 } from './support/fixture.mjs';
@@ -16,6 +14,8 @@ import {
 	VIEWPORTS,
 	horizontalOverflow,
 	logOut,
+	openSettings,
+	settingsToggle,
 	signIn,
 	test
 } from './support/harness.ts';
@@ -67,6 +67,7 @@ test.describe('a catalog', () => {
 			const main = page.getByRole('main');
 			const catalog = CATALOGS.find(({ name }) => name === 'heliophysics');
 			await expect(main.getByRole('heading', { name: 'Heliophysics', level: 1 })).toBeVisible();
+			await expect(settingsToggle(page)).toHaveCount(ADMINISTRATORS.has(username) ? 1 : 0);
 			await expect(main.getByText(catalog?.description ?? '')).toBeVisible();
 			await expect(
 				main.getByRole('link', { name: 'Heliophysics Division' }).last()
@@ -181,9 +182,63 @@ test.describe('a catalog', () => {
 			.click();
 		await expect(page).toHaveURL('/orgs/helio');
 	});
+
+	test('readers can browse the hierarchy but cannot open settings or management forms', async ({
+		page
+	}) => {
+		const catalog = '/catalogs/heliophysics';
+		const namespace = 'solar-wind.ace';
+		const identifier = `${namespace}.mag-l2-2024`;
+		const record = `${catalog}/collections/${identifier}`;
+		await signIn(page, 'erin', { returnTo: '/orgs/helio' });
+		await expect(page).toHaveURL('/orgs/helio');
+		await expect(settingsToggle(page)).toHaveCount(0);
+		for (const path of [catalog, `${catalog}/namespaces/${namespace}`, record]) {
+			expect((await page.goto(path))?.status(), path).toBe(200);
+			await expect(settingsToggle(page)).toHaveCount(0);
+		}
+		for (const path of [
+			'/orgs/helio/settings',
+			'/manage/catalog?org=helio',
+			'/manage/access?org=helio',
+			'/manage/schema?org=helio',
+			`${catalog}/settings`,
+			'/manage/access?catalog=heliophysics',
+			'/manage/assign?catalog=heliophysics',
+			'/manage/namespace?catalog=heliophysics',
+			`/manage/policy?catalog=heliophysics&path=${namespace}`,
+			`/manage/collection?catalog=heliophysics&path=${namespace}`,
+			`${record}/metadata/edit`,
+			`/manage/activate?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/metadata?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/pin?catalog=heliophysics&identifier=${identifier}`,
+			`/manage/override?catalog=heliophysics&identifier=${identifier}`
+		]) {
+			expect((await page.request.get(path, { maxRedirects: 0 })).status(), path).toBe(403);
+		}
+	});
 });
 
 test.describe('namespaces', () => {
+	test('Settings offers contributors only the actions they can perform', async ({ page }) => {
+		const catalog = '/catalogs/heliophysics';
+		const settings = settingsToggle(page);
+		await signIn(page, 'dave', { returnTo: '/orgs/helio' });
+		await expect(settings).toHaveCount(0);
+		await page.goto(catalog + '/namespaces/solar-wind');
+		await expect(settings).toHaveCount(0);
+		await page.goto(catalog + '/namespaces/solar-wind.ace');
+		const create = page.getByRole('link', { name: 'New collection' });
+		await expect(create).toBeHidden();
+		await openSettings(page);
+		await expect(create).toBeVisible();
+		await expect(page.getByRole('link', { name: 'New namespace' })).toHaveCount(0);
+		await expect(page.getByRole('link', { name: 'Namespace settings' })).toHaveCount(0);
+		await page.keyboard.press('Escape');
+		await expect(create).toBeHidden();
+		await expect(settings).toBeFocused();
+	});
+
 	test('lead down a deep tree, with the way back in mobile breadcrumbs', async ({ page }) => {
 		await page.setViewportSize(VIEWPORTS.tablet);
 		await signIn(page, 'erin');
@@ -201,7 +256,6 @@ test.describe('namespaces', () => {
 		await expect(page).toHaveTitle('deep.a.b.c · Heliophysics · Huron');
 		await expect(main).toContainText('Holds collections');
 		await expect(main).toContainText('1 collection');
-		await expect(main).toContainText(`${MOUNT_PREFIX}/helio/heliophysics/deep/a/b/c`);
 		const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
 		await expect(crumbs).toHaveText([
 			'Heliophysics Division',
@@ -236,9 +290,6 @@ test.describe('namespaces', () => {
 		await expect(list.first().getByRole('link')).toHaveAttribute(
 			'title',
 			titleOf(collectionIdentifier(expected[0]))
-		);
-		await expect(list.first().getByRole('cell').nth(0)).toHaveText(
-			String(recordedFiles(expected[0]).length)
 		);
 		await expect(list.last().getByRole('link')).toHaveText(expected[19].name);
 		const pages = main.getByRole('navigation', { name: 'Collection pages' });
@@ -329,20 +380,8 @@ test.describe('namespaces', () => {
 		await signIn(page, 'erin');
 		await page.goto('/catalogs/heliophysics/namespaces/empty');
 		await expect(main.getByText('No collections yet.')).toBeVisible();
+		await expect(settingsToggle(page)).toHaveCount(0);
 		await expect(main.getByRole('region', { name: /^Create a/ })).toHaveCount(0);
-	});
-
-	test('copy their share path', async ({ page, context }) => {
-		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-		await signIn(page, 'erin');
-		await page.goto('/catalogs/heliophysics/namespaces/solar-wind.ace');
-		// The header's own status; the explorer, also in main, has one for its folders.
-		const copy = page.getByRole('main').getByRole('button', { name: 'Copy share path' });
-		await copy.click();
-		await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
-		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-			`${MOUNT_PREFIX}/helio/heliophysics/solar-wind/ace`
-		);
 	});
 });
 
@@ -430,7 +469,8 @@ test.describe('the access tab', () => {
 				.getByRole('link', { name: 'CLI', exact: true })
 				.click();
 			const hint = main.getByRole('region', {
-				name: 'Grant a role, then apply the directory ACLs'
+				name: 'Grant a catalog role',
+				exact: true
 			});
 			await expect(hint).toHaveCount(['carol', 'bob', 'alice'].includes(username) ? 1 : 0);
 		});
@@ -678,11 +718,9 @@ test.describe('a CLI hint', () => {
 			const page = await context.newPage();
 			await signIn(page, 'carol');
 			await page.goto('/catalogs/heliophysics/cli');
-			const title = 'Grant a role, then apply the directory ACLs';
-			const hint = page.getByRole('main').getByRole('region', { name: title });
-			const command =
-				'huron --catalog heliophysics adm grant <role> <ldap-group>\n' +
-				'huron --catalog heliophysics adm apply-acl heliophysics --recursive';
+			const title = 'Grant a catalog role';
+			const hint = page.getByRole('main').getByRole('region', { name: title, exact: true });
+			const command = 'huron --catalog heliophysics adm grant <role> <ldap-group>';
 			// On a phone the commands are read rather than run: the code block shows every word of
 			// them, where a field would cut each one off at its edge.
 			const block = hint.locator('pre');
@@ -704,9 +742,8 @@ test.describe('a CLI hint', () => {
 					hidden: element.scrollHeight - element.clientHeight
 				};
 			});
-			// A field cannot indent what wraps, so the commands do not wrap into rows that would read
-			// as commands of their own: two commands, two rows, none hidden.
-			expect(drawn).toEqual({ rows: 2, hidden: 0 });
+			// Each command occupies exactly one row in the field.
+			expect(drawn).toEqual({ rows: command.split('\n').length, hidden: 0 });
 			expect(await horizontalOverflow(page)).toBe(0);
 		} finally {
 			await context.close();

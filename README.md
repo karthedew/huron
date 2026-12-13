@@ -1,18 +1,13 @@
 # Huron
 
-Huron is a catalog and access-control plane for raw scientific data that lives on an NFS share.
-Scientists and administrators work through the `huron` command-line tool on machines that mount the
-share at `/projects/huron`. A FastAPI service and a PostgreSQL database hold the catalog of
-organizations, catalogs, namespaces and collections, their metadata, the role grants and an audit log.
+Huron catalogs raw scientific collections. The API stores the hierarchy, metadata, schemas, grants
+and audit history in PostgreSQL. Use the web console or the `huron` CLI to search, edit metadata,
+manage access and administer catalogs. Both clients support downloads through an optional private reader.
 
-Every directory the CLI creates carries POSIX ACLs derived from the catalog's role-to-LDAP-group
-grants, so the filesystem enforces the same reader, contributor and administrator boundaries as the
-service. Collection metadata is validated against a schema registry: each catalog is assigned a
-schema, and a collection may extend it with an override. Pushes are synchronous commits that carry the
-version they were based on, so a push that is behind is refused until the user pulls.
-
-The service never touches file bytes. The CLI copies files over the mount and records them with the
-service; `huron adm check` reports where disk and catalog disagree.
+Each catalog selects a registry schema version. A collection can also pin a version and add an
+inline override. Sign in through the company OIDC provider. Administrators can grant roles to LDAP
+groups or directly to a signed-in account. For direct copies into drafts, configure the
+[optional NFS services](docs/operator.md#optional-nfs-directories-and-downloads).
 
 ## Quick start
 
@@ -94,8 +89,7 @@ through `dev.env`. It is the one file to edit: its keys are the API's settings
 (`src/huron/applications/api/settings.py`) in lower case without the `HURON_` prefix, such as
 `instance_id`, `issuer` and `platform_admin_group`, plus `organizations`. A `HURON_*` environment
 variable still wins over the file; `dev.env` sets none of these, only the database URL, which stays
-in the environment. It declares the three development organizations, all under the root
-`/data1/huron`, each with the LDAP groups of its organization-wide roles:
+in the environment. Each development organization declares its own organization-wide LDAP groups:
 
 ```yaml
 organizations:
@@ -106,9 +100,8 @@ organizations:
       catalog_admin: [helio-catalog-admins]
       contributor: [helio-contributors]
       reader: [helio-readers]
-    root: /data1/huron
-  - {name: geo, display_name: Earth Science, groups: {org_admin: [geo-org-admins], reader: [geo-readers]}, root: /data1/huron}
-  - {name: noaa, display_name: NOAA, groups: {org_admin: [noaa-org-admins], reader: [noaa-readers]}, root: /data1/huron}
+  - {name: geo, display_name: Earth Science, groups: {org_admin: [geo-org-admins], reader: [geo-readers]}}
+  - {name: noaa, display_name: NOAA, groups: {org_admin: [noaa-org-admins], reader: [noaa-readers]}}
 ```
 
 The `catalog_admin`, `contributor` and `reader` groups hold their role in every catalog of the
@@ -116,8 +109,7 @@ organization, the seeded ones and any you create; a grant on one catalog adds gr
 and cannot take an inherited one away. `huron get grants --catalog <catalog>` shows each group's
 source.
 
-So `helio` lives at `/data1/huron/helio`, `geo` at `/data1/huron/geo` and `noaa` at
-`/data1/huron/noaa`. The seed loads demo catalogs into `helio` and `geo` only; `noaa` starts empty
+The seed loads demo catalogs into `helio` and `geo`. The `noaa` organization starts empty
 until `make demo-noaa` loads its catalog.
 At startup the API
 creates the declared organizations that are missing, updates their display names and descriptions
@@ -158,32 +150,16 @@ session and, once you confirm on Keycloak's page, the Keycloak session too.
 ### The CLI on the host
 
 The CLI signs in to the same Keycloak and uses the same API. Run it in the repository root, where
-`uv run` finds the project. Plain directories stand in for the NFS exports: the root that
-`huron.dev.yaml` names, `/data1/huron`, must exist and be writable by you, and
-`acl_backend none` applies modes without POSIX ACLs. Creating them needs root once; to avoid that,
-point the `root:` entries of `huron.dev.yaml` at absolute directories you own, such as
-`/home/you/huron/data1`, and run `make app` again.
+`uv run` finds the project.
 
 ```bash
 uv sync
-sudo mkdir -p /data1/huron
-sudo chown "$(id -un):$(id -gn)" /data1/huron
 uv run huron config set api_url http://127.0.0.1:8080
 uv run huron config set issuer http://127.0.0.1:8081/realms/company
-uv run huron config set acl_backend none
 uv run huron login --device    # open the printed link, sign in as admin, then grant access
 uv run huron whoami
-uv run huron adm provision-orgs --dry-run   # what it would create
-uv run huron adm provision-orgs             # /data1/huron/helio and /data1/huron/geo, with markers
-uv run huron adm verify-mounts              # both organizations ok
+uv run huron get orgs
 ```
-
-`provision-orgs` writes a marker `.huron` into each organization directory with the stack's
-instance id (`instance_id` in `huron.dev.yaml`, also at http://127.0.0.1:8080/healthz) and the
-organization's name; the CLI refuses to write under an organization whose marker does not match.
-An organization without a `root` lives under the CLI's `mount_prefix` instead (default
-`/projects/huron`, `huron config set mount_prefix <dir>`), marked once with `scripts/init-root.sh`
-when it is not declared.
 
 `huron login --browser` uses the loopback flow instead: it opens Keycloak in a browser on this
 machine and receives the answer on `http://127.0.0.1:<random port>/callback`. Plain `huron login`
@@ -196,12 +172,6 @@ end that session: open http://127.0.0.1:8081/realms/company/protocol/openid-conn
 choose **Logout**, or sign out of the web and confirm on Keycloak's page. A private window works
 too. `uv run huron whoami` shows who the CLI is.
 
-The web shows share paths under each organization's root from the API, such as
-`/data1/huron/helio/…`, the same paths the CLI writes to. Only for an organization without a root
-does it fall back to its mount prefix, `/projects/huron`; to match a different CLI `mount_prefix`,
-start the stack with `HURON_WEB_MOUNT_PREFIX=<dir> make app`. Every `make app` without it goes back
-to `/projects/huron`.
-
 ### The seeded data
 
 The seed, `docker/seed/run.mjs`, loads the fixture in `web/e2e/support/fixture.mjs`. The
@@ -213,69 +183,29 @@ schema; the fixture's organizations the file does not declare, `astro` and `plan
 with their catalogs. It runs on every `make app`, creates each fixture catalog that is still
 missing, and changes nothing once its data is there.
 
-The seed records catalog entries only. No directory and no file bytes exist on any share: the files
-the web lists are records without bytes on disk. `uv run huron adm check --catalog geoscience` therefore
-reports the seeded namespaces and collections missing from your share (`namespace_dir_missing`,
-`collection_dir_missing`) and exits 1.
-
-On `heliophysics`, and without `--catalog`, `huron adm check` stops with `error: internal error
-[INTERNAL]` instead. That is a known API bug, not your setup: the metadata of the seeded collection
-`heliophysics.solar-wind.wind.swe-2023` holds the number `-1e31`, which the API reads back from
-PostgreSQL as an integer too large for its canonical JSON, so it cannot render that collection's
-`metadata.json`. The web's `metadata.json` page of that collection fails the same way.
-
-Before the CLI writes below a seeded namespace, a platform admin creates its directories on your
-share; re-running a create command repairs a missing directory. Signed in as `admin`, after
-`huron adm provision-orgs` (above):
-
-```bash
-uv run huron create catalog heliophysics --org helio
-uv run huron create namespace heliophysics.solar-wind.ace --parents
-```
-
-Then sign out of Keycloak as described above, sign the CLI in as `user`, and make a collection with
-one file. Both show in the web at once, at
+Sign in as `user` and create a collection in a seeded namespace. The new record appears at
 http://localhost:3000/catalogs/heliophysics/collections/solar-wind.ace.my-run:
 
 ```bash
 uv run huron login --device    # sign in as user
 uv run huron whoami            # subject user
 uv run huron catalog heliophysics
-work="$(mktemp -d)"            # the metadata and the file, outside the repository
+work="$(mktemp -d)"
 printf '{"title": "My run", "description": "Made with the CLI"}\n' > "$work/meta.json"
-printf 'time,value\n2024-01-01T00:00:00Z,1.5\n' > "$work/results.csv"
 uv run huron create collection solar-wind.ace.my-run --metadata "$work/meta.json"
-uv run huron add "$work/results.csv"
-uv run huron push -m "First results"
+uv run huron search -q "My run"
 ```
-
-`push` copies `results.csv` to `/data1/huron/helio/heliophysics/solar-wind/ace/my-run/`.
 
 ### The NOAA demo
 
-`make demo-noaa` loads real data into the running stack: the catalog `planetary` in the
-organization `noaa`, with a year of NOAA SWPC Planetary K-index files stored as raw files
-([examples/noaa](examples/noaa/README.md) describes the data and the layout). It runs
-[scripts/demo-noaa.sh](scripts/demo-noaa.sh), which:
+`make demo-noaa` catalogs NOAA's Planetary K-index products under `noaa` → `planetary`. It signs a
+separate development CLI in as `admin` and reads NOAA product descriptions and time coverage from
+the example's local manifest. An unchanged manifest produces no metadata updates.
 
-1. checks that the API answers http://127.0.0.1:8080/readyz, or stops with `start it with: make app`;
-2. gives the CLI a configuration and state of its own under `~/.cache/huron/demo-noaa/`
-   (`$XDG_CACHE_HOME/huron/demo-noaa/` when that is set), so your own CLI configuration and
-   sign-in are left alone, and signs it in as `admin` without a browser;
-3. downloads the raw files from NOAA into `~/.cache/huron/demo-noaa/raw` the first time (about
-   90 s) and reuses them afterwards;
-4. runs `huron adm provision-orgs`, then `examples/noaa/load.sh`, which creates the catalog, its
-   namespaces and collections and pushes the files to `/data1/huron/noaa/planetary/…`; it grants
-   nothing, since `noaa`'s `groups.reader` in `huron.dev.yaml` makes `noaa-readers` a reader of
-   every `noaa` catalog;
-5. prints `huron --catalog planetary tree` and the files on disk.
-
-It needs `/data1/huron` writable by you, like the rest of [the CLI on the host](#the-cli-on-the-host).
-Running it again changes nothing. `NOAA_REFRESH=1 make demo-noaa` downloads again and pushes only
-what changed (the current quarter, which NOAA reissues daily, and a new dated snapshot);
-`NOAA_RAW=<dir> make demo-noaa` loads an existing `examples/noaa/fetch.py --out <dir>` download
-instead. In the web, open http://localhost:3000/catalogs/planetary as `admin`, or as `user`, a
-member of `noaa-readers`.
+The first run fetches the NOAA products into `${XDG_CACHE_HOME:-$HOME/.cache}/huron/demo-noaa/raw`.
+Use `NOAA_RAW=<directory> make demo-noaa` to use an existing manifest, or `NOAA_REFRESH=1` to
+refresh a download. Raw bytes stay with their source. See [the example](examples/noaa/README.md).
+Browse http://localhost:3000/catalogs/planetary as `admin` or `user`.
 
 ### Stopping and resetting
 
@@ -293,9 +223,7 @@ For a fresh database with the demo data, the seed's and NOAA's:
 make app-reset && make app && make demo-noaa
 ```
 
-`make app-reset` deletes the database, not `/data1/huron`: the directories and files of an earlier
-`make demo-noaa` stay there, and the next `make demo-noaa` records them again, reusing the
-directories and replacing each file at its path. Nothing under `/data1/huron` is deleted.
+`make app-reset` deletes the demo database. It does not change the local NOAA cache or external data.
 
 Keycloak keeps nothing between starts: it imports `scripts/keycloak/company-realm.json` whenever it
 starts, so realm edits apply after `make app-down` and `make app`, and every restart ends the Keycloak
@@ -338,16 +266,7 @@ memory, so restarting it signs everyone out of the web. The images `huron-app-ap
 - **The API does not start after an edit of `huron.dev.yaml`.** `make app` stops with the API
   unhealthy, or `make api` exits. Read the reason with `make app-logs` (or in the `make api`
   terminal): a key the settings do not know (a typo such as `organisations:`), two organizations
-  with the same name, a name that breaks the naming rules, or a `root` that is not an absolute path
-  without `..`. Fix the file and run `make app` again.
-- **`huron adm verify-mounts` says `missing` or `no marker`.** The root does not exist, or
-  `huron adm provision-orgs` has not run since you changed it; see
-  [The CLI on the host](#the-cli-on-the-host).
-- **`huron adm verify-mounts` lists organizations as `undeclared`.** They are in the stack's
-  database but not in `huron.dev.yaml`: removed from the file, or left from a seed of an older,
-  unmanaged stack (such as `astro` and `planetary`). They do not fail `verify-mounts`, and
-  `huron adm check` reports them as `org_undeclared` warnings. Declare them in the file again, or
-  run `make app-reset` and `make app` for a database with the declared organizations only.
+   with the same name, or a name that breaks the naming rules. Fix the file and run `make app` again.
 - **The web says "That sign-in expired or was already used".** Open the web at
   http://localhost:3000, not http://127.0.0.1:3000, and sign in again.
 - **The web says "Huron didn't accept this sign-in", or the CLI says
@@ -360,9 +279,6 @@ memory, so restarting it signs everyone out of the web. The images `huron-app-ap
   `make api`).
 - **The CLI is signed in as the wrong account.** Keycloak signed it in with your browser's session;
   sign out of Keycloak (see [The CLI on the host](#the-cli-on-the-host)) and log in again.
-- **`huron adm check` stops with `error: internal error [INTERNAL]`.** The seeded
-  `heliophysics.solar-wind.wind.swe-2023` trips a known API bug (see
-  [The seeded data](#the-seeded-data)); check the other catalogs with `--catalog`.
 - **Linux and Docker Desktop.** Both work the same way: ports published on 127.0.0.1 of the host reach
   the containers, and inside them 127.0.0.1 is the shared namespace. Docker Desktop must share the
   repository's folder for the bind mounts (`huron.dev.yaml`, `scripts/`, `docker/seed/`,
@@ -408,3 +324,7 @@ has the details.
 `make gate` runs the full validation gate: ruff, mypy, ty, import-linter, the unit tier with coverage,
 radon, complexipy and the schema-map check. `make test-contract` and `make test-integration` run the
 PostgreSQL-backed tiers.
+
+Read the [scaling report](docs/proposals/scaling.md) for measured improvements, test limits and deployment choices.
+For isolated search and capacity tests, see the [performance suite](docs/proposals/performance-tests.md#run-the-suite).
+Run `uv run --offline --no-sync python -m scripts.performance plan` to inspect the workload without starting a service.

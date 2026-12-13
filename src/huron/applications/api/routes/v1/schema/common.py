@@ -10,11 +10,7 @@ __all__ = ["Health", "Page", "ProblemBody", "page_of"]
 
 
 class Health(BaseModel):
-    """The liveness answer.
-
-    ``organizations_managed`` is whether the service configuration declares the organizations:
-    the CLI then looks for an organization's directory only where its declaration puts it.
-    """
+    """Service identity, health and organization configuration mode."""
 
     status: str
     instance_id: str

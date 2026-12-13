@@ -83,3 +83,57 @@ def test_edit_meta_refuses_an_unreadable_or_non_object_file(
     refused = ready.run("edit", "meta", "--file", str(path))
     assert refused.exit_code == 2 and message in refused.stderr
     assert ready.state.read_draft(ready.config_current()) is None
+
+
+def test_remote_field_survives_a_stale_draft_and_review(ready: Cli, tmp_path: Path) -> None:
+    cid = ready.config_current()
+    local = {"title": "Mine", "description": "Solar wind run seven"}
+    source = str(document(tmp_path, local))
+    ready.ok("edit", "meta", "--file", source)
+    tokens = ready.state.read_tokens()
+    assert tokens is not None
+    change = ready.http.patch(
+        f"http://huron.test/api/v1/collections/{cid}",
+        headers={"Authorization": f"Bearer {tokens.huron_token}", "If-Match": '"3"'},
+        json={"metadata": {"instrument": "SWEAP"}},
+    )
+    assert change.status_code == 200
+    ready.ok("edit", "meta", "--file", source)
+    for args in (("publish", "meta"), ("unset", "schema")):
+        refused = ready.run(*args)
+        assert refused.exit_code == 6 and "--reviewed-version 4" in refused.stderr
+        assert ready.state.read_draft(cid) == local
+    assert ready.run("edit", "meta", "--file", source, "--reviewed-version", "3").exit_code == 6
+    latest = json.loads(ready.ok("-o", "json", "get", "meta").stdout)
+    assert latest["metadata"]["instrument"] == "SWEAP"
+    merged = {**local, "instrument": "SWEAP"}
+    ready.ok("edit", "meta", "--file", str(document(tmp_path, merged)), "--reviewed-version", "4")
+    ready.ok("publish", "meta")
+    assert json.loads(ready.ok("-o", "json", "get", "meta").stdout)["metadata"] == merged
+    assert ready.state.read_edit(cid) is None
+
+
+def test_legacy_draft_requires_review_and_no_op_keeps_the_version(
+    ready: Cli, tmp_path: Path
+) -> None:
+    cid = ready.config_current()
+    path = ready.state.collection_dir(cid) / "metadata.draft.json"
+    path.write_text('{"version": 3, "document": {}}')
+    assert ready.run("publish", "meta").exit_code == 6
+    assert path.exists()
+    assert ready.run("edit", "meta", "--reviewed-version", "3").exit_code == 2
+    original = json.loads(ready.ok("-o", "json", "get", "meta").stdout)["metadata"]
+    ready.ok("edit", "meta", "--file", str(document(tmp_path, original)), "--reviewed-version", "3")
+    assert not path.exists()
+    assert "version 3" in ready.ok("publish", "meta").stdout
+
+
+def test_set_catalog_changes_only_the_requested_fields(ready: Cli) -> None:
+    assert ready.run("set", "catalog", "heliophysics").exit_code == 2
+    args = ("set", "catalog", "heliophysics", "--display-name", "Sun")
+    assert ready.run(*args).exit_code == 4
+    ready.login_as("carol")
+    ready.ok(*args, "--description", "Helio")
+    ready.ok("set", "catalog", "heliophysics", "--description", "")
+    detail = json.loads(ready.ok("-o", "json", "describe", "catalog", "heliophysics").stdout)
+    assert detail["display_name"] == "Sun" and detail["description"] == ""

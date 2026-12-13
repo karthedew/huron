@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import CopyIdentifier from '$design/components/CopyIdentifier.svelte';
+	import ResourceToolbar from '$design/components/ResourceToolbar.svelte';
 	import SectionNav from '$design/components/SectionNav.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
 	import { identifierInCatalog } from '$lib/explorer';
+	import type { ToolbarAction } from '$lib/toolbar';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -12,6 +14,23 @@
 	const params = $derived({
 		catalog: collection.catalog,
 		identifier: identifierInCatalog(collection.identifier)
+	});
+	const actions = $derived.by(() => {
+		if (!catalogCapabilities(data.roles, data.catalog, data.organizations).contribute) return [];
+		const items: ToolbarAction[] = [
+			{
+				edit: 'saveMetadata',
+				href: resolve(
+					'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata/edit',
+					params
+				)
+			},
+			{ task: 'metadata', ...params }
+		];
+		if (collection.state === 'draft' && (!collection.storage || collection.storage === 'ready')) {
+			items.push({ task: 'activate', ...params });
+		}
+		return items;
 	});
 	const sections = $derived([
 		{
@@ -26,29 +45,9 @@
 				params
 			),
 			current:
-				page.route.id ===
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata'
-		},
-		{
-			label: 'Files',
-			href: resolve(
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/files',
-				params
-			),
-			current:
-				page.route.id === '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/files',
-			// A draft has no files to count.
-			count: collection.state === 'draft' ? undefined : collection.fileCount
-		},
-		{
-			label: 'Commits',
-			href: resolve(
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/commits',
-				params
-			),
-			current:
-				page.route.id ===
-				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/commits'
+				page.route.id?.startsWith(
+					'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/metadata'
+				) ?? false
 		},
 		{
 			label: 'Activity',
@@ -82,12 +81,11 @@
 </script>
 
 <header class="border-b border-app-line">
-	<div class="relative flex min-w-0 items-start gap-2">
-		<h1 class="m-0 min-w-0 text-xl leading-8 font-semibold wrap-anywhere">
-			{collection.title ?? collection.identifier}
-		</h1>
-		<CopyIdentifier value={collection.identifier} />
-	</div>
+	<ResourceToolbar
+		title={collection.title ?? collection.identifier}
+		identifier={collection.identifier}
+		{actions}
+	/>
 	<SectionNav label="Collection" {sections} />
 </header>
 

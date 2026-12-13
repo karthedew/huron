@@ -1,6 +1,7 @@
 # NFS only, no service-side file access
 
-Status: accepted (2026-10-29)
+Status: superseded (2026-12-06). The [metadata catalog amendment](../../IMPLEMENTATION_PLAN.md#amendment-2026-12-06-manage-raw-collection-metadata)
+retires CLI transfers and file inventories. Huron does not require a data mount.
 
 ## Context
 

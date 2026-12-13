@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
 import typer
 
@@ -49,12 +51,6 @@ SCHEMA_COLUMNS = [
     Column("SCOPE", lambda s: s["scope"]),
     Column("EXTENDS", lambda s: s["extends_id"]),
 ]
-FILE_COLUMNS = [
-    Column("PATH", lambda f: f["rel_path"]),
-    Column("SIZE", lambda f: f["size"]),
-    Column("SHA256", lambda f: f["sha256"][:12]),
-    Column("RECORDED BY", lambda f: f["recorded_by"]),
-]
 LOG_COLUMNS = [
     Column("AT", lambda e: e["at"]),
     Column("ACTOR", lambda e: e["actor"]),
@@ -85,7 +81,7 @@ def noun(plural: str, singular: str | None) -> Callable[[Callable[..., None]], C
 
 @noun("orgs", "org")
 def get_orgs(ctx: typer.Context) -> None:
-    """List the organizations that you can see and the directory of each organization."""
+    """List the organizations that you can see."""
     show_list(ctx, api(ctx).pages("/api/v1/organizations"), organization_columns(ctx))
 
 
@@ -180,14 +176,6 @@ def get_collections(
         )
 
 
-@noun("files", "file")
-def get_files(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
-    """List the recorded files of a collection."""
-    collection = fetch_collection(ctx, identifier)
-    rows = api(ctx).pages(f"/api/v1/collections/{collection['id']}/files")
-    show_list(ctx, rows, FILE_COLUMNS)
-
-
 @noun("log", None)
 def get_log(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
     """Show the audit log of a collection, newest entry first."""
@@ -203,6 +191,10 @@ def get_schemas(
         str | None,
         typer.Argument(help="An organization. With no argument, list the platform schemas."),
     ] = None,
+    name: Annotated[str | None, typer.Option(help="List versions of this name.")] = None,
+    latest: Annotated[
+        bool, typer.Option(help="Show only the latest version of each name.")
+    ] = False,
 ) -> None:
     """List the schemas of an organization or of the platform.
 
@@ -213,7 +205,12 @@ def get_schemas(
         if organization
         else "/api/v1/platform/schemas"
     )
-    show_list(ctx, api(ctx).pages(path), SCHEMA_COLUMNS)
+    params: dict[str, object] = {}
+    if name:
+        params["name"] = name
+    if latest:
+        params["latest"] = True
+    show_list(ctx, api(ctx).pages(path, params), SCHEMA_COLUMNS)
 
 
 @noun("grants", "grant")
@@ -267,6 +264,79 @@ def get_meta(ctx: typer.Context, identifier: CollectionArgument = None) -> None:
             "draft": draft,
             "schema_override": collection["schema_override"],
         },
+    )
+
+
+@get_app.command("user-grants")
+def get_user_grants(
+    ctx: typer.Context,
+    organization: Annotated[str | None, typer.Option("--org")] = None,
+    catalog: Annotated[str | None, typer.Option("--catalog")] = None,
+    platform: Annotated[bool, typer.Option("--platform")] = False,
+) -> None:
+    """List direct user assignments and the scopes they come from."""
+    if sum(map(bool, (organization, catalog, platform))) > 1:
+        raise UsageError("select one of --platform, --org and --catalog")
+    if platform:
+        scope = "platform"
+    elif organization:
+        scope = f"organizations/{organization}"
+    else:
+        scope = f"catalogs/{catalog or services(ctx).require_catalog()}"
+    rows = api(ctx).get(f"/api/v1/{scope}/user-grants")
+    show_list(
+        ctx,
+        rows,
+        [
+            Column("USER ID", lambda r: r["user_id"]),
+            Column("ROLE", lambda r: r["role"]),
+            Column("SOURCE", lambda r: r["scope"]),
+        ],
+    )
+
+
+@get_app.command("capabilities")
+def get_capabilities(ctx: typer.Context) -> None:
+    """Show enabled modules, role sources and file support for this service."""
+    info = api(ctx).get("/api/v1/capabilities")
+    if table_mode(ctx):
+        info = {**info, "modules": ", ".join(info["modules"])}
+    show(ctx, info)
+
+
+@get_app.command("storage")
+def get_storage(ctx: typer.Context, resource: UUID) -> None:
+    """Show the directory status for a resource ID."""
+    show(ctx, api(ctx).get(f"/api/v1/operations/{resource}"))
+
+
+@get_app.command("files")
+def get_files(
+    ctx: typer.Context,
+    identifier: CollectionArgument = None,
+    path: Annotated[str, typer.Option(help="A collection-relative folder or file.")] = "",
+    save_to: Annotated[
+        Path | None, typer.Option(help="Download the file to a new local path.")
+    ] = None,
+) -> None:
+    """List live files, or download one file through Huron."""
+    collection = fetch_collection(ctx, identifier)
+    if save_to is not None:
+        if not path:
+            raise UsageError("specify the file with --path")
+        api(ctx).download(collection["id"], path, save_to)
+        say(ctx, "Download complete.")
+        return
+    rows = api(ctx).pages(f"/api/v1/collections/{collection['id']}/files", {"path": path})
+    show_list(
+        ctx,
+        rows,
+        [
+            Column("NAME", lambda f: f["name"]),
+            Column("TYPE", lambda f: "folder" if f["directory"] else "file"),
+            Column("BYTES", lambda f: str(f["size"])),
+            Column("READABLE", lambda f: "yes" if f["readable"] else "no"),
+        ],
     )
 
 

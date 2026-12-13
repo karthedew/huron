@@ -11,9 +11,12 @@ import type { PageServerLoad } from './$types';
  */
 export const load = (async (event) => {
 	try {
-		return { access: catalogAccess(await api(event).catalogGrantSources(event.params.catalog)) };
+		const client = api(event);
+		const access = catalogAccess(await client.catalogGrantSources(event.params.catalog));
+		return { access, users: await client.userGrants('catalogs', event.params.catalog) };
 	} catch (failure) {
-		if (failure instanceof HuronApiError && failure.status === 403) return { access: null };
+		if (failure instanceof HuronApiError && failure.status === 403)
+			return { access: null, users: [] };
 		fail(event, failure);
 	}
 }) satisfies PageServerLoad;

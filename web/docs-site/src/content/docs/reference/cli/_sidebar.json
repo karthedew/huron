@@ -35,6 +35,10 @@
 				"slug": "reference/cli/search"
 			},
 			{
+				"label": "find",
+				"slug": "reference/cli/find"
+			},
+			{
 				"label": "checkout",
 				"slug": "reference/cli/checkout"
 			}
@@ -46,26 +50,6 @@
 			{
 				"label": "Overview",
 				"slug": "reference/cli/panels/collection"
-			},
-			{
-				"label": "status",
-				"slug": "reference/cli/status"
-			},
-			{
-				"label": "add",
-				"slug": "reference/cli/add"
-			},
-			{
-				"label": "rm",
-				"slug": "reference/cli/rm"
-			},
-			{
-				"label": "pull",
-				"slug": "reference/cli/pull"
-			},
-			{
-				"label": "push",
-				"slug": "reference/cli/push"
 			},
 			{
 				"label": "edit",

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
-import type { Organization, OrganizationGroups, RoleGrant } from '$api/types';
+import type { Organization, OrganizationGroups, RoleGrant, UserGrant } from '$api/types';
 import { organizationFixture } from '$lib/testing/api-fixtures';
 import { fakeUser } from '$lib/testing/events';
 import Page from './+page.svelte';
@@ -18,14 +18,22 @@ const GROUPS: OrganizationGroups = {
 };
 
 interface ShowOptions {
+	authorizationMode?: string;
 	roles?: RoleGrant[];
 	mine?: string[];
 	organization?: Organization;
+	users?: UserGrant[];
 }
 
 async function show(
-	groups: OrganizationGroups | null,
-	{ roles = [], mine = ['helio-readers'], organization = HELIO }: ShowOptions = {}
+	groups: OrganizationGroups,
+	{
+		roles = [],
+		mine = ['helio-readers'],
+		organization = HELIO,
+		users = [],
+		authorizationMode
+	}: ShowOptions = {}
 ) {
 	render(Page, {
 		props: {
@@ -38,8 +46,9 @@ async function show(
 				rememberedOrganization: null,
 				organization: organization.name,
 				organizationDetails: organization,
-				organizationPath: `/projects/huron/${organization.name}`,
-				groups
+				groups,
+				users,
+				authorizationMode
 			},
 			params: { org: organization.name },
 			form: undefined
@@ -69,7 +78,7 @@ describe('the organization access tab', () => {
 			'Reader'
 		]);
 		expect(role('Reader')).toHaveTextContent(
-			'Can browse namespaces, collections, files and activity, in every catalog of the organization.'
+			'Can browse namespaces, collections and activity, in every catalog of the organization.'
 		);
 		expect(role('Organization administrator')).not.toHaveTextContent(
 			'in every catalog of the organization.'
@@ -88,6 +97,16 @@ describe('the organization access tab', () => {
 			roles: [{ scope: 'organization', scope_id: HELIO.id, role: 'reader' }]
 		});
 		expect(screen.queryByRole('region', { name: HINT })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Change access' })).toBeNull();
+	});
+
+	it('lists direct user IDs with their role and granting scope alongside groups', async () => {
+		const user = '0192f2a4-0000-7000-8000-000000000801';
+		await show(GROUPS, { users: [{ role: 'reader', scope: 'organization', user_id: user }] });
+		expect(
+			within(screen.getByRole('list', { name: 'Direct user grants' })).getByRole('listitem')
+		).toHaveTextContent(`${user} · Reader (organization)`);
+		expect(within(role('Reader')).getByText('helio-readers')).toBeVisible();
 	});
 
 	it("says that a declared organization's groups are changed in the service configuration", async () => {
@@ -99,9 +118,17 @@ describe('the organization access tab', () => {
 		);
 	});
 
-	it("says so when the API refuses the organization's groups", async () => {
-		await show(null);
-		expect(screen.getByText("You don't have permission to see this.")).toBeInTheDocument();
-		expect(screen.queryByRole('list', { name: 'Roles' })).toBeNull();
-	});
+	it.each(['directory', 'internal', 'oidc_groups'])(
+		'limits changes to editable grants in %s',
+		async (authorizationMode) => {
+			await show(GROUPS, {
+				roles: [ORG_ADMIN],
+				organization: organizationFixture({ declared: true }),
+				authorizationMode
+			});
+			const edit = screen.queryByRole('link', { name: 'Change access' });
+			if (authorizationMode === 'oidc_groups') expect(edit).toBeNull();
+			else expect(edit).toHaveAttribute('href', '/manage/access?org=helio');
+		}
+	);
 });

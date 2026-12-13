@@ -1,4 +1,4 @@
-"""Huron: catalog and access-control plane for raw scientific data on NFS."""
+"""Huron: a metadata catalog for raw scientific collections."""
 
 __all__ = ["__version__"]
 

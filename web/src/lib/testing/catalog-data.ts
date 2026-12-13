@@ -49,5 +49,5 @@ export function catalogRole(role: string): RoleGrant {
 
 /** A collection of the fixture catalog as the collection layout gives it to its pages. */
 export function collectionOf(overrides: Partial<Collection> = {}): CollectionSummary {
-	return collectionSummary(collectionFixture(overrides), '/projects/huron');
+	return collectionSummary(collectionFixture(overrides));
 }

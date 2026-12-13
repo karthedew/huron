@@ -1,13 +1,32 @@
 import type { ExchangeOut } from '$api/openapi';
+import { ORGANIZATION_LIMIT } from '$lib/organizations';
+import { exactJson } from '$lib/json';
 import type { BrowseSort } from '$lib/browse-sort';
 import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
+	ApplicationContext,
+	CatalogExplorer,
+	ExplorerProjection,
 	AuditEntry,
+	Discovery,
+	DiscoveryHit,
+	Deployment,
+	CatalogIn,
+	CollectionIn,
+	NamespaceIn,
+	OrganizationIn,
+	SchemaIn,
+	SchemaComparison,
+	SchemaPreview,
+	StorageOperation,
+	StorageFiles,
+	RecomputeOut,
+	Role,
 	Catalog,
+	CatalogChanges,
+	CollectionChanges,
 	Collection,
 	CollectionProblem,
-	Commit,
-	FileRecord,
 	GrantSource,
 	JsonSchemaDocument,
 	JsonValue,
@@ -18,6 +37,7 @@ import type {
 	RoleGrant,
 	SchemaEntry,
 	SchemaRef,
+	UserGrant,
 	WhoAmI
 } from '$api/types';
 import {
@@ -31,6 +51,16 @@ import {
 	parseJsonExactly,
 	type Decoder
 } from './json';
+
+interface ReadAnswer {
+	body: JsonValue;
+	tag: string | null;
+}
+
+interface SchemaQuery extends PageRequest {
+	name?: string;
+	latest?: boolean;
+}
 
 export interface PageRequest {
 	cursor?: string | null;
@@ -101,6 +131,7 @@ export class HuronApiError extends Error {
 }
 
 export interface HuronApiOptions {
+	traceparent?: string | null;
 	/** The API origin; `/api/v1` is appended. */
 	baseUrl: string;
 	token: string;
@@ -129,17 +160,20 @@ export const MAX_ANSWER_BYTES = 64 * 1024 * 1024;
  * browser's cookies to same-site hosts.
  */
 export class HuronApi {
+	#context?: Promise<ApplicationContext>;
 	readonly #baseUrl: string;
 	readonly #token: string;
+	readonly #trace: Record<string, string>;
 	readonly #fetch: typeof fetch;
 	readonly #timeoutMs: number;
 	readonly #maxAnswerBytes: number;
-	readonly #json: Map<string, Promise<JsonValue>> | undefined;
+	readonly #json: Map<string, Promise<ReadAnswer>> | undefined;
 	readonly #text: Map<string, Promise<string>> | undefined;
 
 	constructor({
 		baseUrl,
 		token,
+		traceparent,
 		fetch = globalThis.fetch,
 		timeoutMs,
 		memoize = false,
@@ -147,6 +181,7 @@ export class HuronApi {
 	}: HuronApiOptions) {
 		this.#baseUrl = baseUrl;
 		this.#token = token;
+		this.#trace = traceHeaders(traceparent);
 		this.#fetch = fetch;
 		this.#timeoutMs = timeoutMs;
 		this.#maxAnswerBytes = maxAnswerBytes;
@@ -154,15 +189,32 @@ export class HuronApi {
 		this.#text = memoize ? new Map() : undefined;
 	}
 
+	deployment(): Promise<Deployment> {
+		return this.#get(['capabilities'], [], deployment);
+	}
+
+	/** The app layout shares its one request with matching reads from child loads. */
+	useContext(): void {
+		if (this.#json) this.#context ??= this.#get(['context'], [], applicationContext);
+	}
+
 	whoami(): Promise<WhoAmI> {
+		if (this.#context) return this.#context.then((context) => context.whoami);
 		return this.#get(['auth', 'whoami'], [], whoAmI);
 	}
 
 	organizations(page: PageRequest = {}): Promise<Page<Organization>> {
+		if (this.#context && !page.cursor && page.limit === ORGANIZATION_LIMIT) {
+			return this.#context.then((context) => context.organizations);
+		}
 		return this.#get(['organizations'], pageQuery(page), pageOf(organization));
 	}
 
-	organization(name: string): Promise<Organization> {
+	async organization(name: string): Promise<Organization> {
+		if (this.#context) {
+			const listed = (await this.#context).organizations.items.find((item) => item.name === name);
+			if (listed) return listed;
+		}
 		return this.#get(['organizations', name], [], organization);
 	}
 
@@ -175,9 +227,25 @@ export class HuronApi {
 		return this.#get(['organizations', name, 'grants'], [], organizationGroups);
 	}
 
+	userGrants(resource: 'organizations' | 'catalogs', name: string): Promise<UserGrant[]> {
+		return this.#get([resource, name, 'user-grants'], [], asArray(userGrant));
+	}
+
 	catalogs({ organization: owner, ...page }: CatalogQuery = {}): Promise<Page<Catalog>> {
 		const query: Query = owner === undefined ? [] : [['organization', owner]];
 		return this.#get(['catalogs'], [...query, ...browseQuery(page)], pageOf(catalog));
+	}
+
+	catalogExplorer(name: string): Promise<CatalogExplorer> {
+		return this.#get(['catalogs', name, 'explorer'], [], catalogExplorer);
+	}
+
+	explorerLevel(name: string, parent: string, limit: number): Promise<ExplorerProjection> {
+		return this.#get(
+			['catalogs', name, 'explorer', parent],
+			[['limit', String(limit)]],
+			explorerProjection
+		);
 	}
 
 	catalog(name: string): Promise<Catalog> {
@@ -260,14 +328,6 @@ export class HuronApi {
 		);
 	}
 
-	files(id: string, page: PageRequest = {}): Promise<Page<FileRecord>> {
-		return this.#get(['collections', id, 'files'], pageQuery(page), pageOf(fileRecord));
-	}
-
-	commits(id: string, page: PageRequest = {}): Promise<Page<Commit>> {
-		return this.#get(['collections', id, 'commits'], pageQuery(page), pageOf(commit));
-	}
-
 	collectionLog(id: string, page: PageRequest = {}): Promise<Page<AuditEntry>> {
 		return this.#get(['collections', id, 'log'], pageQuery(page), pageOf(auditEntry));
 	}
@@ -286,14 +346,70 @@ export class HuronApi {
 		return this.#get(['catalogs', catalogName, 'search'], query, pageOf(collection), options);
 	}
 
+	/** Toolbar suggestions use their own bounded operation without shared cancellation. */
+	suggestions(org: string, q: string, signal: AbortSignal): Promise<Discovery> {
+		return this.#get(
+			['search', 'suggestions'],
+			[
+				['org', org],
+				['q', q],
+				['limit', '5']
+			],
+			discovery,
+			{ signal }
+		);
+	}
+
+	discover(
+		org: string,
+		q: string,
+		{
+			kind = '',
+			catalog = '',
+			drafts = false,
+			schemaId = '',
+			labels = [],
+			...page
+		}: PageRequest & {
+			kind?: string;
+			catalog?: string;
+			schemaId?: string;
+			drafts?: boolean;
+			labels?: string[];
+		} = {},
+		options: RequestOptions = {}
+	): Promise<Discovery> {
+		const query: [string, string][] = [
+			['org', org],
+			['q', q]
+		];
+		if (schemaId) query.push(['schema_id', schemaId]);
+		if (kind) query.push(['type', kind]);
+		if (catalog) query.push(['catalog', catalog]);
+		if (drafts) query.push(['drafts', 'true']);
+		for (const label of labels) query.push(['label', label]);
+		return this.#get(['search'], [...query, ...pageQuery(page)], discovery, options);
+	}
+
 	/** Registered versions owned by an organization, ordered by name then newest version. */
-	organizationSchemas(name: string, page: PageRequest = {}): Promise<Page<SchemaEntry>> {
-		return this.#get(['organizations', name, 'schemas'], pageQuery(page), pageOf(schemaEntry));
+	organizationSchemas(name: string, page: SchemaQuery = {}): Promise<Page<SchemaEntry>> {
+		return this.#get(['organizations', name, 'schemas'], schemaQuery(page), pageOf(schemaEntry));
 	}
 
 	/** Platform schema versions available to every signed-in user. */
-	platformSchemas(page: PageRequest = {}): Promise<Page<SchemaEntry>> {
-		return this.#get(['platform', 'schemas'], pageQuery(page), pageOf(schemaEntry));
+	platformSchemas(page: SchemaQuery = {}): Promise<Page<SchemaEntry>> {
+		return this.#get(['platform', 'schemas'], schemaQuery(page), pageOf(schemaEntry));
+	}
+
+	/** Read the latest authored version for editing, with the original integer digits. */
+	async latestSchema(org: string, name: string): Promise<SchemaEntry | null> {
+		const page = await this.#get(
+			schemaRegistry(org),
+			schemaQuery({ name, latest: true, limit: 1 }),
+			pageOf(schemaEntry),
+			{ exact: true }
+		);
+		return page.items[0] ?? null;
 	}
 
 	/** A visible registry entry; exact reads keep the authored document's integer digits. */
@@ -306,22 +422,271 @@ export class HuronApi {
 		return this.#get(['schemas', id, 'resolved'], [], schemaDocument, { exact: true });
 	}
 
+	/** Load the edit revision together with the values that produced it. */
+	catalogForEdit(name: string) {
+		return this.#versioned(['catalogs', name], catalog);
+	}
+
+	collectionForEdit(name: string, identifier: string) {
+		return this.#versioned(['catalogs', name, 'collections', identifier], collection);
+	}
+
+	updateCatalog(name: string, tag: string, changes: CatalogChanges) {
+		return this.#write('PATCH', ['catalogs', name], changes, catalog, tag);
+	}
+
+	updateCollection(id: string, tag: string, changes: CollectionChanges) {
+		return this.#write('PATCH', ['collections', id], changes, collection, tag);
+	}
+
+	organizationForEdit(name: string) {
+		return this.#versioned(['organizations', name], organization);
+	}
+
+	namespaceForEdit(name: string, path: string) {
+		return this.#versioned(['catalogs', name, 'namespaces', path], namespace);
+	}
+
+	updateOrganization(name: string, tag: string, changes: CatalogChanges) {
+		return this.#write('PATCH', ['organizations', name], changes, organization, tag);
+	}
+
+	createOrganization(body: OrganizationIn) {
+		return this.#write('POST', ['organizations'], body, organization);
+	}
+
+	createCatalog(org: string, body: CatalogIn) {
+		return this.#write('POST', ['organizations', org, 'catalogs'], body, catalog);
+	}
+
+	createNamespace(name: string, body: NamespaceIn) {
+		return this.#write('POST', ['catalogs', name, 'namespaces'], body, namespace);
+	}
+
+	configureNamespace(name: string, path: string, tag: string, allowed: boolean) {
+		return this.#write(
+			'PATCH',
+			['catalogs', name, 'namespaces', path],
+			{ collections_allowed: allowed },
+			namespace,
+			tag
+		);
+	}
+
+	createCollection(name: string, path: string, body: CollectionIn) {
+		return this.#write(
+			'POST',
+			['catalogs', name, 'namespaces', path, 'collections'],
+			body,
+			collection
+		);
+	}
+
+	activateCollection(id: string, tag: string) {
+		return this.#write('POST', ['collections', id, 'activate'], undefined, collection, tag);
+	}
+
+	schemaChanges(id: string, previous: string | null) {
+		return this.#get(
+			['schemas', id, 'changes'],
+			previous ? [['previous', previous]] : [],
+			comparison
+		);
+	}
+
+	/** Resolve a document without comparing or publishing it. */
+	validateSchema(org: string, body: SchemaIn) {
+		return this.#write(
+			'POST',
+			[...schemaRegistry(org), 'validate'],
+			body,
+			schemaDocument,
+			undefined,
+			[],
+			true
+		);
+	}
+
+	/** Check a proposed version and compare it to the reviewed series without publishing. */
+	previewSchema(org: string, body: SchemaIn) {
+		return this.#write(
+			'POST',
+			[...schemaRegistry(org), 'preview'],
+			body,
+			schemaPreview,
+			undefined,
+			[],
+			true
+		);
+	}
+
+	/** Publish only against the reviewed version of the named series. */
+	publishSchema(org: string, body: SchemaIn) {
+		return this.#write('POST', schemaRegistry(org), body, schemaEntry);
+	}
+
+	assignSchema(name: string, schema_id: string, tag: string, preview: boolean) {
+		return this.#write(
+			'PUT',
+			['catalogs', name, 'schema'],
+			{ schema_id },
+			assignment,
+			tag,
+			preview ? [['preview', 'true']] : []
+		);
+	}
+
+	platformGroups() {
+		return this.#get(['platform', 'grants'], [], (value, path) =>
+			new JsonFields(value, path).strings('ldap_groups')
+		);
+	}
+
+	changeGroups(scope: GrantTarget, role: Role, groups: string[], previous: string[]) {
+		return this.#write(
+			'PUT',
+			[...scope, 'grants', role],
+			{ ldap_groups: groups, previous_groups: previous },
+			(value, path) => new JsonFields(value, path).strings('ldap_groups')
+		);
+	}
+
+	changeUser(scope: GrantTarget, role: Role, id: string, add: boolean) {
+		return this.#write(
+			add ? 'PUT' : 'DELETE',
+			[...scope, 'user-grants', role, id],
+			undefined,
+			(value, path) => {
+				if (value !== null) throw new DecodeError(path, 'empty response');
+				return null;
+			}
+		);
+	}
+
+	async #write<T>(
+		method: 'PATCH' | 'POST' | 'PUT' | 'DELETE',
+		segments: string[],
+		body: unknown,
+		decode: Decoder<T>,
+		tag?: string,
+		query: Query = [],
+		exact = false
+	): Promise<T> {
+		const init: RequestInit = {
+			method,
+			headers: {
+				accept: 'application/json',
+				...this.#trace,
+				authorization: `Bearer ${this.#token}`,
+				'content-type': 'application/json',
+				...(tag ? { 'if-match': tag } : {})
+			},
+			body: body === undefined ? undefined : exactJson(body as JsonValue)
+		};
+		try {
+			const response = await request(
+				this.#fetch,
+				this.#url(segments, query),
+				init,
+				this.#timeoutMs,
+				false
+			);
+			return decodeAnswer(
+				response.status === 204 ? null : await readJson(response, this.#maxAnswerBytes, exact),
+				decode
+			);
+		} finally {
+			this.#context = undefined;
+			this.#json?.clear();
+			this.#text?.clear();
+		}
+	}
+
+	bindStorage(organization: string, id: string, profile: string) {
+		return this.#write(
+			'PUT',
+			['organizations', organization, 'bindings'],
+			{ organization_id: id, profile },
+			operation
+		);
+	}
+
+	storage(id: string) {
+		return this.#get(['operations', id], [], operation);
+	}
+
+	retryStorage(id: string) {
+		return this.#write('POST', ['operations', id, 'retry'], undefined, operation);
+	}
+
+	files(id: string, path: string, cursor: string | null) {
+		return this.#get(
+			['collections', id, 'files'],
+			[['path', path], ...pageQuery({ cursor })],
+			files
+		);
+	}
+
+	async download(id: string, path: string, signal: AbortSignal) {
+		const url = this.#url(['collections', id, 'download'], [['path', path]]);
+		const controller = new AbortController();
+		const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
+		let response: Response;
+		try {
+			response = await this.#fetch(url, {
+				...this.#init('GET'),
+				credentials: 'omit',
+				redirect: 'error',
+				signal: AbortSignal.any([signal, controller.signal])
+			});
+		} catch {
+			throw unreachable();
+		} finally {
+			clearTimeout(timer);
+		}
+		if (!response.ok) await readText(response, this.#maxAnswerBytes);
+		if (response.status !== 200 || !response.body) throw malformed();
+		return response.body;
+	}
+
+	async #versioned<T>(segments: string[], decode: Decoder<T>) {
+		const { body, tag } = await this.#read(segments, [], { exact: true });
+		if (!tag || !/^"[a-f0-9]+"$/.test(tag)) throw malformed();
+		return { value: decodeAnswer(body, decode), tag };
+	}
+
 	async #get<T>(
 		segments: readonly string[],
 		query: Query,
 		decode: Decoder<T>,
-		{ signal, exact = false }: RequestOptions = {}
+		options: RequestOptions = {}
 	): Promise<T> {
+		return decodeAnswer((await this.#read(segments, query, options)).body, decode);
+	}
+
+	async #read(
+		segments: readonly string[],
+		query: Query,
+		{ signal, exact = false }: RequestOptions
+	): Promise<ReadAnswer> {
 		const url = this.#url(segments, query);
 		const cache = signal === undefined ? this.#json : undefined;
 		// An exact parse keeps what a plain one rounds: the two never share an answer.
 		const key = exact ? `exact ${url.href}` : url.href;
-		const body = await this.#memo(cache, key, () =>
-			request(this.#fetch, url, this.#init('GET'), this.#timeoutMs, true, signal).then((response) =>
-				readJson(response, this.#maxAnswerBytes, exact)
-			)
-		);
-		return decodeAnswer(body, decode);
+		return this.#memo(cache, key, async () => {
+			const response = await request(
+				this.#fetch,
+				url,
+				this.#init('GET'),
+				this.#timeoutMs,
+				true,
+				signal
+			);
+			return {
+				body: await readJson(response, this.#maxAnswerBytes, exact),
+				tag: response.headers.get('etag')
+			};
+		});
 	}
 
 	#url(segments: readonly string[], query: Query): URL {
@@ -331,7 +696,11 @@ export class HuronApi {
 	#init(method: 'GET'): RequestInit {
 		return {
 			method,
-			headers: { accept: 'application/json', authorization: `Bearer ${this.#token}` }
+			headers: {
+				...this.#trace,
+				accept: 'application/json',
+				authorization: `Bearer ${this.#token}`
+			}
 		};
 	}
 
@@ -350,6 +719,7 @@ export class HuronApi {
 }
 
 export interface ExchangeOptions {
+	traceparent?: string | null;
 	baseUrl: string;
 	fetch?: typeof fetch;
 	timeoutMs: number;
@@ -363,7 +733,11 @@ export async function exchange(
 	const url = apiUrl(options.baseUrl, ['auth', 'exchange'], []);
 	const init: RequestInit = {
 		method: 'POST',
-		headers: { accept: 'application/json', 'content-type': 'application/json' },
+		headers: {
+			...traceHeaders(options.traceparent),
+			accept: 'application/json',
+			'content-type': 'application/json'
+		},
 		body: JSON.stringify({ company_token: companyToken })
 	};
 	const response = await request(
@@ -403,6 +777,17 @@ function checkSegment(segment: string): string {
 		});
 	}
 	return segment;
+}
+
+function schemaRegistry(org: string) {
+	return org ? ['organizations', org, 'schemas'] : ['platform', 'schemas'];
+}
+
+function schemaQuery({ name, latest, ...page }: SchemaQuery): Query {
+	const params: [string, string][] = [];
+	if (name) params.push(['name', name]);
+	if (latest) params.push(['latest', 'true']);
+	return [...pageQuery(page), ...params];
 }
 
 function pageQuery({ cursor, limit }: PageRequest): Query {
@@ -580,11 +965,8 @@ const organization: Decoder<Organization> = (value, path) => {
 		declared: f.boolean('declared'),
 		description: f.string('description'),
 		display_name: f.string('display_name'),
-		export: f.nullableString('export'),
 		id: f.string('id'),
 		name: f.string('name'),
-		path: f.nullableString('path'),
-		root: f.nullableString('root'),
 		version: f.integer('version')
 	};
 };
@@ -592,6 +974,7 @@ const organization: Decoder<Organization> = (value, path) => {
 const catalog: Decoder<Catalog> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
+		...(f.raw('storage') === undefined ? {} : { storage: f.boolean('storage') }),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
 		description: f.string('description'),
@@ -601,7 +984,6 @@ const catalog: Decoder<Catalog> = (value, path) => {
 		namespace_count: f.integer('namespace_count'),
 		organization: f.string('organization'),
 		schema: f.get('schema', schemaRef),
-		share_root: f.nullableString('share_root'),
 		version: f.integer('version')
 	};
 };
@@ -614,7 +996,6 @@ const namespace: Decoder<Namespace> = (value, path) => {
 		collections_allowed: f.boolean('collections_allowed'),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
-		disk_path: f.string('disk_path'),
 		id: f.string('id'),
 		identifier: f.string('identifier'),
 		name: f.string('name'),
@@ -622,7 +1003,6 @@ const namespace: Decoder<Namespace> = (value, path) => {
 		organization: f.string('organization'),
 		parent: f.string('parent'),
 		path: f.string('path'),
-		share_root: f.nullableString('share_root'),
 		version: f.integer('version')
 	};
 };
@@ -636,51 +1016,23 @@ const collection: Decoder<Collection> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
 		activated_at: f.nullableString('activated_at'),
+		...(f.raw('storage') === undefined ? {} : { storage: f.nullableString('storage') }),
 		catalog: f.string('catalog'),
 		created_at: f.string('created_at'),
 		created_by: f.string('created_by'),
-		file_count: f.integer('file_count'),
+		schema_id: f.nullableString('schema_id'),
 		id: f.string('id'),
 		identifier: f.string('identifier'),
 		metadata: f.object('metadata'),
 		name: f.string('name'),
 		namespace: f.string('namespace'),
 		organization: f.string('organization'),
-		path: f.nullableString('path'),
 		problems: f.get('problems', asArray(collectionProblem)),
 		schema: f.get('schema', schemaRef),
 		schema_override: f.nullableObject('schema_override'),
-		share_root: f.nullableString('share_root'),
 		state: f.string('state'),
 		updated_at: f.string('updated_at'),
 		version: f.integer('version')
-	};
-};
-
-const fileRecord: Decoder<FileRecord> = (value, path) => {
-	const f = new JsonFields(value, path);
-	return {
-		commit_id: f.string('commit_id'),
-		recorded_at: f.string('recorded_at'),
-		recorded_by: f.string('recorded_by'),
-		rel_path: f.string('rel_path'),
-		sha256: f.string('sha256'),
-		size: f.integer('size')
-	};
-};
-
-const commit: Decoder<Commit> = (value, path) => {
-	const f = new JsonFields(value, path);
-	return {
-		actor: f.string('actor'),
-		adds: f.integer('adds'),
-		base_version: f.integer('base_version'),
-		created_at: f.string('created_at'),
-		host: f.string('host'),
-		id: f.string('id'),
-		message: f.nullableString('message'),
-		new_version: f.integer('new_version'),
-		removes: f.integer('removes')
 	};
 };
 
@@ -696,6 +1048,70 @@ const auditEntry: Decoder<AuditEntry> = (value, path) => {
 		object_id: f.nullableString('object_id'),
 		object_type: f.string('object_type'),
 		organization_id: f.nullableString('organization_id')
+	};
+};
+
+const operation: Decoder<StorageOperation> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		id: f.string('id'),
+		organization_id: f.string('organization_id'),
+		catalog_id: f.nullableString('catalog_id'),
+		kind: f.get('kind', asOneOf(['organization', 'catalog', 'namespace', 'collection'] as const)),
+		path: f.string('path'),
+		state: f.get('state', asOneOf(['pending', 'ready', 'blocked'] as const)),
+		writer_group: f.string('writer_group')
+	};
+};
+const files: Decoder<StorageFiles> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		next_cursor: f.nullableString('next_cursor'),
+		items: f.get(
+			'items',
+			asArray((item, key) => {
+				const row = new JsonFields(item, key);
+				return {
+					name: row.string('name'),
+					size: row.integer('size'),
+					directory: row.boolean('directory'),
+					readable: row.boolean('readable')
+				};
+			})
+		)
+	};
+};
+
+const comparison: Decoder<SchemaComparison> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		current: f.integer('current'),
+		previous: f.raw('previous') === null ? null : f.integer('previous'),
+		truncated: f.boolean('truncated'),
+		items: f.get(
+			'items',
+			asArray((item, key) => {
+				const row = new JsonFields(item, key);
+				return {
+					path: row.string('path'),
+					action: row.string('action'),
+					before: row.string('before'),
+					after: row.string('after')
+				};
+			})
+		)
+	};
+};
+
+const schemaPreview: Decoder<SchemaPreview> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		comparison: f.get('comparison', comparison),
+		resolved: f.object('resolved'),
+		latest_id: f.nullableString('latest_id'),
+		catalogs: f.integer('catalogs'),
+		pins: f.integer('pins'),
+		children: f.integer('children')
 	};
 };
 
@@ -736,6 +1152,15 @@ const grantSource: Decoder<GrantSource> = (value, path) => {
 const grantSources: Decoder<GrantSource[]> = (value, path) =>
 	new JsonFields(value, path).get('items', asArray(grantSource));
 
+const userGrant: Decoder<UserGrant> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		user_id: f.string('user_id'),
+		role: f.get('role', asOneOf(ROLES)),
+		scope: f.get('scope', asOneOf(ROLE_SCOPES))
+	};
+};
+
 const roleGrant: Decoder<RoleGrant> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
@@ -745,12 +1170,66 @@ const roleGrant: Decoder<RoleGrant> = (value, path) => {
 	};
 };
 
+export type GrantTarget = ['platform'] | ['organizations' | 'catalogs', string];
+
+const assignment: Decoder<RecomputeOut> = (value, path) => {
+	const result = new JsonFields(value, path);
+	result.get('assigned', catalog);
+	const f = new JsonFields(result.object('recompute'), path + '.recompute');
+	return {
+		changed: f.integer('changed'),
+		active: f.integer('active'),
+		incomplete: f.integer('incomplete')
+	};
+};
+const match: Decoder<DiscoveryHit> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		id: f.string('id'),
+		catalog: f.string('catalog'),
+		kind: f.get('kind', asOneOf(['catalog', 'namespace', 'collection', 'schema'] as const)),
+		path: f.string('path'),
+		title: f.string('title'),
+		excerpt: f.string('excerpt'),
+		reason: f.string('reason'),
+		state: f.string('state')
+	};
+};
+const discovery: Decoder<Discovery> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		items: f.get('items', asArray(match)),
+		suggestion: f.nullableString('suggestion'),
+		next_cursor: f.nullableString('next_cursor'),
+		drafts_allowed: f.boolean('drafts_allowed')
+	};
+};
+const deployment: Decoder<Deployment> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		modules: f.strings('modules'),
+		authorization_mode: f.string('authorization_mode'),
+		organizations_managed: f.boolean('organizations_managed'),
+		group_assignments: f.boolean('group_assignments'),
+		user_assignments: f.boolean('user_assignments'),
+		collection_files: f.boolean('collection_files')
+	};
+};
+
 const whoAmI: Decoder<WhoAmI> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
+		...(f.raw('raw_profiles') === undefined ? {} : { raw_profiles: f.strings('raw_profiles') }),
+		...(f.raw('authorization_mode') === undefined
+			? {}
+			: { authorization_mode: f.string('authorization_mode') }),
+		...(f.raw('organizations_managed') === undefined
+			? {}
+			: { organizations_managed: f.boolean('organizations_managed') }),
 		groups: f.strings('groups'),
 		name: f.string('name'),
 		roles: f.get('roles', asArray(roleGrant)),
+		user_id: f.nullableString('user_id'),
 		subject: f.string('subject')
 	};
 };
@@ -765,3 +1244,51 @@ const exchangeOut: Decoder<ExchangeOut> = (value, path) => {
 		subject: f.string('subject')
 	};
 };
+
+const applicationContext: Decoder<ApplicationContext> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		whoami: f.get('whoami', whoAmI),
+		organizations: f.get('organizations', pageOf(organization))
+	};
+};
+
+const explorerProjection: Decoder<ExplorerProjection> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		namespaces: f.get(
+			'namespaces',
+			asArray((item, itemPath) => {
+				const row = new JsonFields(item, itemPath);
+				return { name: row.string('name'), path: row.string('path'), empty: row.boolean('empty') };
+			})
+		),
+		namespaces_next: f.nullableString('namespaces_next'),
+		collections: f.strings('collections'),
+		collections_next: f.nullableString('collections_next')
+	};
+};
+
+const catalogExplorer: Decoder<CatalogExplorer> = (value, path) => {
+	const f = new JsonFields(value, path);
+	return {
+		catalog: f.get('catalog', catalog),
+		choices: f.get(
+			'choices',
+			asArray((item, itemPath) => {
+				const row = new JsonFields(item, itemPath);
+				return { name: row.string('name'), display_name: row.string('display_name') };
+			})
+		),
+		more_catalogs: f.boolean('more_catalogs'),
+		root: f.get('root', explorerProjection)
+	};
+};
+
+/** Forward only standard W3C version 00 trace context to the Huron API. */
+function traceHeaders(value?: string | null): Record<string, string> {
+	if (!value) return {};
+	const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-[a-f0-9]{2}$/.exec(value);
+	if (!match || /^0+$/.test(match[1]) || /^0+$/.test(match[2])) return {};
+	return { traceparent: value };
+}

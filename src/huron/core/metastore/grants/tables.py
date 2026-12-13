@@ -6,16 +6,49 @@ from sqlalchemy import (
     CheckConstraint,
     Column,
     DateTime,
+    ForeignKey,
     Index,
     Table,
     Text,
     UniqueConstraint,
     Uuid,
+    text,
 )
 
 from huron.core.metastore.tables import metadata
 
-__all__ = ["grants"]
+__all__ = ["grants", "user_grants", "users"]
+
+users = Table(
+    "users",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("issuer", Text, nullable=False),
+    Column("subject", Text, nullable=False),
+    UniqueConstraint("issuer", "subject"),
+)
+
+user_grants = Table(
+    "user_grants",
+    metadata,
+    Column("id", Uuid, primary_key=True, server_default=text("gen_random_uuid()")),
+    Column("organization_id", Uuid, ForeignKey("huron.organizations.id", ondelete="CASCADE")),
+    Column("catalog_id", Uuid, ForeignKey("huron.catalogs.id", ondelete="CASCADE")),
+    Column("role", Text, nullable=False),
+    Column("user_id", Uuid, ForeignKey("huron.users.id"), nullable=False),
+    UniqueConstraint(
+        "organization_id", "catalog_id", "role", "user_id", postgresql_nulls_not_distinct=True
+    ),
+    CheckConstraint(
+        "(num_nonnulls(organization_id, catalog_id) = 0 and role = 'platform_admin')"
+        " or (organization_id is not null and catalog_id is null and role = 'org_admin')"
+        " or (num_nonnulls(organization_id, catalog_id) = 1"
+        " and role in ('catalog_admin', 'contributor', 'reader'))",
+        name="role_scope",
+    ),
+    Index(None, "user_id"),
+    Index(None, "catalog_id"),
+)
 
 grants = Table(
     "grants",

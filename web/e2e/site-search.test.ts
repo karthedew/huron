@@ -20,10 +20,10 @@ test.describe('the single Search workspace', () => {
 		await expect(box.field).toHaveAttribute('maxlength', '200');
 		await box.field.fill('run');
 		await box.field.press('Enter');
-		await expect(page).toHaveURL('/search?q=run');
+		await expect(page).toHaveURL('/search?q=run&organization=helio&type=all');
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { level: 1, name: 'Search' })).toBeVisible();
-		await expect(main.getByRole('combobox', { name: 'Catalog' })).toHaveValue('');
+		await expect(main.getByRole('combobox', { name: 'Object type' })).toHaveValue('all');
 		await expect(siteSearch(page).field).toHaveValue('run');
 	});
 
@@ -49,14 +49,14 @@ test.describe('the single Search workspace', () => {
 		await expect(box.field).toHaveAccessibleName('Search');
 		await box.field.fill('  ocean ');
 		await box.field.press('Enter');
-		await expect(page).toHaveURL('/search?q=ocean');
+		await expect(page).toHaveURL('/search?q=ocean&organization=geo&type=all');
 		await expect(page.getByRole('combobox', { name: 'Organization' })).toHaveValue('geo');
 		await expect(
-			page.getByRole('main').getByRole('region', { name: 'Geoscience', exact: true })
+			page.getByRole('main').getByRole('region', { name: 'Results', exact: true })
 		).toBeVisible();
 		await siteSearch(page).field.fill('   ');
 		await siteSearch(page).field.press('Enter');
-		await expect(page).toHaveURL('/search');
+		await expect(page).toHaveURL('/search?organization=geo&type=all');
 	});
 
 	test('changes organization on the same Search page and preserves the text', async ({ page }) => {
@@ -64,7 +64,7 @@ test.describe('the single Search workspace', () => {
 		await page.goto('/search?organization=geo&q=wind');
 		const main = page.getByRole('main');
 		await main.getByRole('combobox', { name: 'Organization' }).selectOption('helio');
-		await main.getByRole('button', { name: 'Choose organization' }).click();
+		await main.getByRole('button', { name: 'Search', exact: true }).click();
 		await expect(page).toHaveURL(
 			/\/search\?(?:q=wind&organization=helio|organization=helio&q=wind)$/
 		);
@@ -125,6 +125,60 @@ test.describe('on a phone', () => {
 			navigation.getByRole('link', { name: 'Search' }),
 			navigation.getByRole('link', { name: 'Catalog', exact: true })
 		);
-		await expect(page.getByRole('main').getByRole('combobox', { name: 'Catalog' })).toBeVisible();
+		await expect(
+			page.getByRole('main').getByRole('combobox', { name: 'Object type' })
+		).toBeVisible();
 	});
+});
+
+test('keyboard suggestions and full discovery share visible matches', async ({ page }) => {
+	await signIn(page, 'dave', { returnTo: '/orgs/helio' });
+	const box = siteSearch(page);
+	await page.keyboard.press('Control+k');
+	await expect(box.field).toBeFocused();
+	await box.field.fill('solar-wind.ace');
+	await expect(box.form.getByText('Top matches')).toBeVisible();
+	await box.field.press('ArrowDown');
+	await expect(box.form.getByRole('link').first()).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(box.field).toBeFocused();
+	await expect(box.form.getByText('Top matches')).toHaveCount(0);
+	await box.field.fill('wind solar');
+	await expect(box.form.getByText('Top matches')).toBeVisible();
+	await box.form.getByRole('link', { name: 'Search all object types' }).click();
+	const main = page.getByRole('main');
+	await expect(main.getByRole('heading', { name: 'Search' })).toBeVisible();
+	await main.getByLabel('Object type').selectOption('collection');
+	await main.getByRole('combobox', { name: 'Catalog', exact: true }).selectOption('heliophysics');
+	await main.getByLabel('Include drafts').check();
+	await main.getByLabel('Exact text and state filters').check();
+	await expect(main.getByRole('checkbox', { name: 'Draft', exact: true })).toBeChecked();
+	await main.getByLabel('Exact text and state filters').uncheck();
+	await expect(main.getByLabel('Include drafts')).toBeChecked();
+	await main.getByRole('button', { name: 'Search', exact: true }).click();
+	await expect(page).toHaveURL(/catalog=heliophysics/);
+	await expect(
+		main.getByText('heliophysics.solar-wind.ace.mag-l1-draft', { exact: true })
+	).toBeVisible();
+	await main.getByRole('link', { name: 'ACE MAG level 1 (draft)' }).click();
+	await expect(page).toHaveURL(/collections\/solar-wind.ace.mag-l1-draft$/);
+});
+
+test('discovery hides drafts and suggests only visible words for readers', async ({ page }) => {
+	await signIn(page, 'erin', { returnTo: '/search/all?organization=helio&q=solra&drafts=1' });
+	const main = page.getByRole('main');
+	await expect(main.getByRole('link', { name: 'solar', exact: true })).toBeVisible();
+	await main.getByRole('link', { name: 'solar', exact: true }).click();
+	await expect(main.getByText('heliophysics.solar-wind', { exact: true })).toBeVisible();
+	await expect(main.getByLabel('Include drafts')).toHaveCount(0);
+	await expect(main.getByText(/mag-l1-draft/)).toHaveCount(0);
+});
+
+test('opens a platform schema from an organization search', async ({ page }) => {
+	await signIn(page, 'erin', {
+		returnTo: '/search/all?organization=helio&type=schema&q=huron-base'
+	});
+	const main = page.getByRole('main');
+	await main.getByRole('link', { name: 'huron-base v1', exact: true }).click();
+	await expect(main.getByRole('heading', { name: 'huron-base v1', level: 1 })).toBeVisible();
 });

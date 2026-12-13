@@ -5,13 +5,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from huron.core.lake.listing import ListOrder, Position
-from huron.core.lake.namespaces.models import Namespace
+from huron.core.lake.namespaces.models import Namespace, NamespaceView
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Sequence
+
+    from huron.core.lake.catalogs.models import Catalog
 
 
 __all__ = ["PostgresNamespaces"]
@@ -72,15 +74,42 @@ class PostgresNamespaces:
         ordering: ListOrder | None = None,
     ) -> Sequence[Namespace]:
         """Direct children in the requested order."""
-        sorting = ListingSql(ordering or ListOrder(), 3)
+        parent = "parent_id is null" if parent_id is None else "parent_id = $2"
+        values = (catalog_id,) if parent_id is None else (catalog_id, parent_id)
+        sorting = ListingSql(ordering or ListOrder(), len(values) + 1)
         rows = await self._db.fetch(
-            f"select {_COLUMNS} from huron.namespaces where catalog_id = $1"
-            " and parent_id is not distinct from $2" + sorting.clause(),
-            catalog_id,
-            parent_id,
+            f"select {_COLUMNS} from huron.namespaces where catalog_id = $1 and {parent}"
+            + sorting.clause(),
+            *values,
             *sorting.values(after, limit),
         )
         return [Namespace(**row) for row in rows]
+
+    async def views(
+        self, catalog: Catalog, namespaces: Sequence[Namespace], drafts: bool
+    ) -> Sequence[NamespaceView]:
+        """Attach child counts, owner and storage flags in order. Count drafts only if allowed."""
+        if not namespaces:
+            return ()
+        rows = await self._db.fetch(
+            """select o.name, d.id is not null as storage,
+                      (select count(*) from huron.namespaces where parent_id = n.id) as children,
+                      (select count(*) from huron.collections
+                       where namespace_id = n.id and ($3 or state <> 'draft')) as collections
+               from unnest($1::uuid[]) with ordinality as n(id, position)
+               join huron.organizations o on o.id = $2
+               left join huron.directories d on d.id = n.id
+               order by n.position""",
+            [n.id for n in namespaces],
+            catalog.organization_id,
+            drafts,
+        )
+        return tuple(
+            NamespaceView(
+                n, catalog.name, row["name"], row["children"], row["collections"], row["storage"]
+            )
+            for n, row in zip(namespaces, rows, strict=True)
+        )
 
     async def child_counts(self, namespace_id: uuid.UUID) -> tuple[int, int]:
         """``(child namespaces, collections)``."""

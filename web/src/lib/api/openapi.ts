@@ -1,6 +1,12 @@
 // Generated from docs/openapi.json by web/scripts/generate-api-types.mjs — do not edit.
 // Regenerate with `npm run generate:api` after the API contract changes.
 
+/** The authenticated shell and the first page of visible organizations. */
+export interface ApplicationContext {
+	organizations: Page<OrganizationOut>;
+	whoami: WhoAmI;
+}
+
 /** The registry entry to assign to a catalog. */
 export interface AssignIn {
 	/** Format: uuid. */
@@ -27,6 +33,37 @@ export interface AuditOut {
 	organization_id: string | null;
 }
 
+/** A selection of one deployment-approved profile for an empty organization. */
+export interface BindStorage {
+	/** Format: uuid. */
+	organization_id: string;
+	profile: string;
+}
+
+/** Non-secret deployment features. Roles and resource policy still control each action. */
+export interface CapabilitiesOut {
+	authorization_mode: string;
+	collection_files: boolean;
+	group_assignments: boolean;
+	modules: string[];
+	organizations_managed: boolean;
+	user_assignments: boolean;
+}
+
+/** A catalog link within the selected organization. */
+export interface CatalogChoice {
+	display_name: string;
+	name: string;
+}
+
+/** The selected catalog, sibling choices and root folders. */
+export interface CatalogExplorer {
+	catalog: CatalogOut;
+	choices: CatalogChoice[];
+	more_catalogs: boolean;
+	root: ExplorerLevel;
+}
+
 /** A new catalog. */
 export interface CatalogIn {
 	description?: string;
@@ -48,15 +85,30 @@ export interface CatalogOut {
 	namespace_count: number;
 	organization: string;
 	schema: SchemaRefOut;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
+	storage?: boolean;
 	version: number;
+}
+
+/** Editable text fields. Omit a field to preserve it. */
+export interface CatalogPatch {
+	description?: string;
+	display_name?: string;
+}
+
+/** One field or document rule, with bounded values for review. */
+export interface Change {
+	action: string;
+	after: string;
+	before: string;
+	path: string;
 }
 
 /** A new draft collection. */
 export interface CollectionIn {
 	metadata?: Record<string, unknown> | null;
 	name: string;
+	/** Format: uuid. */
+	schema_id?: string | null;
 }
 
 /** A collection. */
@@ -67,51 +119,46 @@ export interface CollectionOut {
 	/** Format: date-time. */
 	created_at: string;
 	created_by: string;
-	file_count: number;
 	id: string;
 	identifier: string;
 	metadata: Record<string, unknown>;
 	name: string;
 	namespace: string;
 	organization: string;
-	path: string | null;
 	problems: ProblemOut[];
 	schema: SchemaRefOut;
+	/** Format: uuid. */
+	schema_id?: string | null;
 	schema_override: Record<string, unknown> | null;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
 	state: string;
+	storage?: string | null;
 	/** Format: date-time. */
 	updated_at: string;
 	version: number;
 }
 
-/** A metadata merge patch and/or a schema override (``null`` clears the override). */
+/** Update metadata, the registry pin, or the inline override. Null clears an assignment. */
 export interface CollectionPatch {
 	metadata?: Record<string, unknown> | null;
+	/** Format: uuid. */
+	schema_id?: string | null;
 	schema_override?: Record<string, unknown> | null;
 }
 
-/** An applied commit. */
-export interface CommitOut {
-	actor: string;
-	adds: number;
-	base_version: number;
-	/** Format: date-time. */
-	created_at: string;
-	host: string;
-	id: string;
-	message: string | null;
-	new_version: number;
-	removes: number;
+/** Version numbers and a bounded record of changes to resolved constraints. */
+export interface Comparison {
+	current: number;
+	items: Change[];
+	previous: number | null;
+	truncated?: boolean;
 }
 
-/** What a successful commit answers; a dry run answers what the commit would make. */
-export interface CommitResultOut {
-	/** The commit's id; null for a dry run. */
-	commit_id: string | null;
-	file_count: number;
-	version: number;
+/** One ranked page and its optional spelling suggestion. */
+export interface DiscoveryOut {
+	drafts_allowed: boolean;
+	items: MatchOut[];
+	next_cursor: string | null;
+	suggestion: string | null;
 }
 
 /** Groups per role on a catalog, inherited ones included. */
@@ -139,15 +186,33 @@ export interface ExchangeOut {
 	token_type?: string;
 }
 
-/** A recorded file. */
+/** A namespace and whether it has visible children. */
+export interface ExplorerFolder {
+	empty: boolean;
+	name: string;
+	path: string;
+}
+
+/** One folder's children, with continuation cursors for ordinary browsing. */
+export interface ExplorerLevel {
+	collections: string[];
+	collections_next: string | null;
+	namespaces: ExplorerFolder[];
+	namespaces_next: string | null;
+}
+
+/** One immediate item on the collection's read-only export. */
 export interface FileOut {
-	commit_id: string;
-	/** Format: date-time. */
-	recorded_at: string;
-	recorded_by: string;
-	rel_path: string;
-	sha256: string;
+	directory: boolean;
+	name: string;
+	readable: boolean;
 	size: number;
+}
+
+/** A bounded page from a live directory. */
+export interface FilesOut {
+	items: FileOut[];
+	next_cursor: string | null;
 }
 
 /** The result of replacing a role's groups. */
@@ -173,6 +238,7 @@ export interface GrantSourcesOut {
 /** The complete set of LDAP groups for one role. */
 export interface GroupsIn {
 	ldap_groups: string[];
+	previous_groups?: string[] | null;
 }
 
 /** The LDAP groups holding one role. */
@@ -185,17 +251,25 @@ export interface HTTPValidationError {
 	detail?: ValidationError[];
 }
 
-/**
- * The liveness answer.
- * 
- * ``organizations_managed`` is whether the service configuration declares the organizations:
- * the CLI then looks for an organization's directory only where its declaration puts it.
- */
+/** Service identity, health and organization configuration mode. */
 export interface Health {
 	instance_id: string;
 	organizations_managed: boolean;
 	status: string;
 	version: string;
+}
+
+/** A single visible search match. */
+export interface MatchOut {
+	catalog: string;
+	excerpt: string;
+	/** Format: uuid. */
+	id: string;
+	kind: string;
+	path: string;
+	reason: string;
+	state: string;
+	title: string;
 }
 
 /** Whether the namespace may hold collections. */
@@ -218,7 +292,6 @@ export interface NamespaceOut {
 	/** Format: date-time. */
 	created_at: string;
 	created_by: string;
-	disk_path: string;
 	id: string;
 	identifier: string;
 	name: string;
@@ -226,9 +299,22 @@ export interface NamespaceOut {
 	organization: string;
 	parent: string;
 	path: string;
-	/** The configured root of the organization's directory; clients join it with the relative path, or use their own mount prefix when it is null. */
-	share_root: string | null;
+	storage?: boolean;
 	version: number;
+}
+
+/** An operation reference and safe instructions for the current user. */
+export interface OperationOut {
+	/** Format: uuid. */
+	catalog_id: string | null;
+	/** Format: uuid. */
+	id: string;
+	kind: string;
+	/** Format: uuid. */
+	organization_id: string;
+	path: string;
+	state: string;
+	writer_group: string;
 }
 
 /**
@@ -261,14 +347,8 @@ export interface OrganizationOut {
 	declared: boolean;
 	description: string;
 	display_name: string;
-	/** The NFS export the configuration names, if any. */
-	export: string | null;
 	id: string;
 	name: string;
-	/** The organization's directory, root/name. */
-	path: string | null;
-	/** The configured parent of the organization's directory. */
-	root: string | null;
 	version: number;
 }
 
@@ -292,6 +372,9 @@ export interface RecomputeOut {
 	incomplete: number;
 }
 
+/** A fixed bundle of privileges granted to LDAP groups. */
+export type Role = 'platform_admin' | 'org_admin' | 'catalog_admin' | 'contributor' | 'reader';
+
 /** One role the caller holds. */
 export interface RoleOut {
 	role: string;
@@ -302,6 +385,8 @@ export interface RoleOut {
 /** A new version of a named schema. */
 export interface SchemaIn {
 	document: Record<string, unknown>;
+	/** Latest reviewed version. Zero starts a new series. */
+	expected_version?: number;
 	/** Format: uuid. */
 	extends_id?: string | null;
 	name: string;
@@ -319,6 +404,16 @@ export interface SchemaOut {
 	organization_id: string | null;
 	scope: string;
 	version: number;
+}
+
+/** Proposed rules, changes and direct references that stay on the latest version. */
+export interface SchemaPreview {
+	catalogs: number;
+	children: number;
+	comparison: Comparison;
+	latest_id: string | null;
+	pins: number;
+	resolved: Record<string, unknown>;
 }
 
 /** A short reference to a registry entry. */
@@ -347,6 +442,14 @@ export type SortField = 'name' | 'created_by' | 'created_at';
 /** The lifecycle state of a collection. */
 export type State = 'draft' | 'active' | 'incomplete';
 
+/** One direct user assignment and where it was granted. */
+export interface UserGrantOut {
+	role: string;
+	scope: string;
+	/** Format: uuid. */
+	user_id: string;
+}
+
 export interface ValidationError {
 	ctx?: Record<string, unknown>;
 	input?: unknown;
@@ -357,8 +460,13 @@ export interface ValidationError {
 
 /** The caller, their groups and their effective roles. */
 export interface WhoAmI {
+	authorization_mode?: string;
 	groups: string[];
 	name: string;
+	organizations_managed?: boolean;
+	raw_profiles?: string[];
 	roles: RoleOut[];
 	subject: string;
+	/** Format: uuid. */
+	user_id?: string | null;
 }

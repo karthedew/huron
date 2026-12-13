@@ -54,7 +54,7 @@ describe('collection CLI', () => {
 			'Select this collection',
 			'Replace the schema override with one that fits the catalog schema',
 			'Remove the schema override',
-			'Add files to this collection'
+			'Assign a registry schema'
 		]);
 		expect(command('Replace the schema override with one that fits the catalog schema')).toBe(
 			'huron --catalog heliophysics set override <override.json> heliophysics.solar-wind.ace.mag-l2-2024'
@@ -75,27 +75,43 @@ describe('collection CLI', () => {
 		);
 	});
 
-	it('shows contributors how to add files to this collection and push them', async () => {
+	it('shows contributors how to pin a registered schema', async () => {
 		await show({ roles: [catalogRole('contributor')] });
-		// The hint selects this collection: `add` and `push` act on the one selected last.
-		expect(command('Add files to this collection')).toBe(
-			'huron --catalog heliophysics checkout heliophysics.solar-wind.ace.mag-l2-2024\n' +
-				'huron --catalog heliophysics add <file>…\n' +
-				'huron --catalog heliophysics push -m "<message>"'
+		expect(command('Assign a registry schema')).toBe(
+			'huron --catalog heliophysics set schema <schema-id> heliophysics.solar-wind.ace.mag-l2-2024'
 		);
 		expect(screen.queryByRole('region', { name: 'Activate this draft' })).toBeNull();
 	});
 
+	it('offers to clear a conflicting pin when there is no inline override', async () => {
+		await show({
+			collection: {
+				...INCOMPATIBLE,
+				schema_id: '0192f2a4-0000-7000-8000-000000000207',
+				schema_override: null
+			},
+			roles: [catalogRole('contributor')]
+		});
+		expect(command('Clear the collection schema pin')).toBe(
+			'huron --catalog heliophysics unset schema heliophysics.solar-wind.ace.mag-l2-2024'
+		);
+		expect(screen.queryByRole('region', { name: 'Remove the schema override' })).toBeNull();
+		expect(
+			screen.queryByRole('region', { name: 'Complete the metadata, then publish it' })
+		).toBeNull();
+	});
+
 	it('shows contributors how to activate a draft and complete its metadata', async () => {
 		await show({
-			collection: { state: 'draft', path: null },
+			collection: { state: 'draft' },
 			roles: [catalogRole('contributor')],
 			problems: [{ field: null, message: "'description' is a required property" }]
 		});
 		expect(hints().map((hint) => hint.querySelector('p')?.textContent)).toEqual([
 			'Select this collection',
 			'Complete the metadata, then publish it',
-			'Activate this draft'
+			'Activate this draft',
+			'Assign a registry schema'
 		]);
 		expect(command('Activate this draft')).toBe(
 			'huron --catalog heliophysics activate collection heliophysics.solar-wind.ace.mag-l2-2024'

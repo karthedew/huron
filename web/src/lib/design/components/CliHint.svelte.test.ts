@@ -4,8 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import CliHint from './CliHint.svelte';
 
 const COMMAND = 'huron create catalog <name> --org helio';
-const READ_ONLY =
-	'This website is read-only; changes are made with the huron CLI on a machine that mounts the share.';
+const READ_ONLY = 'Run this command in a terminal with the huron CLI.';
 
 function withClipboard(writeText: (text: string) => Promise<void>) {
 	Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -114,13 +113,13 @@ describe('CliHint', () => {
 	it("links each command's reference page in the documentation, once each", async () => {
 		withClipboard(() => Promise.resolve());
 		await show(
-			'huron --catalog helio checkout helio.a.b\nhuron --catalog helio add <file>…\nhuron --catalog helio checkout helio.a.c'
+			'huron --catalog helio checkout helio.a.b\nhuron --catalog helio edit meta helio.a.b\nhuron --catalog helio checkout helio.a.c'
 		);
 		const hint = screen.getByRole('region', { name: 'Create a catalog' });
 		const links = within(hint).getAllByRole('link');
 		expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
 			['huron checkout', '/docs/reference/cli/checkout/'],
-			['huron add', '/docs/reference/cli/add/']
+			['huron edit', '/docs/reference/cli/edit/']
 		]);
 		// SvelteKit has no route there: the browser loads the page itself.
 		for (const link of links) expect(link).toHaveAttribute('data-sveltekit-reload');

@@ -66,7 +66,7 @@ test.describe('the catalog search', () => {
 		await expect(search.main.getByRole('combobox', { name: 'Catalog' })).toHaveValue(
 			'heliophysics'
 		);
-		// Searching is a section of its own: the shell marks Search, which leads here.
+		// The shell marks Search as the current section.
 		const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
 		await expect(sidebar.getByRole('link', { name: 'Catalog', exact: true })).not.toHaveAttribute(
 			'aria-current'
@@ -473,36 +473,25 @@ test.describe('the catalog search', () => {
 	test('has the form a search needs', async ({ page }) => {
 		await signIn(page, 'carol');
 		await page.goto(`${HELIOPHYSICS}&q=wind&label=mission%3Dwind`);
-		await expect(searchPage(page).form).toMatchAriaSnapshot(`
-			- search "Catalog search":
-			  - text: Catalog
-			  - combobox "Catalog":
-			    - option "All catalogs in this organization"
-			    - option "Heliophysics" [selected]
-			    - option "Space Weather"
-			  - text: Search text
-			  - searchbox "Search text": wind
-			  - paragraph: Search identifiers, titles and descriptions. Labels filter metadata by exact key=value. Results are sorted by identifier.
-			  - group "Labels":
-			    - text: Labels
-			    - list "Label filters":
-			      - listitem:
-			        - link "Remove filter mission = wind":
-			          - /url: /search?catalog=heliophysics&q=wind
-			          - text: mission = wind
-			    - text: Add a label filter
-			    - textbox "Add a label filter":
-			      - /placeholder: key=value
-			  - group "States":
-			    - text: States
-			    - checkbox "Active" [checked]
-			    - text: Active
-			    - checkbox "Incomplete" [checked]
-			    - text: Incomplete
-			    - checkbox "Draft"
-			    - text: Draft
-			  - button "Search"
-		`);
+		const form = searchPage(page).form;
+		await expect(form.getByRole('searchbox')).toHaveValue('wind');
+		await expect(form.getByLabel('Object type')).toHaveValue('collection');
+		await expect(form.getByLabel('Organization')).toHaveValue('helio');
+		await expect(form.getByRole('combobox', { name: 'Catalog' })).toHaveValue('heliophysics');
+		await expect(form.getByLabel('Exact text and state filters')).toBeChecked();
+		await expect(form.getByRole('link', { name: 'Remove filter mission = wind' })).toHaveAttribute(
+			'href',
+			'/search?catalog=heliophysics&q=wind'
+		);
+		await expect(form.getByRole('group', { name: 'States' })).toMatchAriaSnapshot(`
+- group "States":
+  - checkbox "Active" [checked]
+  - text: Active
+  - checkbox "Incomplete" [checked]
+  - text: Incomplete
+  - checkbox "Draft"
+  - text: Draft
+`);
 	});
 
 	test('works without scripts', async ({ browser }) => {
@@ -512,7 +501,7 @@ test.describe('the catalog search', () => {
 			await signIn(page, 'alice');
 			await page.goto(HELIOPHYSICS);
 			const search = searchPage(page);
-			// As the server writes it: Search leads to this very page, which it says.
+			// All searches use the same route.
 			await expect(
 				page.getByRole('complementary', { name: 'Sidebar' }).getByRole('link', { name: 'Search' })
 			).toHaveAttribute('aria-current', 'page');
@@ -521,7 +510,7 @@ test.describe('the catalog search', () => {
 			await search.submit.click();
 			// The browser's own encoding of the form, which reads as the same search.
 			await expect(page).toHaveURL(
-				'/search?organization=helio&catalog=heliophysics&q=wind&label=level%3Dl2&state=active&state=incomplete'
+				'/search?q=wind&organization=helio&type=collection&catalog=heliophysics&label=level%3Dl2&match=exact&state=active&state=incomplete'
 			);
 			await expect(titles(search.rows)).toHaveText(
 				expectedTitles('heliophysics', { q: 'wind', labels: { level: 'l2' } })

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
@@ -29,6 +31,14 @@ class CompanyIdentity:
     subject: str
     username: str
     display_name: str
+    issuer: str
+    groups: frozenset[str] = frozenset()
+    evidence_expiry: datetime | None = None
+
+    @property
+    def user_id(self) -> uuid.UUID:
+        """A stable Huron account ID for this issuer and subject pair."""
+        return uuid.uuid5(uuid.NAMESPACE_URL, json.dumps([self.issuer, self.subject]))
 
 
 class CompanyTokenVerifier:
@@ -39,10 +49,20 @@ class CompanyTokenVerifier:
     entries that cannot be loaded are ignored.
     """
 
-    def __init__(self, http: httpx.AsyncClient, issuer: str, audience: str, clock: Clock) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        issuer: str,
+        audience: str,
+        clock: Clock,
+        groups_pointer: str | None = None,
+        client_ids: tuple[str, ...] = (),
+    ) -> None:
         self._http = http
         self._issuer = issuer
+        self._groups_pointer = groups_pointer
         self._audience = audience
+        self._client_ids = client_ids
         self._clock = clock
         self._jwks_uri: str | None = None
         self._keys: dict[str, Any] = {}
@@ -68,9 +88,12 @@ class CompanyTokenVerifier:
             )
         except jwt.PyJWTError as error:
             raise TokenInvalid(f"Huron rejected the company token: {error}") from error
+        _check_audience(payload, self._client_ids)
+        if type(payload["exp"]) is not int or payload["exp"] < 0 or payload["exp"] >= 253402300800:
+            raise TokenInvalid("the company token has an invalid expiry")
         if datetime.fromtimestamp(payload["exp"], UTC) + _LEEWAY <= self._clock.now():
             raise TokenInvalid("the company token expired")
-        return _identity(payload)
+        return _identity(payload, self._groups_pointer, self._clock.now())
 
     async def _key(self, kid: str) -> Any:
         if kid not in self._keys and self._may_refresh():
@@ -118,8 +141,52 @@ def _signing_keys(jwks: dict[str, Any]) -> dict[str, Any]:
     return keys
 
 
-def _identity(payload: dict[str, Any]) -> CompanyIdentity:
+def _check_audience(payload: dict[str, Any], clients: tuple[str, ...]) -> None:
+    audience = payload["aud"]
+    recipients = audience if isinstance(audience, list) else [audience]
+    client = payload.get("azp", recipients[0] if len(recipients) == 1 else None)
+    if not client or client not in recipients or (clients and client not in clients):
+        raise TokenInvalid("the company token has a different authorized party")
+
+
+def _identity(payload: dict[str, Any], pointer: str | None, now: datetime) -> CompanyIdentity:
     subject = str(payload["sub"])
     username = str(payload.get("preferred_username") or subject)
     name = str(payload.get("name") or username)
-    return CompanyIdentity(subject, username, name)
+    if pointer is None:
+        return CompanyIdentity(subject, username, name, payload["iss"])
+    groups = _claim_groups(payload, pointer)
+    issued = payload.get("iat")
+    if type(issued) is not int or issued > now.timestamp() + 30:
+        raise TokenInvalid("the group evidence needs a valid issue time")
+    deadline = min(issued + 900, payload["exp"])
+    if deadline <= now.timestamp():
+        raise TokenInvalid("the group evidence expired")
+    return CompanyIdentity(
+        subject, username, name, payload["iss"], groups, datetime.fromtimestamp(deadline, UTC)
+    )
+
+
+def _claim_groups(payload: dict[str, Any], pointer: str) -> frozenset[str]:
+    value: Any = payload
+    for token in pointer.split("/")[1:]:
+        key = token.replace("~1", "/").replace("~0", "~")
+        value = _pointer_child(value, key)
+    if not isinstance(value, list) or len(value) > 512:
+        raise TokenInvalid("the group claim must contain at most 512 groups")
+    if not all(
+        isinstance(group, str) and group.strip() and len(group) <= 255 and "\x00" not in group
+        for group in value
+    ):
+        raise TokenInvalid("the group claim contains an invalid group")
+    return frozenset(value)
+
+
+def _pointer_child(value: Any, key: str) -> Any:
+    if isinstance(value, dict):
+        return value.get(key)
+    if isinstance(value, list) and key.isascii() and key.isdigit() and len(key) < 8:
+        index = int(key)
+        if str(index) == key and index < len(value):
+            return value[index]
+    return None

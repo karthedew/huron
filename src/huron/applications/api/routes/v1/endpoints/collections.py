@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Query, Response, status
 
 from huron.applications.api.authorization import ActorDep
-from huron.applications.api.dependencies import DeclarationsDep, LakeDep, with_share_root
+from huron.applications.api.dependencies import LakeDep
 from huron.applications.api.routes.pagination import Cursor, Limit, Order, Sort
 from huron.applications.api.routes.preconditions import IfMatch, expected_version, set_etag
 from huron.applications.api.routes.v1.schema.admin import AuditOut
@@ -20,7 +20,6 @@ from huron.applications.api.routes.v1.schema.collections import (
 from huron.applications.api.routes.v1.schema.common import Page, page_of
 from huron.core.lake.collections.models import UNSET, CollectionView, Search, State, Update
 from huron.core.lake.listing import ListOrder, SortDirection, SortField
-from huron.core.lake.organizations.declarations import Declarations
 from huron.pkg.errors import Invalid
 
 __all__ = ["router"]
@@ -34,7 +33,6 @@ async def list_collections(
     path: str,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     cursor: Cursor = None,
     limit: Limit = None,
     sort: Sort = SortField.NAME,
@@ -42,7 +40,7 @@ async def list_collections(
 ) -> Page[CollectionOut]:
     """Collections directly in a namespace; drafts only for those who may create them."""
     page = await lake.collections.list(actor, catalog, path, cursor, limit, ListOrder(sort, order))
-    rows = [with_share_root(v.as_dict(), declarations) for v in page.items]
+    rows = [v.as_dict() for v in page.items]
     return page_of(CollectionOut, rows, page.next_cursor)
 
 
@@ -55,12 +53,13 @@ async def create_collection(
     body: CollectionIn,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     response: Response,
 ) -> CollectionOut:
     """Reserve a draft collection in a namespace that allows collections."""
-    view = await lake.collections.create(actor, catalog, path, body.name, body.metadata)
-    return _out(view, response, declarations)
+    view = await lake.collections.create(
+        actor, catalog, path, body.name, body.metadata, body.schema_id
+    )
+    return _out(view, response)
 
 
 @router.get("/catalogs/{catalog}/collections/{name}")
@@ -69,12 +68,11 @@ async def get_collection_by_identifier(
     name: str,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     response: Response,
 ) -> CollectionOut:
     """A collection by its identifier inside the catalog (``namespace.path.name``)."""
     view = await lake.collections.get(actor, identifier=f"{catalog}.{name}")
-    return _out(view, response, declarations)
+    return _out(view, response)
 
 
 @router.get("/catalogs/{catalog}/search")
@@ -82,7 +80,6 @@ async def search_collections(
     catalog: str,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     q: Annotated[str | None, Query(max_length=200)] = None,
     label: Annotated[list[str] | None, Query(description="Repeatable key=value.")] = None,
     state: Annotated[list[State] | None, Query()] = None,
@@ -96,7 +93,7 @@ async def search_collections(
         states=frozenset(state) if state else frozenset({State.ACTIVE, State.INCOMPLETE}),
     )
     page = await lake.collections.search(actor, catalog, query, cursor, limit)
-    rows = [with_share_root(v.as_dict(), declarations) for v in page.items]
+    rows = [v.as_dict() for v in page.items]
     return page_of(CollectionOut, rows, page.next_cursor)
 
 
@@ -105,11 +102,10 @@ async def get_collection(
     collection_id: uuid.UUID,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     response: Response,
 ) -> CollectionOut:
     """One collection."""
-    return _out(await lake.collections.get(actor, collection_id), response, declarations)
+    return _out(await lake.collections.get(actor, collection_id), response)
 
 
 @router.patch("/collections/{collection_id}")
@@ -118,18 +114,18 @@ async def update_collection(
     body: CollectionPatch,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     response: Response,
     if_match: IfMatch = None,
 ) -> CollectionOut:
-    """Merge-patch the metadata and/or set the schema override (``null`` clears it)."""
+    """Update metadata, the registry pin, or the inline override. Null clears an assignment."""
     sent = body.model_fields_set
     update = Update(
         metadata_patch=body.metadata or {} if "metadata" in sent else UNSET,
         schema_override=body.schema_override if "schema_override" in sent else UNSET,
+        schema_id=body.schema_id if "schema_id" in sent else UNSET,
     )
     view = await lake.collections.update(actor, collection_id, expected_version(if_match), update)
-    return _out(view, response, declarations)
+    return _out(view, response)
 
 
 @router.post("/collections/{collection_id}/activate")
@@ -137,13 +133,12 @@ async def activate_collection(
     collection_id: uuid.UUID,
     actor: ActorDep,
     lake: LakeDep,
-    declarations: DeclarationsDep,
     response: Response,
     if_match: IfMatch = None,
 ) -> CollectionOut:
     """Turn a valid draft into an active collection."""
     view = await lake.collections.activate(actor, collection_id, expected_version(if_match))
-    return _out(view, response, declarations)
+    return _out(view, response)
 
 
 @router.delete("/collections/{collection_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -156,7 +151,7 @@ async def delete_collection(
         bool, Query(description="Check the caller may delete it; change nothing.")
     ] = False,
 ) -> None:
-    """Delete a collection that has no recorded files."""
+    """Delete the collection record."""
     await lake.collections.delete(actor, collection_id, expected_version(if_match), dry_run)
 
 
@@ -169,9 +164,9 @@ async def get_collection_schema(
 
 
 @router.get("/collections/{collection_id}/metadata.json")
-async def get_sidecar(collection_id: uuid.UUID, actor: ActorDep, lake: LakeDep) -> Response:
-    """The canonical ``metadata.json`` the CLI writes beside the files."""
-    body = await lake.collections.sidecar(actor, collection_id)
+async def get_metadata_export(collection_id: uuid.UUID, actor: ActorDep, lake: LakeDep) -> Response:
+    """Export the collection metadata as JSON."""
+    body = await lake.collections.metadata_export(actor, collection_id)
     return Response(content=body, media_type="application/json")
 
 
@@ -188,9 +183,9 @@ async def collection_log(
     return page_of(AuditOut, [e.as_dict() for e in page.items], page.next_cursor)
 
 
-def _out(view: CollectionView, response: Response, declarations: Declarations) -> CollectionOut:
+def _out(view: CollectionView, response: Response) -> CollectionOut:
     set_etag(response, view.collection.version)
-    return CollectionOut.model_validate(with_share_root(view.as_dict(), declarations))
+    return CollectionOut.model_validate(view.as_dict())
 
 
 def _label(text: str) -> tuple[str, str]:

@@ -1,9 +1,39 @@
 # Huron
 
-Huron is a datalake for scientific projects. Its Raw lake records which files exist on the Raw volume, who
-owns them and what they mean; PostgreSQL holds current state and ONTAP snapshots are the only history.
+Huron is a metadata catalog for raw scientific collections. PostgreSQL holds catalog records,
+grants, schemas and audit history. The storage owner retains raw bytes and controls access to them.
 
-## Language
+## Current language
+
+- **Organization**: The top-level scope for catalogs and role grants.
+- **Catalog**: A tree of namespaces and collections in one organization. It selects one exact registry version.
+- **Namespace**: A named level in a catalog. It can contain child namespaces and, when enabled, collections.
+- **Collection**: A record describing raw data. Its dotted identifier names its catalog, namespace and collection.
+- **Draft**, **active**, **incomplete**: The states of a collection. Activation requires valid metadata.
+  A new catalog schema can make an active record incomplete. Publishing valid metadata restores it.
+- **Schema pin**: An exact registry version selected for a collection. A pin adds to the catalog's requirements.
+  An inline override can further refine the schema. Publishing another registry version changes neither assignment.
+- **Publish**: Apply a metadata change. The collection revision and audit log record the change.
+- **Account**: The Huron identity of a verified company issuer and subject. Usernames are display and directory attributes.
+- **Grant**: One fixed role assigned to an LDAP group or an account at a permitted scope. Grants combine across scopes.
+  The roles are Platform Admin, Org Admin, Catalog Admin, Contributor and Reader.
+
+See the [implementation plan's metadata-catalog amendment](IMPLEMENTATION_PLAN.md#amendment-2026-12-06-manage-raw-collection-metadata)
+and the [user glossary](docs/user-guide.md#glossary).
+
+## Proposed language for the [management console and data lake](docs/proposals/huron-platform/README.md)
+
+- **Datalake Admin** has full control and visibility across Huron. This is the current Platform Admin role.
+- **Org Contributor** and **Org Reader** cover all catalogs in one organization. A **Catalog Admin** manages one catalog.
+- A **Raw collection** pairs a metadata record with a directory. Contributors can copy data into a draft.
+- The **writer group** is the LDAP group that can write directly to the organization's collection directories.
+- **Activation** makes a draft available to readers. A later metadata problem makes the collection incomplete.
+- An **Icechunk registration** identifies a repository in a Polaris namespace. Icechunk manages the repository contents.
+
+## Historical language
+
+The rest of this file records the earlier raw-volume design discussed in epic #2. Its storage,
+authority and Polaris terms describe that proposal. Use the current language above for epic #28.
 
 ### Raw catalog
 

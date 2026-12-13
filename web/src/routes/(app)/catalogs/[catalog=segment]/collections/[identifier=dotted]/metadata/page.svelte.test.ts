@@ -4,17 +4,17 @@ import type { Collection } from '$api/types';
 import { MAX_ITEMS, metadataView } from '$lib/metadata';
 import { collectionFixture } from '$lib/testing/api-fixtures';
 import { resetAppState } from '$lib/testing/app-state.svelte';
-import { catalogPageData, collectionOf } from '$lib/testing/catalog-data';
+import { catalogPageData, catalogRole, collectionOf } from '$lib/testing/catalog-data';
 import Page from './+page.svelte';
 
 afterEach(resetAppState);
 
-function show(collection: Partial<Collection> = {}, schemaResolved = true) {
+function show(collection: Partial<Collection> = {}, schemaResolved = true, role = 'reader') {
 	const actual = collectionFixture(collection);
 	render(Page, {
 		props: {
 			data: {
-				...catalogPageData(),
+				...catalogPageData({ roles: [catalogRole(role)] }),
 				collection: collectionOf(collection),
 				trail: [],
 				metadata: metadataView(actual.metadata, {
@@ -30,6 +30,13 @@ function show(collection: Partial<Collection> = {}, schemaResolved = true) {
 }
 
 describe('collection Metadata tab', () => {
+	it('keeps the download and leaves both edit links in the header menu', () => {
+		show({}, true, 'contributor');
+		expect(screen.getByRole('link', { name: 'metadata.json' })).toBeInTheDocument();
+		expect(screen.queryByRole('link', { name: 'Edit metadata' })).toBeNull();
+		expect(screen.queryByRole('link', { name: 'Update fields' })).toBeNull();
+	});
+
 	it('shows all schema fields and other fields, including nested content', () => {
 		show({
 			metadata: {
@@ -54,7 +61,7 @@ describe('collection Metadata tab', () => {
 		show({}, false);
 		expect(
 			screen.getByText(
-				"Its schema override no longer fits the catalog's schema, so the fields show by their keys."
+				'The collection and catalog schemas conflict. The fields show by their keys.'
 			)
 		).toBeInTheDocument();
 	});
@@ -78,7 +85,6 @@ describe('collection Metadata tab', () => {
 	it('shows a long draft without offering a metadata file it does not have', () => {
 		show({
 			state: 'draft',
-			path: null,
 			metadata: { keywords: Array.from({ length: MAX_ITEMS + 1 }, (_, index) => `k${index}`) }
 		});
 		expect(screen.getByText('This metadata is too long to show in full here.')).toBeInTheDocument();

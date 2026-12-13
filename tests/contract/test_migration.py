@@ -9,7 +9,16 @@ from pathlib import Path
 import asyncpg
 import pytest
 from alembic import command
+from sqlalchemy.exc import IntegrityError
 
+from huron.core.lake.audit import Action
+from huron.core.lake.bootstrap import build_lake
+from huron.core.metastore.postgres import PostgresStore
+from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
+from huron.pkg.errors import Forbidden
+from tests.contract.suite import catalog, collection, tree
+from tests.support.clock import frozen
+from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, PLATFORM_GROUP, SETTINGS
 from tests.support.postgres import alembic_config, migrated_database, with_database
 
 pytestmark = pytest.mark.contract
@@ -39,6 +48,132 @@ def test_catalog_roles_at_organization_scope_arrive_with_revision_0002(database_
         command.upgrade(alembic_config(url), "head")
         asyncio.run(_grant(url, "organization", organization, "contributor", "writers"))
         assert asyncio.run(_roles(url)) == [("contributor", "writers"), ("org_admin", "admins")]
+
+
+def test_populated_upgrade_preserves_catalog_history_and_detaches_the_inventory(
+    database_url: str,
+) -> None:
+    with migrated_database(
+        with_database(database_url, "postgres"), "0002_organization_catalog_roles"
+    ) as url:
+        collection_id, schema_id = asyncio.run(_legacy_collection(url))
+        command.upgrade(alembic_config(url), "head")
+        asyncio.run(_read_and_delete_upgraded_collection(url, collection_id, schema_id))
+
+
+def test_upgrade_refuses_to_reparent_an_inconsistent_collection(database_url: str) -> None:
+    with migrated_database(with_database(database_url, "postgres"), "0003_metadata_catalog") as url:
+        original = asyncio.run(_cross_catalog_record(url))
+        with pytest.raises(IntegrityError, match="fk_collections_catalog_parent"):
+            command.upgrade(alembic_config(url), "head")
+        assert asyncio.run(_read_membership(url)) == original
+
+
+async def _cross_catalog_record(url: str) -> tuple[uuid.UUID, uuid.UUID]:
+    store = PostgresStore(url)
+    await store.connect()
+    try:
+        org, cat, ns = await tree(store)
+        other = catalog(org, cat.schema_id, "other")
+        async with store.transaction() as tx:
+            await tx.catalogs.insert(other)
+            await tx.collections.insert(collection(other, ns, "legacy"))
+        return other.id, ns.id
+    finally:
+        await store.close()
+
+
+async def _read_membership(url: str) -> tuple[uuid.UUID, uuid.UUID]:
+    db = await asyncpg.connect(url)
+    try:
+        row = await db.fetchrow(
+            "select catalog_id,namespace_id from huron.collections where name='legacy'"
+        )
+        assert row
+        return row["catalog_id"], row["namespace_id"]
+    finally:
+        await db.close()
+
+
+async def _legacy_collection(url: str) -> tuple[uuid.UUID, uuid.UUID]:
+    store = PostgresStore(url)
+    await store.connect()
+    try:
+        _, catalog, namespace = await tree(store)
+        collection_id, commit_id = uuid.uuid4(), uuid.uuid4()
+        async with store.transaction() as tx:
+            await tx.grants.replace(PLATFORM, Role.PLATFORM_ADMIN, [PLATFORM_GROUP], "operator")
+            await tx.grants.replace(
+                Scope.catalog(catalog.id), Role.CONTRIBUTOR, sorted(CONTRIBUTOR.groups), "operator"
+            )
+            await tx.connection.execute(
+                "insert into huron.collections (id,catalog_id,namespace_id,name,identifier,state,"
+                "version,metadata,schema_override,file_count,created_at,created_by,updated_at,activated_at)"
+                " values ($1,$2,$3,'old','heliophysics.solar-wind.old','active',3,"
+                """'{"title":"Original"}','{"type":"object"}',1,now(),'dave',now(),now())""",
+                collection_id,
+                catalog.id,
+                namespace.id,
+            )
+            await tx.connection.execute(
+                "insert into huron.commits values ($1,$2,2,3,1,0,'host','message','dave',now())",
+                commit_id,
+                collection_id,
+            )
+            await tx.connection.execute(
+                "insert into huron.files values"
+                " ($1,'raw.bin','raw.bin',8,repeat('a',64),now(),'dave',$2)",
+                collection_id,
+                commit_id,
+            )
+            await tx.connection.execute(
+                "insert into huron.audit"
+                " (at, actor, action, object_type, object_id, catalog_id, detail)"
+                """ values (now(),'dave','collection.commit','collection',$1,$2,'{"version":3}')""",
+                collection_id,
+                catalog.id,
+            )
+        return collection_id, catalog.schema_id
+    finally:
+        await store.close()
+
+
+async def _read_and_delete_upgraded_collection(
+    url: str, cid: uuid.UUID, schema_id: uuid.UUID
+) -> None:
+    store = PostgresStore(url)
+    await store.connect()
+    lake = build_lake(store, frozen(), SETTINGS)
+    try:
+        view = await lake.collections.get(CONTRIBUTOR, cid)
+        assert (view.schema.id, view.collection.schema_id, view.collection.creator_id) == (
+            schema_id,
+            None,
+            None,
+        )
+        assert view.collection.metadata == {"title": "Original"}
+        assert view.collection.schema_override == {"type": "object"}
+        assert view.collection.created_by == "dave" and view.collection.version == 3
+        assert b'"title":"Original"' in await lake.collections.metadata_export(CONTRIBUTOR, cid)
+        for actor in (CONTRIBUTOR, Actor("dave", "Dave", CONTRIBUTOR.groups)):
+            with pytest.raises(Forbidden):
+                await lake.collections.delete(actor, cid, 3)
+        await lake.collections.delete(PLATFORM_ADMIN, cid, 3)
+        history = await lake.audit.for_catalog(PLATFORM_ADMIN, "heliophysics")
+        assert [e.action for e in history.items] == [
+            Action.COLLECTION_DELETE,
+            Action.COLLECTION_COMMIT,
+        ]
+        assert history.items[1].actor == "dave" and history.items[1].detail == {"version": 3}
+        async with store.transaction() as tx:
+            archived = await tx.connection.fetchrow(
+                "select f.rel_path, f.size, f.sha256, c.message from huron_file_archive.files f"
+                " join huron_file_archive.commits c on c.id=f.commit_id where f.collection_id=$1",
+                cid,
+            )
+            assert archived is not None and tuple(archived) == ("raw.bin", 8, "a" * 64, "message")
+    finally:
+        await store.close()
 
 
 async def _grant(

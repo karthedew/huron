@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sessionStore } from '$lib/server/sessions';
 import {
-	collectionFixture,
+	projection,
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
@@ -68,12 +68,7 @@ const ACE = namespaceFixture({
 describe('GET /catalogs/[catalog]/tree', () => {
 	it("answers a namespace's level as JSON that is never stored", async () => {
 		const { status, headers, body } = await answer('?parent=solar-wind', {
-			'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-				pageFixture([ACE])
-			),
-			'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=50': jsonResponse(
-				pageFixture([collectionFixture({ name: 'x', identifier: 'heliophysics.solar-wind.x' })])
-			)
+			'/catalogs/heliophysics/explorer/solar-wind?limit=50': jsonResponse(projection([ACE], ['x']))
 		});
 		expect(status).toBe(200);
 		expect(headers.get('cache-control')).toBe('private, no-store');
@@ -118,11 +113,7 @@ describe('GET /catalogs/[catalog]/tree', () => {
 	])('turns an API %i %s into a small %i', async (apiStatus, code, status, body) => {
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 		const failed = await answer('?parent=gone', {
-			'/catalogs/heliophysics/namespaces?parent=gone&limit=50': problemResponse(apiStatus, code),
-			'/catalogs/heliophysics/namespaces/gone/collections?limit=50': problemResponse(
-				apiStatus,
-				code
-			)
+			'/catalogs/heliophysics/explorer/gone?limit=50': problemResponse(apiStatus, code)
 		});
 		expect(failed.status).toBe(status);
 		expect(failed.body).toEqual(body);

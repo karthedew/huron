@@ -46,6 +46,14 @@ export default defineConfig({
 			dependencies: ['setup'],
 			workers: 1,
 			use: browser
+		},
+		// Mutations use separate records after the fixture-count assertions have finished.
+		{
+			name: 'management',
+			testMatch: /\.management\.ts$/,
+			dependencies: ['chromium', FAULTS_PROJECT],
+			workers: 1,
+			use: browser
 		}
 	],
 	webServer: [

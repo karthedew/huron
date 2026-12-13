@@ -7,9 +7,9 @@ description: The commands of the Settings panel of huron --help.
 
 The commands `huron --help` lists under **Settings**.
 
-| Command                                 | Description                                                      |
-| --------------------------------------- | ---------------------------------------------------------------- |
-| [`login`](/docs/reference/cli/login/)   | Log in with the institutional identity provider.                 |
-| [`logout`](/docs/reference/cli/logout/) | Delete the stored tokens.                                        |
-| [`whoami`](/docs/reference/cli/whoami/) | Show who you are, your LDAP groups and the roles that they hold. |
-| [`config`](/docs/reference/cli/config/) | Show or change the CLI configuration.                            |
+| Command                                 | Description                                      |
+| --------------------------------------- | ------------------------------------------------ |
+| [`login`](/docs/reference/cli/login/)   | Log in with the institutional identity provider. |
+| [`logout`](/docs/reference/cli/logout/) | Delete the stored tokens.                        |
+| [`whoami`](/docs/reference/cli/whoami/) | Show your account ID, groups and current roles.  |
+| [`config`](/docs/reference/cli/config/) | Show or change the CLI configuration.            |

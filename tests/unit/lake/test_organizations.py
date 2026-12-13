@@ -4,8 +4,9 @@ import pytest
 
 from huron.core.lake.audit import Action
 from huron.core.lake.errors import NameTaken
+from huron.core.lake.lookups import visible_organization_id
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
-from huron.core.security.rbac import GrantInvalid, Role
+from huron.core.security.rbac import Authorizer, GrantInvalid, Role
 from huron.pkg.errors import Forbidden, NotFound
 from huron.pkg.paging import InvalidCursor
 from huron.schema.naming import NamingError
@@ -47,6 +48,20 @@ async def test_names_are_checked_and_unique(world: World) -> None:
     await world.lake.organizations.create(PLATFORM_ADMIN, "helio")
     with pytest.raises(NameTaken):
         await world.lake.organizations.create(PLATFORM_ADMIN, "helio")
+
+
+async def test_discovery_hides_organizations_just_like_full_lookups(seeded: World) -> None:
+    async with seeded.store.transaction(snapshot=True) as tx:
+        authz = Authorizer(tx.grants)
+        org_id = await tx.discovery.organization_id("helio")
+        assert org_id is not None
+        assert await visible_organization_id(authz, READER, "helio", org_id) == org_id
+        assert await tx.discovery.organization_id("missing") is None
+        for candidate in (org_id, None):
+            with pytest.raises(NotFound) as error:
+                await visible_organization_id(authz, STRANGER, "helio", candidate)
+            assert error.value.message == "organization 'helio' not found"
+            assert error.value.context == {"organization": "helio"}
 
 
 async def test_hidden_organizations_are_not_found(seeded: World) -> None:
@@ -148,7 +163,11 @@ async def test_organization_wide_catalog_roles_need_org_admin(seeded: World) -> 
     with pytest.raises(GrantInvalid):
         await lake.grants.set_organization_role(ORG_ADMIN, "helio", Role.READER, [" pad"])
     entries = [e for e in seeded.store.state.audit if e.action is Action.ORGANIZATION_GRANT]
-    assert entries[-1].detail == {"role": "catalog_admin", "ldap_group": "helio-wide-admins"}
+    assert entries[-1].detail == {
+        "role": "catalog_admin",
+        "ldap_group": "helio-wide-admins",
+        "actor_user_id": str(ORG_ADMIN.user_id),
+    }
 
 
 async def test_organization_wide_roles_hold_in_every_catalog_of_the_organization(

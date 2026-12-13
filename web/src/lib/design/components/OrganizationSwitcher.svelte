@@ -5,7 +5,7 @@
 	import { Building2, Check, ChevronsUpDown } from '@lucide/svelte';
 	import { displayName, secondaryName } from '$lib/names';
 	import type { ShellOrganization } from '$lib/organizations';
-	import { readSearch, sharedSearch } from '$lib/search';
+	import { readSearch, sharedSearch, searchParams } from '$lib/search';
 	import { organizationSearchHref } from '$lib/search-links';
 	import { HeaderMenu } from './header-menu.svelte';
 
@@ -47,6 +47,25 @@
 	});
 
 	function href(organization: ShellOrganization): string {
+		if (page.route.id?.startsWith('/(app)/schemas'))
+			return (
+				resolve('/(app)/schemas') + '?' + new URLSearchParams({ organization: organization.name })
+			);
+		if (
+			keptSearch &&
+			page.route.id === '/(app)/search' &&
+			(page.url.searchParams.has('type') || !page.url.search)
+		) {
+			const params = searchParams(keptSearch);
+			params.set('organization', organization.name);
+			const type = page.url.searchParams.get('type') || 'all';
+			if (type && ['all', 'namespace', 'catalog', 'collection', 'schema'].includes(type))
+				params.set('type', type);
+			if (page.url.searchParams.get('drafts') === '1') params.set('drafts', '1');
+			if (type === 'collection' && page.url.searchParams.get('match') === 'exact')
+				params.set('match', 'exact');
+			return resolve('/(app)/search') + '?' + params;
+		}
 		if (keptSearch !== null) return organizationSearchHref(organization.name, keptSearch);
 		const overview = resolve(ORGANIZATION_ROUTE, { org: organization.name });
 		return subRoute === null ? overview : `${overview}${subRoute}`;

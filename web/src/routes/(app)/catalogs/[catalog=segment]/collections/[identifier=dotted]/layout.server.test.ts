@@ -8,7 +8,7 @@ import {
 	fakeApi,
 	jsonResponse,
 	namespaceFixture,
-	pageFixture,
+	projection,
 	problemResponse,
 	type FetchAnswer
 } from '$lib/testing/api-fixtures';
@@ -22,8 +22,7 @@ vi.mock('$env/dynamic/private', () => ({
 		ORIGIN: 'http://localhost:4173',
 		HURON_API_URL: 'http://127.0.0.1:8197',
 		HURON_WEB_OIDC_ISSUER: 'http://127.0.0.1:8199',
-		HURON_WEB_OIDC_CLIENT_ID: 'huron-web',
-		HURON_WEB_MOUNT_PREFIX: '/projects/huron'
+		HURON_WEB_OIDC_CLIENT_ID: 'huron-web'
 	}
 }));
 vi.mock('$app/environment', () => ({
@@ -65,17 +64,9 @@ function collectionEvent(identifier = 'solar-wind.ace.mag-l2-2024') {
 function routes(overrides: Record<string, FetchAnswer> = {}) {
 	const api = fakeApi({
 		[COLLECTION]: jsonResponse(MAG),
-		'/catalogs/heliophysics/namespaces?parent=solar-wind&limit=50': jsonResponse(
-			pageFixture([ACE])
-		),
-		'/catalogs/heliophysics/namespaces/solar-wind/collections?limit=10': jsonResponse(
-			pageFixture([])
-		),
-		'/catalogs/heliophysics/namespaces?parent=solar-wind.ace&limit=50': jsonResponse(
-			pageFixture([])
-		),
-		'/catalogs/heliophysics/namespaces/solar-wind.ace/collections?limit=50': jsonResponse(
-			pageFixture([MAG], 'c2')
+		'/catalogs/heliophysics/explorer/solar-wind?limit=10': jsonResponse(projection([ACE])),
+		'/catalogs/heliophysics/explorer/solar-wind.ace?limit=50': jsonResponse(
+			projection([], [MAG.name], 'c2')
 		),
 		...overrides
 	});
@@ -87,10 +78,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 	it('returns the summary of the collection and the levels on the way to it', async () => {
 		const api = routes();
 		const data = await load(collectionEvent().event);
-		expect(data.collection).toEqual(collectionSummary(MAG, '/projects/huron'));
-		expect(data.collection.sharePath).toBe(
-			'/projects/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-		);
+		expect(data.collection).toEqual(collectionSummary(MAG));
 		expect(data.trail).toEqual([
 			{
 				parent: 'solar-wind',
@@ -109,7 +97,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 				collectionsNext: 'c2'
 			}
 		]);
-		expect(api.calls).toHaveLength(5);
+		expect(api.calls).toHaveLength(3);
 	});
 
 	it('returns page data SvelteKit can send, whatever keys the metadata holds', async () => {
@@ -142,7 +130,7 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(api.calls).toHaveLength(1);
 		find();
-		await vi.waitFor(() => expect(api.calls).toHaveLength(5));
+		await vi.waitFor(() => expect(api.calls).toHaveLength(3));
 		expect((await loaded).trail.map(({ parent }) => parent)).toEqual([
 			'solar-wind',
 			'solar-wind.ace'
@@ -155,21 +143,6 @@ describe('/catalogs/[catalog]/collections/[identifier] layout load', () => {
 		expect(isHttpError(outcome, 404)).toBe(true);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(api.calls).toHaveLength(1);
-	});
-
-	it('gives a draft no share path', async () => {
-		const draft = collectionFixture({ state: 'draft', path: null, activated_at: null });
-		routes({ [COLLECTION]: jsonResponse(draft) });
-		const data = await load(collectionEvent().event);
-		expect(data.collection).toMatchObject({ state: 'draft', sharePath: null, activatedAt: null });
-	});
-
-	it("puts the share path under the organization's root when the API names one", async () => {
-		routes({ [COLLECTION]: jsonResponse(collectionFixture({ share_root: '/data1/huron' })) });
-		const data = await load(collectionEvent().event);
-		expect(data.collection.sharePath).toBe(
-			'/data1/huron/helio/heliophysics/solar-wind/ace/mag-l2-2024'
-		);
 	});
 
 	it('ends the session when the API no longer accepts the token', async () => {

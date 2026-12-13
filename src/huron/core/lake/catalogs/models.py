@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from huron.pkg.canonical import document_sha256
+
 if TYPE_CHECKING:
     import uuid
     from datetime import datetime
@@ -37,6 +39,11 @@ class CatalogView:
     organization: str
     schema: SchemaRef
     namespace_count: int
+    storage: bool = False
+
+    def fingerprint(self) -> str:
+        """Identify this representation, including the immutable ID and revision."""
+        return document_sha256(self.as_dict())
 
     def as_dict(self) -> dict[str, Any]:
         """Render for the API."""
@@ -52,4 +59,5 @@ class CatalogView:
             "created_at": catalog.created_at.isoformat(),
             "created_by": catalog.created_by,
             "namespace_count": self.namespace_count,
+            "storage": self.storage,
         }

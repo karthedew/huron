@@ -1,6 +1,12 @@
 import { expect } from '@playwright/test';
 import { SCHEMAS } from './support/fixture.mjs';
-import { ApiSession, horizontalOverflow, signIn, test } from './support/harness.ts';
+import {
+	ApiSession,
+	organizationSwitcher,
+	horizontalOverflow,
+	signIn,
+	test
+} from './support/harness.ts';
 
 const ORGANIZATION_SCHEMA = SCHEMAS[0];
 
@@ -28,20 +34,31 @@ test('browses organization versions, their resolved fields and their platform pa
 	).toBeVisible();
 	await page.getByRole('link', { name: 'Back to schemas' }).click();
 	await expect(page).toHaveURL('/schemas?organization=');
-	await expect(page.getByRole('heading', { name: 'Platform schemas' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Shared bases' })).toBeVisible();
 });
 
-test('changes schema source with a GET form and explains an empty organization registry', async ({
+test('changes schema source from the toolbar and explains an empty organization registry', async ({
 	page
 }) => {
 	await signIn(page, 'alice');
 	await page.goto('/schemas?organization=helio');
-	await page.getByRole('combobox', { name: 'Schema source' }).selectOption('geo');
-	await page.getByRole('button', { name: 'Browse schemas' }).click();
+	const switcher = organizationSwitcher(page);
+	await switcher.summary.click();
+	await switcher.panel.getByRole('link', { name: /Earth Science/ }).click();
 	await expect(page).toHaveURL('/schemas?organization=geo');
 	await expect(page.getByText('No schema versions have been published here.')).toBeVisible();
-	await page.getByRole('combobox', { name: 'Schema source' }).selectOption('');
-	await page.getByRole('button', { name: 'Browse schemas' }).click();
+	await expect(page.getByRole('link', { name: 'New schema' })).toHaveAttribute(
+		'href',
+		'/manage/schema?org=geo'
+	);
+	const source = page.getByRole('navigation', { name: 'Schema source' });
+	const local = source.getByRole('link', { name: /Earth Science Organization schemas/ });
+	const shared = source.getByRole('link', { name: /Shared bases All organizations/ });
+	await expect(local).toHaveAttribute('aria-current', 'true');
+	await shared.click();
+	await expect(shared).toHaveAttribute('aria-current', 'true');
+	await expect(local).toHaveAttribute('href', '/schemas?organization=geo');
+	await expect(page.getByRole('link', { name: 'New schema' })).toHaveCount(0);
 	await expect(page.getByRole('table', { name: 'Published schema versions' })).toBeVisible();
 });
 
@@ -85,3 +102,45 @@ for (const width of [390, 816, 1440]) {
 		expect(await horizontalOverflow(page)).toBe(0);
 	});
 }
+
+test('filters versions and opens a schema from the explorer on a phone', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await signIn(page, 'erin', { returnTo: '/schemas?organization=helio' });
+	const explorer = page.getByRole('complementary', { name: 'Schema explorer' });
+	await explorer.getByRole('button', { name: 'Explorer' }).click();
+	await expect(explorer.getByRole('link', { name: 'New schema' })).toHaveCount(0);
+	await explorer.getByRole('searchbox').fill('missing');
+	await expect(explorer.getByText('No matches on this page.')).toBeVisible();
+	await explorer.getByRole('searchbox').fill(ORGANIZATION_SCHEMA.name.slice(0, 4));
+	const version = explorer.getByRole('link', {
+		name: 'Open ' + ORGANIZATION_SCHEMA.name + ' version 1'
+	});
+	await version.click();
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+		ORGANIZATION_SCHEMA.name + ' v1'
+	);
+	await explorer.getByRole('button', { name: 'Explorer' }).click();
+	await expect(version).toHaveAttribute('aria-current', 'page');
+});
+
+test('switches the shared version usage list when an organization is selected', async ({
+	page
+}) => {
+	await signIn(page, 'alice', { returnTo: '/schemas?organization=' });
+	await page.getByRole('table').getByRole('link', { name: 'huron-base', exact: true }).click();
+	await expect(page).toHaveURL(/\/schemas\/[0-9a-f-]+$/);
+	const version = new URL(page.url()).pathname;
+	await page.getByRole('link', { name: 'Used by', exact: true }).click();
+	const main = page.getByRole('main');
+	const org = main.getByRole('combobox', { name: 'Organization', exact: true });
+	await expect(main.getByRole('button', { name: 'Show usage' })).toHaveCount(0);
+	for (const [scope, catalog] of [
+		['geo', 'geoscience'],
+		['helio', 'heliophysics']
+	]) {
+		await org.selectOption(scope);
+		await expect(page).toHaveURL(version + '?view=uses&scope=' + scope);
+		await expect(main.getByRole('link', { name: catalog, exact: true })).toBeVisible();
+		await expect(org).toHaveValue(scope);
+	}
+});

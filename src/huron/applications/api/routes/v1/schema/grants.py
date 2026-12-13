@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -14,13 +15,23 @@ __all__ = [
     "GroupsIn",
     "GroupsOut",
     "OrganizationGroupsOut",
+    "UserGrantOut",
 ]
+
+
+class UserGrantOut(BaseModel):
+    """One direct user assignment and where it was granted."""
+
+    scope: str
+    role: str
+    user_id: uuid.UUID
 
 
 class GroupsIn(BaseModel):
     """The complete set of LDAP groups for one role."""
 
     ldap_groups: list[str] = Field(max_length=200)
+    previous_groups: list[str] | None = None
 
 
 class GroupsOut(BaseModel):

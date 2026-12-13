@@ -39,6 +39,14 @@ Replace the web's Polaris/Icechunk/local-account integration with a read-only cl
 4. Search a catalog, or an organization (fan-out over its catalogs), from the header and from search
    pages.
 
+**Accepted amendment (2026-12-06, raw collection metadata).** The web shows catalog records
+independently of raw storage. This supersedes the file, commit, path and mount requirements below,
+including their CLI hints, fixtures, counts and configuration. Account shows the stable account ID.
+Access shows scoped user assignments alongside LDAP groups. The collection tabs are Overview,
+Metadata, Activity, Schema and CLI. Schema identifies the catalog requirement, optional registry
+pin and inline override and shows the effective document. `metadata.json` is a read-only export.
+Activity continues to render historical commit events.
+
 ## 2. Non-goals
 
 - **No writes from the web.** The service mounts nothing (plan D-18/D-19); the CLI creates
@@ -51,6 +59,47 @@ Replace the web's Polaris/Icechunk/local-account integration with a read-only cl
   not installed: report it as not run. Only Chromium exists for Playwright.
 - No CI job and no OpenShift manifests for the web (record as follow-ups). No backend change beyond the
   JWKS fix above. No change to `docs/openapi.json`.
+
+**Accepted amendment (2026-12-12, management clients).** This amendment supersedes the read-only limits in sections 1–4 and 7–8.
+Implement the [editing workflow](proposals/huron-platform/editing.md) through named server form actions.
+Keep API tokens on the server. Validate origin and a session-bound token for each form.
+Only per-request reads may use the cache. Keep write retries off. Require the original version for edits.
+Show conflicts and preserve input. Keep CLI commands available as an alternate workflow.
+Use the [console design](proposals/huron-platform/console.md) for new controls and the workspace shell.
+Test real writes on isolated records. Keep public documentation independent of sessions.
+
+**Accepted amendment (2026-12-12, management forms).** Offer contextual links to create each level of the hierarchy.
+Use the details editor for organization settings. Keep configuration-owned values locked.
+Use named actions on `/manage/[task]` for creation, activation, field patches, policy, schemas and access.
+Bind the form to the session, operation, scope, record ID and original version or group digest.
+Recheck the target and privileges on submission. Require a signed preview for a catalog schema assignment.
+Use the configured grant source. Change direct assignments at their original scope.
+Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
+Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
+
+**Accepted amendment (2026-12-12, account and first visit).** Show deployment features on Account.
+Use the assignment mode for access instructions and let the user copy the account ID.
+Distinguish an empty deployment for administrators from a signed-in user who has no organization grants.
+Offer storage setup before the first catalog when the deployment permits it.
+
+**Accepted amendment (2026-12-12, Raw files).** Allow a platform admin to bind a configured storage profile.
+Expose directory status and authorized retries. Offer file listing and attachment downloads on bound collections only.
+Use the session-bound server client. Stream attachment bytes with no caching and keep all reader credentials in the services.
+
+**Accepted amendment (2026-12-12, schema registry).** Keep links to all published versions.
+Allow exact name filtering and the latest version per name. Compare resolved versions of a schema within one scope.
+List only visible catalog assignments and direct pins. The validation action checks publication rules without writing a version.
+
+**Accepted amendment (2026-12-13, schema authoring).** The editor includes the Huron subset of
+JSON Schema 2020-12 and a required boolean example. Validate schema checks the authored document
+and its parent through the registry. Keep the draft and show up to 50 problems with paths from
+the submitted document and fixed guidance. Only Review version can prepare a publication.
+
+**Accepted amendment (2026-12-12, organization search).** Keep existing collection search links.
+Use `/search` and the authenticated suggestions route for ranked organization results.
+Both use the same API search. Include at most five quick matches. Discard superseded requests.
+Keep the search field usable without scripts. Construct local links from the result type and identifier.
+Limit result titles to 200 characters and excerpts to 300. Keep draft access specific to each catalog.
 
 ## 3. Architecture
 
@@ -1040,6 +1089,25 @@ Raw detail JSON in a disclosure. Timestamps fixed UTC.
   navigation now has seven tabs, using wrapping pills until there is room for a single underlined
   row. Search keeps its query-specific CLI hint alongside search results.
 
+- **Accepted amendment (2026-12-13, administration and settings).** Organization, catalog,
+  namespace and collection headers group the name, copy control and Settings menu above the tabs.
+  Show the menu only when the user can perform an action. Keep the links to the standalone forms
+  for direct visits and browsers without scripts. With scripts, each action opens a dialog on
+  the current page. Use the same server loads, named actions and conflict checks for both paths.
+  Account contains personal settings. Platform administrators can create organizations from the
+  organization lists at `/orgs` and `/` when the service permits it. Admin settings in the main
+  navigation opens `/admin` for platform administrators. It contains Platform access.
+
+- **Accepted amendment (2026-12-13, settings permissions).** Refresh the application context on
+  navigation to reflect role changes. Require a platform grant with a null scope ID for Admin
+  settings, Platform access and organization storage setup. Check permissions on direct visits
+  and again on submission. Show the same grant options in the Access controls and CLI hints.
+  Respect the assignment mode and the groups that the service configuration controls.
+  Show organization Access to platform administrators and users with a role on that organization.
+  For a catalog-only grant, omit the organization Access tab and show the inheritance source as
+  text. Return the API's 403 on a direct visit to the restricted view. These rules update the
+  organization and catalog Access links in the amendment of 2026-10-31.
+
 Login: title "Sign in to Huron", lead "The catalog of raw scientific data on the Huron share.", bullets:
 browse catalogs, namespaces and collections; search metadata across your organization; see who can read
 each catalog; "Read-only — use the huron CLI to create collections and push files." Meta description:
@@ -1515,3 +1583,77 @@ component left unused; all legacy routes (`admin`, `browse`, `polaris`, `setting
   results, CLI hint), switcher keeps search sub-route; unit + e2e; visual QA.
 - **S5 Docs & dev stack** — section 9.
 - **S6 Final review** — multi-lens review of the whole change, fixes, full gate, visual QA.
+
+## Shell, search and account settings
+
+**Accepted amendment (2026-12-12).** This update changes sections 3.9, 4.1 and 5.
+
+- The sidebar and toolbar open `/search`. Suggestions and results use the same discovery API.
+  Users can filter by organization, type, catalog and label. The catalog menu lists up to 50 choices.
+  The search covers all visible catalogs unless the user selects one.
+  The same form offers exact text and state filters when users select Collection.
+  Existing collection URLs keep their exact search behavior. The former `/search/all` route redirects to ranked search.
+  Both modes keep the text, labels and scope when users change the match option.
+- The sidebar uses 36 px rows. A pair of braces identifies schemas throughout the interface.
+  The public documentation matches the toolbar background, height, logo size and desktop search position.
+  It keeps Pagefind and the link to the catalog. It requires no session.
+- Account settings link to profile, appearance, access, service details and the CLI.
+  The toolbar and Appearance share the theme preference for this browser.
+- After a token rejection, both sign-in links request a new login from the identity provider.
+  Other sign-ins retain single sign-on. Huron checks token expiration on every sign-in.
+
+**Accepted amendment (2026-12-13, sidebar sections).** The desktop sidebar groups Catalog,
+Search and Schemas under Workspace. Platform administrators also see Admin with a link to Admin
+settings. The compact desktop rows have a minimum height of 30 px. The phone navigation keeps
+its existing touch targets. Docs and Account stay at the bottom.
+
+## Schema explorer
+
+**Accepted amendment (2026-12-12).** This update changes sections 4.1 and 5.1.
+The registry opens the remembered organization or the first visible organization.
+The toolbar changes the organization without leaving Schemas.
+The in-page explorer groups the current page by name. It opens the selected version on detail pages.
+The filter matches names on the current page. Submit a complete name to search across pages.
+Organization administrators and platform administrators can open New schema for that organization.
+Shared bases remain available for inspection. With no visible organizations, the registry opens the shared bases.
+The migration proposal does not change the registry or the rules for validation.
+
+**Accepted amendment (2026-12-12).** The explorer lists both sources above the filter.
+The organization name comes first. Shared bases come second. A check mark identifies the active source.
+The tree and filter apply to that source. Select a source to clear the filter and open its first page.
+An organization with its own root uses that root for new catalogs and schema publication.
+Shared bases remain available for historical reads.
+
+**Accepted amendment (2026-12-12, publication).** This update changes sections 4 and 5.1.
+The Schema tabs link to the assigned versions. Version history and inheritance have separate links.
+New schema starts an independent base or extends an exact version.
+New version opens `/manage/schema?org=<name>&series=<schema>` with the latest authored document and parent.
+Keep the name fixed and show the proposed number. Direct authors to the CLI above the editor limit of 65,536 characters.
+Use the request's HuronApi for exact JSON reads, preview and publication.
+Review version shows the resolved rules, changes and counts of direct uses of the previous version.
+Bind the review to the draft and the expected latest version. Require a new review after a conflict.
+Only Publish version writes a registry entry. No assignment, pin or child follows a publication automatically.
+New catalogs use the latest local huron-base or the platform default until adoption.
+
+## Shared sessions and compact reads
+
+**Accepted amendment (2026-12-12).** This update changes sections 3.1, 3.3–3.6, 4.1–4.2, 5 and 9.
+
+- The [web settings](../web/README.md#shared-sessions) select memory for one process or Valkey for multiple replicas.
+  Keep opaque session cookies, the 30-second expiry margin and the existing session caps.
+  Shared deployments use a dedicated primary and derive separate keys for OIDC transactions, session encryption and index names.
+  The hook loads each session once. It puts the credential in the request's private client and only user data in locals.
+  Session reads and readiness check write access atomically. A read-only store cannot authorize a stale session.
+  A store outage returns 503 on session reads and logout. Keep the cookie so the user can retry.
+  Replace a previous credential in the same mutation that accepts the new session.
+  An API 401 requires session deletion before the response reaches the browser.
+- The application layout requests `GET /api/v1/context`. Child loads can share its identity and first 500 visible organizations.
+  A write clears these reads. The next request checks access again.
+  The toolbar requests up to five matches from `GET /api/v1/search/suggestions`. Pass the browser's cancellation signal.
+  Ranked search can run alongside the catalog selector request. Existing exact text searches retain their scope and limits.
+- `GET /api/v1/catalogs/{catalog}/explorer` supplies the current catalog, up to 100 sibling choices and up to 50 root folders.
+  Append `/{parent}` for a folder. Each level retains its browse cursors and only the names of visible collections.
+  The web still limits requests to four concurrent levels. One failed folder does not block other folders.
+- Use `/healthz` for liveness and `/readyz` to check the configured session store.
+  The optional `/metrics` route requires a separate bearer secret. It exposes fixed operation names and aggregate counts only.
+  Forward valid version 00 `traceparent` headers to the API. Omit baggage and other client headers.

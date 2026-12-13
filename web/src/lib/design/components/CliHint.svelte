@@ -95,10 +95,7 @@
 	<p role="status" class="m-0 text-xs font-semibold text-brand-strong not-empty:mt-2">
 		{clipboard.status}
 	</p>
-	<p class="mt-2 mb-0 text-xs text-app-muted">
-		This website is read-only; changes are made with the huron CLI on a machine that mounts the
-		share.
-	</p>
+	<p class="mt-2 mb-0 text-xs text-app-muted">Run this command in a terminal with the huron CLI.</p>
 	<!-- The documentation is no route of this app: its links load the page afresh. -->
 	{#if references.length > 0}
 		<p class="mt-1 mb-0 flex flex-wrap items-center gap-x-1.5 text-xs text-app-muted">

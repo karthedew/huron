@@ -1,6 +1,5 @@
 """Edge paths of the CLI: entry point, prompts, recovery and failure branches."""
 
-import json
 import sys
 from pathlib import Path
 
@@ -8,18 +7,10 @@ import httpx
 import pytest
 
 from huron.applications.cli import main as entry
-from huron.applications.cli.client import ApiClient
 from huron.applications.cli.errors import CliError
 from huron.applications.cli.login import Oidc
 from huron.applications.cli.prompts import QuestionaryPrompter
-from huron.applications.cli.state import Stage, StagedAdd, WorkingCopy
-from huron.applications.cli.sync import _recover
-from huron.core.storage import StorageError
-from huron.core.storage.memory import MemoryStorage
 from tests.fakes.issuer import ISSUER, FakeIssuer
-from tests.support.cli import Cli
-from tests.unit.cli.conftest import PREFIX
-from tests.unit.cli.test_collections import BASE_ANSWERS
 
 
 class Answer:
@@ -117,91 +108,3 @@ def test_loopback_failures(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(login, "_LOOPBACK_TIMEOUT", 0.05)
     with pytest.raises(CliError, match="did not answer in time"):
         client.loopback_flow(lambda url: None)
-
-
-def test_recovery_refuses_when_the_files_are_not_recorded() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/files"):
-            return httpx.Response(200, json={"items": [], "next_cursor": None})
-        return httpx.Response(200, json={"version": 9, "file_count": 0})
-
-    api = ApiClient(httpx.Client(transport=httpx.MockTransport(handler)), "http://x")
-    copy = WorkingCopy("id", "c.n.x", 3, "o/c/n/x")
-    stage = Stage([StagedAdd("a", "/a", 1, "f" * 64)])
-    lost = CliError("lost")
-    with pytest.raises(CliError) as raised:
-        _recover(api, copy, stage, lost)
-    assert raised.value is lost
-
-
-@pytest.fixture
-def ready(seeded_cli: Cli) -> Cli:
-    seeded_cli.login_as("carol")
-    seeded_cli.ok(
-        "create", "namespace", "heliophysics.solar-wind.deep", "--parents", "--allow-collections"
-    )
-    seeded_cli.ok("set", "namespace", "heliophysics.solar-wind", "--allow-collections")
-    seeded_cli.login_as("dave")
-    seeded_cli.ok("catalog", "heliophysics")
-    return seeded_cli
-
-
-def test_push_and_status_edge_cases(
-    ready: Cli, share: MemoryStorage, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ready.prompter.answers.extend(BASE_ANSWERS)
-    ready.ok("create", "collection", "solar-wind.draft", "--draft")
-    status = json.loads(ready.ok("-o", "json", "status").stdout)
-    assert status["unrecorded"] == []
-    source = tmp_path / "a.txt"
-    source.write_text("a")
-    ready.ok("add", str(source))
-    assert ready.run("push").exit_code == 6
-    ready.ok("activate", "collection")
-    ready.ok("add", str(source))
-    source.unlink()
-    assert ready.run("push").exit_code == 8
-    source.write_text("a")
-    ready.ok("push")
-    ready.configure(mount_prefix="/elsewhere")
-    assert json.loads(ready.ok("-o", "json", "status").stdout)["unrecorded"] is None
-    ready.configure(mount_prefix=str(PREFIX))
-    ready.ok("rm", "a.txt")
-    target = PREFIX / "helio" / "heliophysics" / "solar-wind" / "draft"
-
-    def refuse(path: Path) -> bool:
-        raise StorageError("busy", {})
-
-    monkeypatch.setattr(share, "remove_file", refuse)
-    assert "warning: busy" in ready.ok("push").stderr
-    monkeypatch.undo()
-    assert share.exists(target / "a.txt")
-
-
-def test_delete_reports_directories_it_cannot_remove(
-    ready: Cli, share: MemoryStorage, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    ready.prompter.answers.extend(BASE_ANSWERS)
-    ready.ok("create", "collection", "solar-wind.deep.run")
-    source = tmp_path / "a.txt"
-    source.write_text("a")
-    ready.ok("add", str(source), "--as", "sub/a.txt")
-    ready.ok("push")
-
-    def refuse(path: Path) -> bool:
-        raise StorageError("busy", {})
-
-    monkeypatch.setattr(share, "remove_directory", refuse)
-    assert ready.run("delete", "collection", "solar-wind.deep.run", "--yes").exit_code == 8
-    monkeypatch.undo()
-    findings = json.loads(
-        ready.run("-o", "json", "adm", "check", "--catalog", "heliophysics").stdout
-    )
-    assert any(f["code"] == "sidecar_stale" for f in findings)
-
-
-def test_org_create_repairs_an_existing_organization(cli: Cli, share: MemoryStorage) -> None:
-    cli.login_as("alice")
-    cli.ok("create", "org", "helio")
-    share.remove_directory(PREFIX / "helio")
-    assert "created:" in cli.ok("create", "org", "helio").stderr

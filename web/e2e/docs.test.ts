@@ -48,11 +48,11 @@ test('every documentation page and asset answers signed out; an unknown one is a
 	expect(bare?.status()).toBe(200);
 	await expect(page).toHaveURL('/docs/');
 
-	await page.goto('/docs/reference/cli/push');
-	await expect(page).toHaveURL('/docs/reference/cli/push/');
-	await expect(page.getByRole('heading', { level: 1, name: 'huron push' })).toBeVisible();
-	await expect(page.getByRole('heading', { name: 'Options' })).toBeVisible();
-	await expect(page.getByRole('cell', { name: '--message, -m' })).toBeVisible();
+	await page.goto('/docs/reference/cli/checkout');
+	await expect(page).toHaveURL('/docs/reference/cli/checkout/');
+	await expect(page.getByRole('heading', { level: 1, name: 'huron checkout' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Arguments' })).toBeVisible();
+	await expect(page.getByRole('cell', { name: 'IDENTIFIER', exact: true })).toBeVisible();
 
 	const missing = await page.goto('/docs/reference/cli/nowhere/');
 	expect(missing?.status()).toBe(404);

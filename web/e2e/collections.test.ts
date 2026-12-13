@@ -2,12 +2,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { drawnLines, expectMarkedCurrent } from './support/cues.ts';
 import {
 	COLLECTIONS,
-	MOUNT_PREFIX,
-	RUN001_FILE_COUNT,
 	collection,
 	collectionIdentifier,
-	fileSha256,
-	recordedFiles,
 	titleOf,
 	type Username
 } from './support/fixture.mjs';
@@ -30,7 +26,6 @@ const MAG = 'heliophysics.solar-wind.ace.mag-l2-2024';
 const DRAFT = 'heliophysics.solar-wind.ace.mag-l1-draft';
 const FLARES = 'space-weather.alerts.flare-list-2024';
 const STORMS = 'space-weather.alerts.storm-count-2024';
-const RUN001 = 'heliophysics.fields.run001';
 const SWE = 'heliophysics.solar-wind.wind.swe-2023';
 const LEAF = 'heliophysics.deep.a.b.c.leaf';
 
@@ -51,10 +46,6 @@ function main(page: Page): Locator {
 
 function metadata(page: Page): Locator {
 	return main(page).getByRole('region', { name: 'Metadata' });
-}
-
-function details(page: Page): Locator {
-	return main(page).getByRole('region', { name: 'Use this collection' });
 }
 
 function tabs(page: Page): Locator {
@@ -83,8 +74,6 @@ test.describe('an active collection', () => {
 		await expect(tabs(page).getByRole('link')).toHaveText([
 			'Overview',
 			'Metadata',
-			`Files${recordedFiles(collection(MAG)).length}`,
-			'Commits',
 			'Activity',
 			'Schema',
 			'CLI'
@@ -148,22 +137,10 @@ test.describe('an active collection', () => {
 		);
 	});
 
-	test('gives its details: share path, files, times, metadata file and record revision', async ({
-		page,
-		context
-	}) => {
+	test('shows timestamps, schema, metadata export and record revision', async ({ page }) => {
 		const { body } = await apiCollection('erin', MAG);
-		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await signIn(page, 'bob');
 		await page.goto(collectionPath(MAG));
-		const aside = details(page);
-		const share = `${MOUNT_PREFIX}/helio/heliophysics/solar-wind/ace/mag-l2-2024`;
-		await expect(definition(aside, 'Share path')).toContainText(share);
-		await aside.getByRole('button', { name: 'Copy share path' }).click();
-		// The aside's own status; the explorer, also in main, has one for its folders.
-		await expect(definition(aside, 'Share path').getByRole('status')).toHaveText('Copied');
-		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(share);
-		await expect(definition(aside, 'Files').getByRole('link')).toHaveText('3 files');
 		const record = main(page)
 			.locator('details')
 			.filter({ has: page.getByText('Record details', { exact: true }) });
@@ -182,112 +159,15 @@ test.describe('an active collection', () => {
 		await expect(record).toContainText('id' in body ? String(body.id) : 'no id');
 	});
 
-	test('lists its files in a scroll region with their sizes, hashes and recording', async ({
-		page
-	}) => {
-		await signIn(page, 'alice');
-		await page.goto(collectionPath(MAG, '/files'));
-		await expect(page).toHaveTitle(`Files · ${titleOf(MAG)} · Huron`);
-		await expect(tabs(page).getByRole('link', { name: /^Files/ })).toHaveAttribute(
-			'aria-current',
-			'page'
-		);
-		const files = recordedFiles(collection(MAG));
-		await expect(
-			main(page).getByText(`${files.length} files recorded, sorted by path.`)
-		).toBeVisible();
-		const region = main(page).getByRole('region', { name: `Files of ${titleOf(MAG)}` });
-		await expect(region).toHaveAttribute('tabindex', '0');
-		const paths = region.getByRole('rowheader');
-		await expect(paths).toHaveText([
-			'data/ace_mag_l2_2024-01.cdf',
-			'data/ace_mag_l2_2024-02.cdf',
-			'RELEASE_NOTES.md'
-		]);
-		const first = region
-			.getByRole('row')
-			.filter({ has: page.getByRole('rowheader', { name: 'data/ace_mag_l2_2024-01.cdf' }) });
-		const size = first.locator('data');
-		await expect(size).toHaveText('48.2 MB');
-		await expect(size).toHaveAttribute('value', '48234496');
-		await expect(size).toHaveAttribute('title', '48,234,496 bytes');
-		const hash = fileSha256(MAG, 'data/ace_mag_l2_2024-01.cdf');
-		await expect(first.locator('summary')).toHaveText(`${hash.slice(0, 12)}…`);
-		await first.locator('summary').click();
-		await expect(first.locator('details')).toContainText(hash);
-		await expect(first).toContainText('by dave');
-	});
-
-	test('keeps paths whole and columns still, and fits beside the explorer', async ({ page }) => {
-		await signIn(page, 'carol');
-		const region = main(page).getByRole('region', { name: `Files of ${titleOf(MAG)}` });
-		const columns = () =>
-			region
-				.locator('thead th')
-				.evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().width));
-		for (const width of [390, 816, 1024, 1440]) {
-			await page.setViewportSize({ width, height: 900 });
-			await page.goto(collectionPath(MAG, '/files'));
-			for (const { relPath } of recordedFiles(collection(MAG))) {
-				const path = region.getByRole('rowheader', { name: relPath, exact: true });
-				expect(await drawnLines(path), `${relPath} at ${width}px`).toEqual([relPath]);
-			}
-			// On a phone the region scrolls; from 816px, also beside the explorer, it has no need to.
-			if (width >= 816) {
-				const sideways = await region.evaluate(
-					(element) => element.scrollWidth - element.clientWidth
-				);
-				expect(sideways, `sideways scroll at ${width}px`).toBe(0);
-			}
-			const closed = await columns();
-			await region.locator('summary').first().click();
-			await expect(region.locator('details').first()).toHaveAttribute('open');
-			expect(await columns(), `columns at ${width}px`).toEqual(closed);
-		}
-	});
-
-	test('lists its commits, newest first, with what each changed', async ({ page }) => {
-		const { body } = await apiCollection('erin', MAG);
-		const id = 'id' in body ? String(body.id) : '';
-		const commits = await (await ApiSession.as('erin')).get(`collections/${id}/commits`);
-		const items =
-			typeof commits.body === 'object' && commits.body !== null && 'items' in commits.body
-				? commits.body.items
-				: [];
-		const latestId =
-			Array.isArray(items) && typeof items[0] === 'object' && items[0] !== null && 'id' in items[0]
-				? String(items[0].id)
-				: '';
-		await signIn(page, 'carol');
-		await page.goto(collectionPath(MAG, '/commits'));
-		const list = main(page)
-			.getByRole('list', { name: `Commits of ${titleOf(MAG)}` })
-			.getByRole('listitem');
-		await expect(list).toHaveCount(2);
-		const [initial, replace] = collection(MAG).commits;
-		await expect(list.first()).toContainText(String(replace.message));
-		await expect(list.first()).toContainText('+1 / −1');
-		await expect(list.first()).toContainText('revision 3 → 4');
-		await expect(list.first()).toContainText(`from ${replace.host}`);
-		await expect(list.first()).toContainText('by dave');
-		await expect(list.last()).toContainText(String(initial.message));
-		await expect(list.last()).toContainText('+3 / −0');
-		await expect(list.last()).toContainText('revision 2 → 3');
-		const short = list.first().getByText(latestId.replaceAll('-', '').slice(-12), { exact: true });
-		await expect(short).toHaveAttribute('title', latestId);
-	});
-
 	test('lists what happened to it, without links back to itself', async ({ page }) => {
 		await signIn(page, 'bob');
 		await page.goto(collectionPath(MAG, '/activity'));
 		const entries = main(page)
 			.getByRole('list', { name: 'Collection activity' })
 			.getByRole('listitem');
-		await expect(entries).toHaveCount(4);
-		await expect(entries.nth(0)).toContainText('Committed files');
-		await expect(entries.nth(0)).toContainText('1 added, 1 removed');
-		await expect(entries.nth(2)).toContainText('Activated (revision 2)');
-		await expect(entries.nth(3)).toContainText('Created a collection');
+		await expect(entries).toHaveCount(2);
+		await expect(entries.nth(0)).toContainText('Activated (revision 2)');
+		await expect(entries.nth(1)).toContainText('Created a collection');
 		await expect(entries.getByRole('link')).toHaveCount(0);
 	});
 
@@ -375,36 +255,23 @@ test.describe('a draft', () => {
 			await expect(header.getByRole('heading', { level: 1 })).toHaveText(titleOf(DRAFT));
 			await expect(main(page).getByText('Draft', { exact: true })).toBeVisible();
 			await expect(main(page)).toContainText(
-				'Reserved, not yet activated: no directory or files on the share; visible to contributors only.'
+				'Only contributors and administrators can see this draft until activation.'
 			);
-			await expect(tabs(page).getByRole('link', { name: 'Files' })).toHaveText('Files');
+			await expect(tabs(page).getByRole('link', { name: 'Files' })).toHaveCount(0);
 			const problems = main(page).getByRole('region', { name: '1 problem in the metadata' });
 			await expect(problems).toContainText("'description' is a required property");
-			await expect(definition(details(page), 'Share path')).toHaveText('No directory yet');
-			await expect(details(page).getByRole('link', { name: 'metadata.json' })).toHaveCount(0);
-			await expect(definition(details(page), 'Files')).toHaveCount(0);
 			await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();
 			const activate = main(page).getByRole('region', { name: 'Activate this draft' });
 			await expect(activate.locator('pre')).toHaveText(
 				`huron --catalog heliophysics activate collection ${DRAFT}`
 			);
 			await expect(
-				main(page).getByRole('region', { name: 'Add files to this collection' })
-			).toHaveCount(0);
+				main(page).getByRole('region', { name: 'Assign a registry schema' }).locator('pre')
+			).toHaveText(`huron --catalog heliophysics set schema <schema-id> ${DRAFT}`);
 			await tabs(page).getByRole('link', { name: 'Metadata', exact: true }).click();
 			await expect(definition(metadata(page), 'Description')).toHaveText('Missing');
 		});
 	}
-
-	test('explains on its files and commits tabs that it has none yet', async ({ page }) => {
-		await signIn(page, 'dave');
-		await page.goto(collectionPath(DRAFT, '/files'));
-		await expect(main(page).getByText(/A draft has no directory on the share/)).toBeVisible();
-		await expect(main(page).getByRole('table')).toHaveCount(0);
-		await page.goto(collectionPath(DRAFT, '/commits'));
-		await expect(main(page).getByText(/nothing has been committed to it yet/)).toBeVisible();
-		expect((await page.request.get(collectionPath(DRAFT, '/metadata.json'))).status()).toBe(404);
-	});
 });
 
 test.describe('an incomplete collection', () => {
@@ -413,7 +280,7 @@ test.describe('an incomplete collection', () => {
 		await page.goto(collectionPath(FLARES));
 		await expect(main(page).getByText('Incomplete', { exact: true })).toBeVisible();
 		await expect(main(page)).toContainText(
-			"The catalog's schema now requires fields this collection lacks. Its files are unaffected."
+			"The catalog's schema now requires fields this collection lacks."
 		);
 		const problems = main(page).getByRole('region', { name: '1 problem in the metadata' });
 		await expect(problems.getByRole('listitem')).toHaveText(["'mission' is a required property"]);
@@ -432,7 +299,7 @@ test.describe('an incomplete collection', () => {
 				`huron --catalog space-weather publish meta ${FLARES}`
 		);
 		await expect(
-			main(page).getByRole('region', { name: 'Add files to this collection' })
+			main(page).getByRole('region', { name: 'Assign a registry schema' })
 		).toBeVisible();
 	});
 });
@@ -446,12 +313,14 @@ test.describe('a collection whose schema override no longer fits', () => {
 		await page.goto(collectionPath(STORMS));
 		await expect(main(page).getByText('Incomplete', { exact: true })).toBeVisible();
 		await expect(main(page)).toContainText(
-			"Its schema override no longer fits the catalog's schema. Its files are unaffected."
+			'The collection and catalog schemas have conflicting requirements.'
 		);
 		await expect(main(page)).not.toContainText("The catalog's schema now requires fields");
-		const problems = main(page).getByRole('region', { name: '1 problem with the schema override' });
+		const problems = main(page).getByRole('region', {
+			name: '1 problem with the collection schema'
+		});
 		await expect(problems).toContainText(
-			'The collection is active again once its schema override is fixed or removed and its metadata is valid.'
+			'A contributor can change the pin or the inline override there.'
 		);
 		await expect(problems.getByRole('listitem')).toHaveCount(1);
 
@@ -464,7 +333,7 @@ test.describe('a collection whose schema override no longer fits', () => {
 		).toHaveText(`huron --catalog space-weather checkout ${STORMS}`);
 		await tabs(page).getByRole('link', { name: 'Metadata', exact: true }).click();
 		await expect(metadata(page)).toContainText(
-			"Its schema override no longer fits the catalog's schema, so the fields show by their keys."
+			'The collection and catalog schemas conflict. The fields show by their keys.'
 		);
 		await expect(definition(metadata(page), 'Mission')).toHaveText('7');
 	});
@@ -488,7 +357,7 @@ test.describe('a collection whose schema override no longer fits', () => {
 			main(page).getByRole('region', { name: 'Complete the metadata, then publish it' })
 		).toHaveCount(0);
 		await expect(
-			main(page).getByRole('region', { name: 'Add files to this collection' })
+			main(page).getByRole('region', { name: 'Assign a registry schema' })
 		).toBeVisible();
 	});
 
@@ -499,7 +368,7 @@ test.describe('a collection whose schema override no longer fits', () => {
 		await page.goto(collectionPath(STORMS, '/schema'));
 		await expect(
 			main(page).getByText(
-				"The override below no longer fits the catalog's schema, so there is no composed schema to show until the override changes."
+				"The assigned schemas cannot be combined. Change the collection's assignment or its inline override."
 			)
 		).toBeVisible();
 		await expect(
@@ -513,102 +382,7 @@ test.describe('a collection whose schema override no longer fits', () => {
 	});
 });
 
-test.describe('the hints of a collection', () => {
-	test('show a reader the share path and how to check it out, and a contributor how to push', async ({
-		page
-	}) => {
-		const regions = (page: Page) =>
-			main(page).getByRole('region', { name: 'With the CLI' }).getByRole('region');
-		await signIn(page, 'erin');
-		await page.goto(collectionPath(MAG));
-		await expect(definition(details(page), 'Share path')).toContainText(
-			`${MOUNT_PREFIX}/helio/heliophysics/solar-wind/ace/mag-l2-2024`
-		);
-		await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();
-		await expect(regions(page)).toHaveCount(1);
-		await expect(
-			main(page).getByRole('region', { name: 'Select this collection' }).locator('pre')
-		).toHaveText(`huron --catalog heliophysics checkout ${MAG}`);
-
-		await logOut(page);
-		await signIn(page, 'dave');
-		await page.goto(collectionPath(MAG));
-		await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();
-		await expect(regions(page)).toHaveCount(2);
-		// `add` and `push` act on the collection checked out last, so the hint checks this one out.
-		await expect(
-			main(page).getByRole('region', { name: 'Add files to this collection' }).locator('pre')
-		).toHaveText(
-			`huron --catalog heliophysics checkout ${MAG}\n` +
-				'huron --catalog heliophysics add <file>…\n' +
-				'huron --catalog heliophysics push -m "<message>"'
-		);
-		await page.goto(collectionPath(LEAF, '/files'));
-		await expect(main(page).getByText('No files yet.')).toBeVisible();
-		await tabs(page).getByRole('link', { name: 'CLI', exact: true }).click();
-		await expect(
-			main(page).getByRole('region', { name: 'Add files to this collection' }).locator('pre')
-		).toHaveText(
-			`huron --catalog heliophysics checkout ${LEAF}\n` +
-				'huron --catalog heliophysics add <file>…\n' +
-				'huron --catalog heliophysics push -m "<message>"'
-		);
-	});
-});
-
-test.describe('a collection of many files', () => {
-	test('pages its files 50 at a time', async ({ page }) => {
-		// Without smooth scrolling no click waits for the page to settle: a long test holds its
-		// session longer, and the web keeps only so many sessions per user.
-		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await signIn(page, 'bob');
-		await page.goto(collectionPath(RUN001, '/files'));
-		await expect(
-			main(page).getByText(`${RUN001_FILE_COUNT} files recorded, sorted by path.`)
-		).toBeVisible();
-		const region = main(page).getByRole('region', { name: `Files of ${titleOf(RUN001)}` });
-		const rows = region.getByRole('rowheader');
-		const pages = main(page).getByRole('navigation', { name: 'File pages' });
-		await expect(rows).toHaveCount(50);
-		await expect(rows.first()).toHaveText('frames/frame-0001.dat');
-		await pages.getByRole('link', { name: 'Next page' }).click();
-		await expect(page).toHaveURL(/\/collections\/fields\.run001\/files\?cursor=/);
-		await expect(rows.first()).toHaveText('frames/frame-0051.dat');
-		await expect(rows).toHaveCount(50);
-		await pages.getByRole('link', { name: 'Next page' }).click();
-		await expect(rows).toHaveCount(RUN001_FILE_COUNT - 100);
-		await expect(rows.last()).toHaveText(`frames/frame-0${RUN001_FILE_COUNT}.dat`);
-		await expect(pages.getByRole('link', { name: 'Next page' })).toHaveCount(0);
-		await pages.getByRole('link', { name: 'First page' }).click();
-		await expect(page).toHaveURL(collectionPath(RUN001, '/files'));
-		await expect(rows.first()).toHaveText('frames/frame-0001.dat');
-	});
-
-	test('starts its files over when a page link expired, and says so', async ({ page }) => {
-		await signIn(page, 'alice');
-		await page.goto(collectionPath(RUN001, '/files?cursor=not-a-cursor'));
-		await expect(page).toHaveURL(collectionPath(RUN001, '/files?notice=page_expired'));
-		await expect(main(page).getByRole('note')).toHaveText(
-			'That page link expired; showing the first page.'
-		);
-		await expect(
-			main(page)
-				.getByRole('region', { name: `Files of ${titleOf(RUN001)}` })
-				.getByRole('rowheader')
-		).toHaveCount(50);
-	});
-
-	test('says its commit has no message', async ({ page }) => {
-		await signIn(page, 'carol');
-		await page.goto(collectionPath(RUN001, '/commits'));
-		const commit = main(page)
-			.getByRole('list', { name: `Commits of ${titleOf(RUN001)}` })
-			.getByRole('listitem');
-		await expect(commit).toHaveCount(1);
-		await expect(commit).toContainText('No message');
-		await expect(commit).toContainText(`+${RUN001_FILE_COUNT} / −0`);
-	});
-
+test.describe('a collection beyond the first page', () => {
 	test('is pinned in the explorer where it lies beyond the first page of its namespace', async ({
 		page
 	}) => {
@@ -654,8 +428,7 @@ test.describe('a deep collection', () => {
 
 	test("marks its section, not the page, on the collection's other tabs", async ({ page }) => {
 		await signIn(page, 'carol');
-		await page.goto(collectionPath(LEAF, '/commits'));
-		await expect(main(page).getByText('No commits yet.')).toBeVisible();
+		await page.goto(collectionPath(LEAF, '/schema'));
 		await expect(
 			page.getByRole('navigation', { name: 'Explorer' }).getByRole('link', { name: 'leaf' })
 		).toHaveAttribute('aria-current', 'true');
@@ -664,8 +437,6 @@ test.describe('a deep collection', () => {
 				.getByRole('navigation', { name: 'Breadcrumb', includeHidden: true })
 				.getByRole('link', { name: 'leaf', includeHidden: true })
 		).not.toHaveAttribute('aria-current');
-		await page.goto(collectionPath(LEAF, '/files'));
-		await expect(main(page).getByText('No files yet.')).toBeVisible();
 	});
 });
 

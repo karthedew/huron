@@ -8,20 +8,19 @@ file and the plan disagree, the plan wins and this file is corrected.
 
 ```text
 src/huron/
-  pkg/             generic code with no Huron vocabulary (errors, paging, hashing, fs, acl)
+  pkg/             generic code with no Huron vocabulary (errors, paging, hashing)
   schema/          JSON Schema documents, validator, naming rules, schema composition
   core/
     security/      broker/ (OIDC exchange, Huron tokens) and rbac/ (roles, privileges, grants)
     lake/          the domain: one subpackage per area (organizations, catalogs, namespaces,
-                   collections, files, schemas, audit)
+                   collections, schemas, audit)
     metastore/     PostgreSQL adapters and in-memory fakes, one subpackage per area
-    storage/       share layout, ACL plans, POSIX storage, drift check (used by the CLI)
   applications/
     api/           FastAPI service; routes/v1/{endpoints,schema}
     cli/           Typer CLI; commands/ holds one module per verb group
 migrations/        Alembic environment and versions
-tests/             unit/ contract/ integration/ acl/ fakes/ support/
-web/               SvelteKit web app, a read-only client of the API (see Frontend: web/ below)
+tests/             unit/ contract/ integration/ fakes/ support/
+web/               SvelteKit web app, a client of the API (see Frontend: web/ below)
 docker/            seed/: the one-shot seed of the Docker application stack
 docker-compose.app.yml   the whole application in Docker (make app); docker-compose.yml is make up
 ```
@@ -31,10 +30,10 @@ docker-compose.app.yml   the whole application in Docker (make app); docker-comp
 Enforced by import-linter (`pyproject.toml`):
 
 - `pkg` imports nothing from `huron`; `schema` imports only `pkg`.
-- `core.security` never imports `core.lake`, `core.metastore`, `core.storage` or `applications`.
-- `core.lake` never imports `core.metastore`, `core.storage` or `applications`.
+- `core.security` never imports `core.lake`, `core.metastore` or `applications`.
+- `core.lake` never imports `core.metastore` or `applications`.
 - Only `applications` import `core.metastore`.
-- The API never imports the CLI or `core.storage`; the CLI never imports the API, the metastore or
+- The API never imports the CLI; the CLI never imports the API, the metastore or
   the broker.
 
 ## Code conventions
@@ -46,7 +45,7 @@ Enforced by import-linter (`pyproject.toml`):
 - Values are frozen dataclasses; pydantic models only at the API and CLI edges. Operations are
   classes with explicit constructor dependencies; no module-level singletons.
 - Ports are `typing.Protocol` classes owned by the package that calls them; adapters live in
-  `core.metastore` and `core.storage`.
+  `core.metastore`.
 - Every domain error subclasses `huron.pkg.errors.HuronError` with a registered `ErrorCode`.
 - The service is async (asyncpg, httpx.AsyncClient); the CLI is synchronous.
 - Docstrings on every public class and function, in plain language.
@@ -60,6 +59,7 @@ Enforced by import-linter (`pyproject.toml`):
 | `src/huron/core/metastore/`, `migrations/` | `postgresql-table-design` |
 | `web/` | `svelte-core-bestpractices`, `svelte-code-writer`, `tailwind-design-system` |
 | Documentation, CLI help and messages, API error messages, web CLI hint titles | `asd-ste100` |
+| Huron GitHub issues, roadmap epics, triage and blockers | [`huron-issues`](.agents/skills/huron-issues/SKILL.md) |
 | `AGENTS.md`, `CLAUDE.md`, skills (load before editing) | `writing-for-agents` |
 
 ## Gate
@@ -96,14 +96,14 @@ integration tier.
 ## Testing standard
 
 - Every public function and class has direct tests: happy path, boundaries, empty inputs, every error.
-- Tests assert behavior, not implementation. Fakes for stores and storage; mocks only at subprocess,
+- Tests assert behavior, not implementation. Fakes for stores; mocks only at subprocess,
   network and clock boundaries.
 - Test names describe behavior and never mention plan task numbers.
 - Shared fixtures live in `tests/support/` and `conftest.py` files.
 
 ## Frontend: `web/`
 
-`web/` is the SvelteKit app (Svelte 5 runes, Tailwind 4, adapter-node): a read-only client of the
+`web/` is the SvelteKit app (Svelte 5 runes, Tailwind 4, adapter-node): a client of the
 API that signs people in with the company IdP and lets them switch organizations, browse and
 search. Paths in this section are repository-relative; npm commands run from `web/`, as
 [web/README.md](web/README.md) describes. Load the skills of the `web/` row in
@@ -126,19 +126,21 @@ and design tokens.
 
 ### The BFF
 
-- The browser talks only to the SvelteKit server. The server keeps each session in its own memory
-  (`web/src/lib/server/sessions.ts`) and calls the API with that session's Huron token, which
-  never leaves the server: `locals.user` holds plain data, `api(event)` is the only way to the
-  token, and no load returns a client, a session or a token.
-- The web is read-only: its API client sends GETs only, apart from the token exchange. Where the
-  signed-in user could change something, a `CliHint` shows the `huron` command.
+- The browser talks only to the SvelteKit server. The server loads the session through
+  `sessionsFor(config)` (`web/src/lib/server/session-provider.ts`). Keep Huron tokens on the
+  server. `locals.user` holds plain data. Use `api(event)` for authenticated requests.
+  No load returns a client, a session or a token.
+- Use named server form actions and the request's `HuronApi` for edits. Follow the
+  [editing workflow](docs/proposals/huron-platform/editing.md) for origin checks, CSRF tokens,
+  version checks and conflicts. Keep writes out of the GET cache and retry loop.
 - The server names and sets its cookies in `web/src/lib/server/cookies.ts`: `huron_session` (an
   opaque id) and `huron_oidc_<state prefix>` (a sealed sign-in in progress). `huron_org` (the
   remembered organization) takes its name and attributes from `web/src/lib/organization-cookie.ts`,
   which both sides import: only the browser writes it, in `afterNavigate`. All three carry
   `Path=/` and `SameSite=Lax`, and on https `Secure` and the `__Host-` prefix.
-- One process holds every session, so a deployment runs one replica or sticky sessions, and a
-  restart or an out-of-memory kill signs everyone out.
+- Use memory for a single process. For replicas and rolling restarts, use
+  [shared sessions](web/README.md#shared-sessions) with the same Valkey primary and secret.
+  If the store fails, return 503 for protected requests and logout. Preserve the cookie for retry.
 - `POST /logout` answers 403 unless `Origin` is the web's own: every sign-out control is a plain
   same-origin form POST, and a proxy in front of the web passes `Origin` through.
 - `/docs` and `/docs/**` are public: `handle` answers them first, from the Starlight build
@@ -219,7 +221,8 @@ these bounds, and reuse them on new pages:
   unmatched twin and no catch-all route: an address no route matches gets the root 404 page.
 - `/search` owns search, with organization/catalog selectors; old scoped search routes redirect there.
   `/schemas` lists registered versions for an organization or the platform; `/schemas/[id=uuid]`
-  shows resolved fields and the authored document. These remain read-only.
+  shows resolved fields and the authored document. Published versions are immutable.
+  Use the named actions in `/manage` to publish a new version or assign one.
 - The organization switcher keeps no query from a catalogs list, and from a search page keeps the
   search as `readSearch` reads it, bounded by `sharedSearch`. The account menu's button reads
   "Sign out", as everywhere else.
@@ -231,7 +234,7 @@ these bounds, and reuse them on new pages:
   links, and `html` keeps `scroll-padding-bottom` (0.75rem, 4.5rem below md), so focus rings show
   whole.
 - In forced colors, controls drawn by a fill have a transparent border, and a sub-navigation
-  underlines its current tab only. Share paths offer a line break after each `/` (`<wbr>`).
+  underlines its current tab only.
   Without a clipboard, `CliHint` shows the code block below its own `@md` and the select-on-focus
   field from `@md`.
 

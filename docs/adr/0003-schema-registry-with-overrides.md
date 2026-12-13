@@ -1,6 +1,7 @@
 # A schema registry, catalog assignment and collection overrides
 
-Status: accepted (2026-10-29)
+Status: extended (2026-12-06). A collection can also pin an exact registry version. Catalog
+requirements still apply, and the collection keeps its inline override. See [Metadata and schemas](../concepts/metadata-and-schemas.md).
 
 ## Context
 

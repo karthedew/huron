@@ -29,17 +29,18 @@ test.describe('the shell', () => {
 		await expect(sidebar).toMatchAriaSnapshot(`
 			- complementary "Sidebar":
 			  - navigation "Primary":
-			    - link "Catalog":
-			      - /url: /orgs/helio
-			    - link "Search":
-			      - /url: /search
-			    - link "Schemas":
-			      - /url: /schemas
+			    - group "Workspace":
+			      - heading "Workspace" [level=2]
+			      - link "Catalog":
+			        - /url: /orgs/helio
+			      - link "Search":
+			        - /url: /search
+			      - link "Schemas":
+			        - /url: /schemas
 			  - link "Docs":
 			    - /url: /docs/
 			  - link "Account":
 			    - /url: /account
-			  - paragraph: Read-only · changes are made with the huron CLI
 		`);
 		await expect(sidebar.getByRole('link', { name: 'Catalog', exact: true })).toHaveAttribute(
 			'aria-current',
@@ -50,6 +51,54 @@ test.describe('the shell', () => {
 			page.getByRole('main').getByRole('heading', { name: 'Heliophysics Division', level: 1 })
 		).toBeVisible();
 	});
+
+	test('platform administrators can open Admin settings and return there from Platform access', async ({
+		page
+	}) => {
+		await signIn(page, 'alice', { returnTo: '/account' });
+		const primary = page.getByRole('navigation', { name: 'Primary' });
+		const admin = primary.getByRole('link', { name: 'Admin settings', exact: true });
+		const section = primary.getByRole('group', { name: 'Admin', exact: true });
+		await expect(section.getByRole('heading', { name: 'Admin', level: 2 })).toBeVisible();
+		await expect(section.getByRole('link', { name: 'Admin settings' })).toBeVisible();
+		await admin.click();
+		await expect(page).toHaveURL('/admin');
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Admin settings');
+		await expect(admin).toHaveAttribute('aria-current', 'page');
+		await page.setViewportSize({ ...VIEWPORTS.desktop, height: 320 });
+		const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+		await expect(sidebar.getByRole('link', { name: 'Account' })).toBeInViewport({ ratio: 1 });
+		await page.setViewportSize(VIEWPORTS.phone);
+		await expect(primary.getByRole('heading')).toHaveCount(0);
+		await expect(admin).toBeVisible();
+		await expect(admin).toHaveAttribute('aria-current', 'page');
+		await page.getByRole('link', { name: 'Platform access', exact: true }).click();
+		await expect(page).toHaveURL((url) => url.pathname === '/manage/access' && !url.search);
+		await expect(page.getByRole('heading', { level: 1 })).toHaveText('Change access');
+		await expect(admin).toHaveAttribute('aria-current', 'true');
+		await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+		await expect(page).toHaveURL('/admin');
+		expect((await page.request.get('/manage/schema')).status()).toBe(200);
+	});
+
+	for (const username of ['bob', 'carol', 'dave', 'erin', 'mallory'] as const) {
+		test(`${username} cannot see or open platform controls`, async ({ page }) => {
+			await signIn(page, username, { returnTo: '/orgs' });
+			await expect(page).toHaveURL('/orgs');
+			await expect(page.getByRole('link', { name: 'New organization' })).toHaveCount(0);
+			const primary = page.getByRole('navigation', { name: 'Primary' });
+			for (const viewport of [VIEWPORTS.desktop, VIEWPORTS.phone]) {
+				await page.setViewportSize(viewport);
+				await expect(primary.getByRole('link', { name: 'Catalog', exact: true })).toBeVisible();
+				await expect(primary.getByRole('group', { name: 'Admin' })).toHaveCount(0);
+				await expect(primary.getByRole('link', { name: 'Admin settings' })).toHaveCount(0);
+			}
+			for (const path of ['/admin', '/manage/access', '/manage/organization', '/manage/schema']) {
+				expect((await page.goto(path))?.status(), path).toBe(403);
+				await expect(page.getByRole('link', { name: 'Platform access' })).toHaveCount(0);
+			}
+		});
+	}
 
 	for (const width of [1180, 1440]) {
 		test(`the sidebar choice persists without moving the toolbar at ${width}px`, async ({
@@ -122,8 +171,10 @@ test.describe('the shell', () => {
 		expect(preview).toEqual({ x: 8, y: 64, width: 208, height: VIEWPORTS.tablet.height - 68 });
 		await expect(control).toHaveAttribute('aria-expanded', 'true');
 		const catalogs = sidebar.getByRole('link', { name: 'Catalog', exact: true });
+		const workspace = sidebar.getByRole('heading', { name: 'Workspace' });
+		expect((await workspace.boundingBox())?.y).toBe(72);
 		const previewLink = await catalogs.boundingBox();
-		expect(previewLink?.y).toBe(72);
+		expect(previewLink).toMatchObject({ y: 92, height: 30 });
 		await catalogs.hover();
 		await expect(sidebar).toBeInViewport();
 		expect(await content.boundingBox()).toEqual(before);
@@ -272,7 +323,6 @@ test.describe('the shell', () => {
 			  - link "Account":
 			    - /url: /account
 			  - button "Sign out"
-			  - paragraph: Read-only · changes are made with the huron CLI
 		`);
 		await account.panel.getByRole('link', { name: 'Account' }).click();
 		await expect(page).toHaveURL('/account');

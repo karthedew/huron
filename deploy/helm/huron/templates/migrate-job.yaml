@@ -19,6 +19,7 @@ spec:
       labels:
         {{- include "huron.selectorLabels" (dict "root" . "component" "migrate") | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       restartPolicy: Never
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -30,9 +31,19 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["alembic", "upgrade", "head"]
           env:
-            {{- include "huron.databaseEnv" . | nindent 12 }}
+            - name: HURON_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default .Values.database.existingSecret .Values.migrate.existingSecret }}
+                  key: {{ .Values.database.key }}
           securityContext:
             {{- include "huron.containerSecurityContext" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
           resources:
             {{- toYaml .Values.migrate.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
 {{- end }}

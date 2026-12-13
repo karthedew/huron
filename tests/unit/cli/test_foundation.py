@@ -13,7 +13,7 @@ from huron.applications.cli.config import Config, config_path
 from huron.applications.cli.errors import ApiError, CliError, ExitCode, exit_code_for
 from huron.applications.cli.identifiers import qualify, resolve_collection, resolve_namespace
 from huron.applications.cli.output import Column, OutputFormat, render, render_one
-from huron.applications.cli.state import Stage, StagedAdd, StateDir, Tokens, WorkingCopy, state_root
+from huron.applications.cli.state import StateDir, Tokens, WorkingCopy, state_root
 from tests.support.cli import Cli
 
 
@@ -50,8 +50,8 @@ def test_interrupts_and_aborts_exit_130(cli: Cli, monkeypatch) -> None:  # type:
 def test_config_show_and_set(cli: Cli) -> None:
     shown = cli.ok("-o", "json", "config", "show")
     assert json.loads(shown.stdout)["api_url"] == "http://huron.test"
-    cli.ok("config", "set", "mount_prefix", "/mnt/share")
-    assert "/mnt/share" in cli.ok("config", "show").stdout
+    cli.ok("config", "set", "issuer", "https://example.org")
+    assert "https://example.org" in cli.ok("config", "show").stdout
     refused = cli.run("config", "set", "nope", "x")
     assert refused.exit_code == 2 and "keys:" in refused.stderr
     assert cli.run("config", "set", "acl_backend", "magic").exit_code == 2
@@ -61,8 +61,8 @@ def test_config_show_and_set(cli: Cli) -> None:
 def test_config_files_and_environment(tmp_path: Path) -> None:
     path = tmp_path / "c.yaml"
     path.write_text("api_url: http://a\nunknown: 1\n")
-    config = Config.load(path, {"HURON_MOUNT_PREFIX": "/m"})
-    assert (config.api_url, config.mount_prefix) == ("http://a", "/m")
+    config = Config.load(path, {"HURON_ISSUER": "https://idp"})
+    assert (config.api_url, config.issuer) == ("http://a", "https://idp")
     path.write_text("- not a mapping\n")
     with pytest.raises(CliError):
         Config.load(path, {})
@@ -83,19 +83,17 @@ def test_state_round_trips_and_guards_tokens(tmp_path: Path) -> None:
         state.read_tokens()
     assert raised.value.exit_code == ExitCode.NOT_LOGGED_IN
     assert state.delete_tokens() is True
-    copy = WorkingCopy("id", "c.n.x", 2, "o/c/n/x")
+    copy = WorkingCopy("id", "c.n.x", 2)
     state.write_copy(copy)
     assert state.read_copy("id") == copy and state.read_copy("other") is None
-    stage = Stage([StagedAdd("a", "/tmp/a", 1)], ["b"])
-    state.write_stage("id", stage)
-    assert state.read_stage("id") == stage and Stage().empty and not stage.empty
+    (state.collection_dir("id") / "copy.json").write_text(
+        '{"collection_id":"id","identifier":"c.n.x","version":2,"path":"o/c/n/x"}'
+    )
+    assert state.read_copy("id") == copy
     state.write_draft("id", {"title": "x"})
     assert state.read_draft("id") == {"title": "x"}
     state.delete_draft("id")
     assert state.read_draft("id") is None
-    with state.locked("id"), pytest.raises(CliError) as busy, state.locked("id"):
-        pass  # pragma: no cover
-    assert busy.value.exit_code == ExitCode.CONFLICT
 
 
 def test_output_formats() -> None:
@@ -140,18 +138,14 @@ def test_api_errors_map_to_exit_codes() -> None:
         "NOT_FOUND": ExitCode.NOT_FOUND,
         "NAME_TAKEN": ExitCode.CONFLICT,
         "CATALOG_NOT_EMPTY": ExitCode.CONFLICT,
-        "BASE_VERSION_CONFLICT": ExitCode.CONFLICT,
         "METADATA_INVALID": ExitCode.VALIDATION,
         "SCHEMA_SCOPE": ExitCode.VALIDATION,
-        "FILE_NOT_RECORDED": ExitCode.VALIDATION,
-        "STORAGE_FAILED": ExitCode.STORAGE,
-        "ACL_FAILED": ExitCode.STORAGE,
         "INTERNAL": ExitCode.FAILED,
     }
     for code, expected in cases.items():
         assert exit_code_for(code, 400) == expected
-    error = ApiError.from_problem(409, {"code": "BASE_VERSION_CONFLICT", "detail": "pull"})
-    assert error.hint == "run `huron pull`"
+    error = ApiError.from_problem(409, {"code": "VERSION_CONFLICT", "detail": "stale"})
+    assert error.hint == "read the current record and retry the change"
     assert ApiError.from_problem(500, {"code": "X"}).message == "HTTP 500"
 
 

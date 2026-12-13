@@ -10,6 +10,7 @@
  * | `HURON_E2E_PROXY_PORT` | 8197    | fault proxy in front of the API (the web's API URL)  |
  * | `HURON_E2E_API_PORT`   | 8198    | Huron API on the memory store                        |
  * | `HURON_E2E_WEB_PORT`   | 4173    | web server under test (`node build/index.js`)        |
+ * | `HURON_E2E_REPLICA_PORT` | 4174  | optional shared-session test proxy                   |
  * | `HURON_DEMO_WEB_PORT`  | 5173    | `vite dev` of `npm run demo`                         |
  *
  * The web serves the documentation from `HURON_E2E_DOCS_DIR`, by default the build of
@@ -21,7 +22,6 @@ import {
 	CLIENT_ID,
 	CLIENT_SECRET,
 	INSTANCE_ID,
-	MOUNT_PREFIX,
 	PLATFORM_ADMIN_GROUP
 } from './fixture.mjs';
 
@@ -61,7 +61,11 @@ export const FAULTS_PROJECT = 'faults';
 export function e2eStack(env) {
 	const ports = backendPorts(env, port(env, 'HURON_E2E_WEB_PORT', 4173));
 	const webOrigin = `http://localhost:${ports.web}`;
-	return stack(ports, webOrigin, [webOrigin], docsDir(env));
+	const webOrigins = [webOrigin];
+	if (env.HURON_TEST_WEB_VALKEY_URL) {
+		webOrigins.push(`http://localhost:${port(env, 'HURON_E2E_REPLICA_PORT', 4174)}`);
+	}
+	return stack(ports, webOrigin, webOrigins, docsDir(env));
 }
 
 /**
@@ -115,8 +119,7 @@ export function webOriginsFrom(env, fallback) {
 /**
  * Every setting of the API, on the memory store, trusting the fake IdP. No configuration file
  * (an empty `HURON_CONFIG_FILE` names none, even when the shell exports one): the API runs with
- * unmanaged organizations, which `seed.mjs` creates, and `share_root` is null throughout, so
- * share paths fall back to `MOUNT_PREFIX`.
+ * unmanaged organizations, which `seed.mjs` creates.
  * @param {Stack} stack
  * @returns {Record<string, string>}
  */
@@ -153,7 +156,9 @@ export function apiCommand(stack) {
 		'--offline',
 		'--no-sync',
 		'uvicorn',
-		'huron.applications.api.main:app',
+		process.env.HURON_E2E_RAW === '1'
+			? 'tests.support.rawserver:app'
+			: 'huron.applications.api.main:app',
 		'--host',
 		LOOPBACK,
 		'--port',
@@ -181,8 +186,11 @@ export function webEnvironment(stack) {
 		HURON_WEB_OIDC_CLIENT_SECRET: CLIENT_SECRET,
 		HURON_WEB_OIDC_SCOPES: 'openid profile email',
 		HURON_WEB_OIDC_LOGOUT: 'true',
-		HURON_WEB_MOUNT_PREFIX: MOUNT_PREFIX,
 		HURON_WEB_API_TIMEOUT_MS: '10000',
+		HURON_WEB_SESSION_PROVIDER: 'memory',
+		HURON_WEB_SESSION_KEY: '',
+		HURON_WEB_SESSION_URL: '',
+		HURON_WEB_METRICS_TOKEN: '',
 		HURON_WEB_DOCS_DIR: stack.docsDir
 	};
 }

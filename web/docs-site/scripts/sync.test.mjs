@@ -161,7 +161,6 @@ test('the concept pages keep their reading order', () => {
 		concepts.map((source) => [source.file, source.slug, source.order]),
 		[
 			['concepts/how-huron-works.md', 'how-huron-works', 1],
-			['concepts/raw-ingest.md', 'raw-ingest', 2],
 			['concepts/search.md', 'search', 3],
 			['concepts/metadata-and-schemas.md', 'metadata-and-schemas', 4],
 			['concepts/access-and-roles.md', 'access-and-roles', 5],
@@ -180,7 +179,6 @@ test('every link from one docs page to another resolves to a site page', async (
 		pages.filter((page) => page.slug.startsWith('concepts/')).map((page) => page.title),
 		[
 			'How Huron works',
-			'How raw ingest works',
 			'How search works',
 			'Metadata and schemas',
 			'Access and roles',

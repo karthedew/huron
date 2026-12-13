@@ -25,7 +25,7 @@ huron describe [OPTIONS] COMMAND [ARGS]...
 | [`huron describe catalog`](#huron-describe-catalog)       | Show one catalog. The default is the current catalog.       |
 | [`huron describe namespace`](#huron-describe-namespace)   | Show one namespace.                                         |
 | [`huron describe collection`](#huron-describe-collection) | Show one collection. The default is the current collection. |
-| [`huron describe schema`](#huron-describe-schema)         | Show one schema entry, or its resolved document.            |
+| [`huron describe schema`](#huron-describe-schema)         | Show a schema version, its document or its changes.         |
 
 ## `huron describe org`
 
@@ -85,7 +85,10 @@ huron describe collection [OPTIONS] [IDENTIFIER]
 
 ## `huron describe schema`
 
-Show one schema entry, or its resolved document.
+Show a schema version, its document or its changes.
+
+To start a new version, save the authored document with
+`huron -o json describe schema ID --authored > schema.json`.
 
 ```text
 huron describe schema [OPTIONS] SCHEMA_ID
@@ -101,4 +104,7 @@ huron describe schema [OPTIONS] SCHEMA_ID
 
 | Option                         | Type    | Default       | Description                                                |
 | ------------------------------ | ------- | ------------- | ---------------------------------------------------------- |
+| `--authored`                   | flag    |               | Show only the original document without inherited rules.   |
 | `--resolved` / `--no-resolved` | boolean | `no-resolved` | Show the schema combined with all schemas that it extends. |
+| `--changes` / `--no-changes`   | boolean | `no-changes`  | Compare with the previous published version.               |
+| `--previous`                   | str     |               | Compare with this schema version ID.                       |

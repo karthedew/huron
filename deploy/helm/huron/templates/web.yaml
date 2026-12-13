@@ -9,7 +9,16 @@ metadata:
     {{- include "huron.labels" . | nindent 4 }}
     app.kubernetes.io/component: web
 spec:
+  {{- if not $web.autoscaling.enabled }}
   replicas: {{ $web.replicaCount }}
+  {{- end }}
+  strategy:
+    {{- if eq $web.sessions.provider "valkey" }}
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+    {{- else }}
+    type: Recreate
+    {{- end }}
   selector:
     matchLabels:
       {{- include "huron.selectorLabels" (dict "root" . "component" "web") | nindent 6 }}
@@ -18,6 +27,7 @@ spec:
       labels:
         {{- include "huron.selectorLabels" (dict "root" . "component" "web") | nindent 8 }}
     spec:
+      {{- include "huron.pod" (dict "root" . "component" "web") | nindent 6 }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -49,15 +59,35 @@ spec:
                   name: {{ . }}
                   key: {{ $web.oidc.secretKey }}
             {{- end }}
-            - name: HURON_WEB_MOUNT_PREFIX
-              value: {{ $web.mountPrefix | quote }}
             - name: HURON_WEB_API_TIMEOUT_MS
               value: {{ $web.apiTimeoutMs | quote }}
+            - name: HURON_WEB_SESSION_PROVIDER
+              value: {{ $web.sessions.provider | quote }}
+            {{- if eq $web.sessions.provider "valkey" }}
+            - name: HURON_WEB_SESSION_TIMEOUT_MS
+              value: {{ $web.sessions.timeoutMs | quote }}
+            {{- range $key := list "HURON_WEB_SESSION_URL" "HURON_WEB_SESSION_KEY" }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "set web.sessions.existingSecret for Valkey sessions" $web.sessions.existingSecret }}
+                  key: {{ $key }}
+            {{- end }}
+            {{- end }}
+            {{- with $web.metricsSecret }}
+            - name: HURON_WEB_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef: {name: {{ . }}, key: HURON_WEB_METRICS_TOKEN}
+            {{- end }}
             {{- with $web.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          readinessProbe:
+          startupProbe:
             httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
             periodSeconds: 10
           livenessProbe:
             httpGet: {path: /healthz, port: http}

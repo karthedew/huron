@@ -29,11 +29,12 @@ def load_all() -> MetaData:
     from huron.core.metastore.audit import tables as _audit  # noqa: F401
     from huron.core.metastore.catalogs import tables as _catalogs  # noqa: F401
     from huron.core.metastore.collections import tables as _collections  # noqa: F401
-    from huron.core.metastore.files import tables as _files  # noqa: F401
     from huron.core.metastore.grants import tables as _grants  # noqa: F401
     from huron.core.metastore.keys import tables as _keys  # noqa: F401
     from huron.core.metastore.namespaces import tables as _namespaces  # noqa: F401
     from huron.core.metastore.organizations import tables as _organizations  # noqa: F401
     from huron.core.metastore.schemas import tables as _schemas  # noqa: F401
+    from huron.core.metastore.search import tables as _search  # noqa: F401
+    from huron.core.metastore.storage import tables as _storage  # noqa: F401
 
     return metadata

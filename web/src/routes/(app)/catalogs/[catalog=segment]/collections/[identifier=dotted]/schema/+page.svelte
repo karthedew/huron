@@ -1,6 +1,10 @@
 <script lang="ts">
+	import ManageLink from '$design/components/ManageLink.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
+
 	import { resolve } from '$app/paths';
 	import SchemaTable from '$design/components/SchemaTable.svelte';
+	import SchemaVersionLink from '$design/components/SchemaVersionLink.svelte';
 	import { identifierInCatalog } from '$lib/explorer';
 	import { pageTitle } from '$lib/title';
 	import type { PageProps } from './$types';
@@ -19,22 +23,39 @@
 
 <svelte:head><title>{pageTitle('Schema', name)}</title></svelte:head>
 
+{#if catalogCapabilities(data.roles, data.catalog, data.organizations).contribute}
+	<div class="mb-4 flex flex-wrap gap-2">
+		<ManageLink
+			task="pin"
+			label="Change schema"
+			catalog={collection.catalog}
+			identifier={identifierInCatalog(collection.identifier)}
+		/>
+		<ManageLink
+			task="override"
+			catalog={collection.catalog}
+			identifier={identifierInCatalog(collection.identifier)}
+		/>
+	</div>{/if}
 <section aria-labelledby="collection-schema">
 	<h2 id="collection-schema" class="m-0 border-0 p-0 text-base font-semibold">
 		Schema <span class="mono font-semibold"
 			>{collection.schema.name} v{collection.schema.version}</span
 		>{#if data.override}{' '}with this collection's override{/if}
 	</h2>
+	<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
+		The catalog requires <SchemaVersionLink schema={data.catalog.schema} />.
+		{#if collection.schemaId}This collection also pins <SchemaVersionLink
+				schema={{ id: collection.schemaId, ...collection.schema }}
+			/>.{/if}
+		{#if data.override}This collection has an inline override.{/if}
+	</p>
 	{#if data.schema}
-		<p class="mt-2 mb-4 max-w-3xl text-sm text-app-muted">
-			What this collection's metadata must satisfy: its catalog's schema, with the schemas it
-			extends{data.override ? ' and the override below' : ''} folded in.
-		</p>
 		<SchemaTable label="Fields of the collection's schema" schema={data.schema} />
 	{:else}
 		<p class="mt-2 mb-0 max-w-3xl text-sm">
-			The override below no longer fits the catalog's schema, so there is no composed schema to show
-			until the override changes.
+			The assigned schemas cannot be combined. Change the collection's assignment or its inline
+			override.
 		</p>
 	{/if}
 </section>

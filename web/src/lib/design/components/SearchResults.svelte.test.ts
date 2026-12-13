@@ -16,7 +16,7 @@ const MAG = searchResult(
 	collectionFixture({
 		id: 'c-mag',
 		identifier: 'heliophysics.solar-wind.ace.mag-l2-2024',
-		file_count: 3,
+
 		updated_at: '2026-10-03T09:00:00+00:00',
 		metadata: {
 			title: 'ACE MAG level 2, 2024',
@@ -30,7 +30,7 @@ const DRAFT = searchResult(
 		id: 'c-draft',
 		identifier: 'heliophysics.solar-wind.ace.mag-l1-draft',
 		state: 'draft',
-		file_count: 0,
+
 		metadata: {}
 	})
 );
@@ -86,7 +86,6 @@ describe('search results', () => {
 		expect(
 			paragraph(row, 'Magnetic field vectors from the ACE magnetometer, 16-second averages.')
 		).toHaveClass('line-clamp-2');
-		expect(row).toHaveTextContent('3 files');
 		const updated = row.querySelector('time');
 		expect(updated).toHaveAttribute('datetime', '2026-10-03T09:00:00.000Z');
 		expect(updated).toHaveTextContent('2026-10-03 09:00 UTC');
@@ -109,7 +108,6 @@ describe('search results', () => {
 		).toHaveAttribute('href', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l1-draft');
 		expect(within(row).getAllByText('heliophysics.solar-wind.ace.mag-l1-draft')).toHaveLength(1);
 		expect(within(row).getByText('Draft')).toBeInTheDocument();
-		expect(row).toHaveTextContent('0 files');
 		expect(within(row).queryByRole('list', { name: 'Labels' })).toBeNull();
 	});
 

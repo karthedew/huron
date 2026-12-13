@@ -2,18 +2,9 @@
 
 ## Prerequisites
 
-- **LDAP groups.** One platform admin group (for example `huron-platform-admins`). For each
-  organization, groups for org admins, catalog admins, contributors and readers. Catalogs that must
-  stay restricted also need groups of their own. Huron grants roles to groups, and LDAP manages the
-  membership. [LDAP groups and roles](#ldap-groups-and-roles) recommends a set.
-- **The share.** One or more NFS exports. Mount each export at the same path on every machine where
-  people run the CLI. The directory of each organization is `<root>/<org>` when the service
-  configuration declares a root, for example `/data1/huron/helio` and `/data1/huron/geo`. Otherwise
-  the directory is under the mount prefix of the CLI (default `/projects/huron/<org>`). The machines must resolve
-  the LDAP groups of the users (sssd), so that the POSIX ACLs apply. Use `getfacl` to check that
-  each export honors POSIX ACLs. If an export does not, set `acl_backend: none` in the CLI
-  configuration of each user. Huron then applies modes only.
-- **A group directory** that answers `GET /users/{username}/groups` with `{"groups": [...]}`.
+- **Identity.** Use a company OIDC provider. For LDAP grants, configure a group directory that
+  answers `GET /users/{username}/groups` with `{"groups": [...]}`. For direct grants alone,
+  omit `group_directory_url`. See [Direct user grants](#direct-user-grants).
 - **An OIDC client** `huron-cli`: public, with the device grant and `http://127.0.0.1` loopback
   redirects enabled. The loopback flow sends PKCE (S256). With Keycloak 26, do not set PKCE as
   required on `huron-cli`. If you do, Keycloak requires PKCE at the device endpoint, and the device
@@ -46,15 +37,77 @@ organizations:
       catalog_admin: [huron-helio-catalog-admins]
       contributor: [huron-helio-contributors]
       reader: [huron-helio-readers]
-    root: /data1/huron
-    export: nfs1.example.org:/export/data1
   - name: geo
     display_name: Geoscience
     groups:
       org_admin: [huron-geo-admins]
       reader: [huron-geo-readers]
-    root: /data1/huron
 ```
+
+### Optional NFS directories and downloads
+
+Leave `raw_profiles` empty for a metadata catalog. Migration `0005_raw_directories` creates an empty queue.
+It changes no files. The API checks every saved binding at startup. Keep the original profile name and volume identity.
+Rollback stops if the queue has any entries, including completed operations.
+
+Add the profile to the common configuration file for the API, owner and reader.
+Give the owner and reader only their own profile and the required common identity settings.
+
+```yaml
+raw_profiles:
+  helio-nfs:
+    filesystem: helio-volume
+    source: nfs.internal:/helio
+    mount: /lake
+    owner_uid: 2100
+    reader_uid: 2101
+    writer_group: helio-contributors
+    writer_gid: 4201
+    reader_url: https://reader-helio.internal
+    reader_secret_env: HURON_READER_HELIO
+```
+
+1. Provide a dedicated NFS filesystem for each organization. Restrict the writable export to trusted clients.
+   Verify the numeric group on the NFS server. Keep root squashing enabled.
+2. Prepare the volume root with UID 2100, GID 4201 and mode `2750`.
+   On the server, create the regular file `.huron-volume` there with UID 0 and mode `0444`.
+   Use the filesystem name followed by one line feed as its entire content. Do not link this file.
+3. Give both service accounts GID 4201. Run each in its own Linux pod without root privileges.
+   Use the exact source and mount point from the configuration.
+   Both mounts require `nodev,nosuid,noexec` and access to the process mount information in `/proc`.
+4. Give the owner a writable mount and the database connection in `HURON_DATABASE_URL`.
+   Run `python -m huron.applications.storage owner helio-nfs`.
+   Use one owner per profile. Verify that the export supports the exclusive lock on `.huron-owner`.
+   Stop the old owner and revoke its write access before failover.
+5. Give the reader a read-only export and mount. Block its access to writable exports.
+   Give it no database credentials. Run `python -m huron.applications.storage reader helio-nfs`.
+   Proxy the private HTTPS address to `127.0.0.1:8091`. Allow only the API to reach this proxy.
+   Disable proxy caching, compression and logging of credentials.
+6. Set `HURON_READER_HELIO` on the reader and API only. Use a unique random secret of 32 to 256 base64url characters without padding.
+   The API and web require no mount. Set `HURON_CONFIG_FILE` for each Python service.
+7. As a Platform Admin, open **Storage** on an empty organization and select **Bind profile**.
+   The CLI equivalent is `huron adm bind-storage helio helio-nfs`. This binding is permanent.
+   Existing catalogs require a separate migration. Huron never adopts existing directories.
+
+In group mode, grant the contributor role to `helio-contributors` in `helio`. In internal mode, assign Huron accounts separately.
+The directory team controls writer membership in both cases.
+Remove both grants and LDAP membership when access ends. Check cached credentials, group lists and open handles.
+
+#### Check a directory
+
+Run `huron get storage UUID` with the resource ID. Wait for **Ready** before creating a child or activating a collection.
+The owner sets mode `2750` on structural directories and `2770` on collection roots, including drafts.
+The API records the operation in the same transaction as the new resource.
+
+For **Blocked**, check the export, mount options, service identities, ownership and protected receipts at the volume root.
+Keep each `.huron-UUID` receipt with the filesystem backup. Never fabricate a receipt or recursively change permissions.
+After review, an administrator can run `huron adm retry-storage UUID`.
+An interrupted operation can resume only if the directory and receipt agree or neither exists.
+Huron blocks deletion of all reserved resources. There is no automatic retirement or periodic permission repair.
+
+Before production use, test on a disposable export with two contributors, a reader and an unrelated account.
+Check group inheritance, direct draft copies, denied parent writes, denied draft reads and downloads after activation.
+Test mount loss, worker restart, private files, name collisions and failover. Keep NFS audit logs for direct writes.
 
 ### Declared organizations
 
@@ -67,11 +120,9 @@ fields:
 - `display_name` and `description`: optional.
 - `groups`: optional. The LDAP groups of each organization-wide role (see
   [LDAP groups and roles](#ldap-groups-and-roles)).
-- `root`: optional. An absolute path. The directory of the organization is always `<root>/<name>`.
-- `export`: optional. The NFS source, which the hints of the CLI show.
+- Older configurations can include `root` and `export`. The service ignores these storage settings.
 
-An organization without `root` is at `<mount_prefix>/<name>`, where the `mount_prefix` of the CLI
-points. In an emergency, `HURON_ORGANIZATIONS`, a JSON list, replaces the list of the file.
+`HURON_ORGANIZATIONS`, a JSON list, replaces the list in the file.
 
 At every start, the service makes the database agree with the configuration. It holds a lock, so
 replicas that start together take turns. The service then does these steps, with the usual audit
@@ -88,24 +139,12 @@ The service never deletes an organization. When you delete an organization from 
 the service logs a warning at startup, with the catalog count of the organization. The organization
 stays in the database. Its catalogs, grants and metadata stay usable through the API and the web.
 
-But the CLI cannot find the directory any more. The root came from the configuration, so the CLI no
-longer knows where the directory is. It looks for the directory under the mount prefix only. Thus,
-after you delete a rooted organization from the configuration, the CLI cannot find its directory.
-It finds the directory again when you declare the organization again with the same root. That declaration restores everything.
-
 To retire an organization, do these steps:
 
 1. Empty the organization while it is still declared: delete its collections, namespaces and
    catalogs.
 2. Delete its entry from the configuration.
-3. Run `huron delete org`. The old directory stays for the storage admin.
-
-For an organization that the configuration no longer declares:
-
-- `huron adm verify-mounts` shows it as `undeclared`, which is not a failure.
-- `huron get orgs` marks its path `(undeclared)`.
-- `huron adm check` reports `org_undeclared` (a warning), unless the mount prefix is a marked share
-  that holds the organization.
+3. Restart the service. Run `huron delete org <name>`.
 
 In managed mode, the API refuses these requests:
 
@@ -123,7 +162,6 @@ Without an `organizations` key, the service is in unmanaged mode:
 - Platform admins grant Org Admins with `huron adm grant org_admin <group> --org <org>`.
 - Org Admins grant the organization-wide catalog roles with
   `huron adm grant <role> <group> --org <org>`.
-- Every organization is under the mount prefix.
 
 ### LDAP groups and roles
 
@@ -144,10 +182,6 @@ exist and to the catalogs that people create later. A grant on one catalog
 exclude an inherited group. `huron get grants --catalog <catalog>` shows each group with its source:
 `platform`, `organization <org>` or `catalog`.
 
-The ACLs of the catalog directories name the inherited groups too. Thus, after you change `groups`
-and roll out the change, the owners of the directories must run
-`huron adm apply-acl <catalog> --recursive` for each catalog of the organization.
-
 The recommended set is one group for each role and organization, plus the group of the platform:
 
 | Group | Role |
@@ -167,13 +201,8 @@ organizations:
       catalog_admin: [huron-helio-catalog-admins]
       contributor: [huron-helio-contributors]
       reader: [huron-helio-readers]
-    root: /data1/huron
 ```
 
-- **POSIX groups.** Make each group a POSIX group with a `gidNumber`. Every machine that runs the
-  CLI must resolve it through sssd. The ACL entries of the directories name these groups, and
-  `setfacl` fails on a group that the machine cannot resolve. `getent group huron-helio-readers`
-  must answer on these machines.
 - **Nested groups.** Use them only if the group directory (`group_directory_url`) returns them
   flattened, as the effective groups of the user. Huron matches the group names that it gets
   literally. It does not expand a group in a group.
@@ -192,61 +221,73 @@ organization. A Platform Admin grants `org_admin`. An Org Admin or a Platform Ad
 catalog roles. An organization-wide Catalog Admin administers each catalog of the organization,
 together with its member grants. But that Catalog Admin does not grant organization-wide roles.
 
-### Adding an organization
+### Check enabled features
 
-1. Make sure that the export is mounted at its root on every machine that runs the CLI.
-2. Add the entry under `organizations` (the Helm value `config`, or `huron.yaml` in the kustomize
-   base). Then roll out the change with `helm upgrade` or `oc apply -k deploy/openshift`. The chart
-   restarts the API when the configuration changes.
-3. As the storage admin, on a machine with the mount, logged in as a platform admin:
+Use `huron get capabilities` or the authenticated `GET /api/v1/capabilities` endpoint.
+The response lists available modules and assignment sources. It contains no profile names, service addresses or credentials.
+The `collection_files` field indicates that you configured storage. Check the operation for each directory separately.
 
-   ```bash
-   huron adm provision-orgs --org geo --dry-run   # what it would do
-   huron adm provision-orgs --org geo
-   huron adm verify-mounts
-   ```
+### Choose one assignment source
 
-`provision-orgs` requires that the root exists. It never creates a root. It does these steps:
+Company OIDC handles sign-in in each mode. Keep the issuer and audience settings.
+Use one of these configurations to select the source of roles. Remove `group_directory_url` in either mode.
 
-1. It creates `<root>/<org>` with mode 2771.
-2. It applies the ACL of the organization: the platform group and the Org Admin groups. With
-   `acl_backend: none`, it applies modes only.
-3. It writes the marker `<root>/<org>/.huron`, which names the `HURON_INSTANCE_ID` of the service
-   and the organization.
-
-`provision-orgs` is idempotent. It refuses to overwrite a marker that names another instance or
-another organization. Without `--org`, it provisions every declared organization. Sometimes only
-`root` may write to the root. Then `huron adm provision-orgs --emit-script > provision.sh` prints
-the same `mkdir`, `chmod`, `chgrp`, `setfacl` and marker steps as a shell script to run as root.
-
-The CLI refuses to touch the directory of an organization unless its marker names the instance id
-of the service and the organization. Thus the CLI cannot write into an export in these cases:
-
-- The CLI points at a test service.
-- The export is mounted at the root of another organization.
-
-`huron adm verify-mounts` shows the `PATH` and `STATE` of each organization. The state is `ok`,
-`missing`, `no marker`, `wrong instance` or `wrong org`. The command exits 1 when a state is not
-`ok`. An organization that the configuration no longer declares shows `undeclared`, and it does not
-make the command fail.
-
-Org Admins then create catalogs as before. Huron never deletes an organization directory that has a
-root, also on `huron delete org`.
-
-### The mount prefix, for organizations without a root
-
-Organizations that are neither declared nor rooted are under the mount prefix. In unmanaged mode,
-this applies to every organization. Mark the mount prefix one time, as a user that owns the prefix
-(or as root):
-
-```bash
-scripts/init-root.sh /projects/huron huron-platform-admins https://huron.apps.example.org <instance-uuid>
+```yaml
+authorization_mode: oidc_groups
+company_client_ids: [huron-web, huron-cli]
+groups_pointer: /company/groups
+platform_admin_group: huron-platform-admins
 ```
 
-The script sets mode 2771 and the platform admin ACL, and writes `/projects/huron/.huron`. The CLI
-checks the `instance_id` of that marker in the same way. `huron adm provision-orgs` provisions a
-declared organization without a root at `<mount_prefix>/<org>`. That organization has its own
-marker.
+Set `company_client_ids` to the registered clients for your web app and CLI.
+The optional list restricts the authorized party. A token with multiple audiences must identify that party.
+The pointer reads the verified ID token. Use `/groups` for a top-level claim.
+Use `~1` for a slash and `~0` for a tilde in a key.
+Supply an array of up to 512 nonempty group names. Each name can contain up to 255 characters.
+An empty array gives no roles. A missing or invalid claim prevents sign-in.
+Group evidence expires at the earlier of token expiry and 15 minutes after issue.
+
+```yaml
+authorization_mode: internal
+platform_admin_user_id: 01234567-89ab-cdef-0123-456789abcdef
+```
+
+Replace the example with the bootstrap administrator's Huron UUID. Remove `platform_admin_group`.
+Huron checks current account assignments on each request. It ignores group claims in this mode.
+
+In either mode, grant contributors, readers and organization admins at organization scope.
+Grant catalog admins on individual catalogs. The platform admin has full access.
+Review all existing grants before you switch. A switch disables assignments from the other source and at unsupported scopes.
+It preserves those assignments in the database. Verify the bootstrap admin and sign in again after a change.
+The default `directory` mode preserves the original directory and account grants described below.
+
+## Direct user grants
+
+A verified company issuer and subject identify a Huron account. The account survives a username
+change. A new account with the same username cannot inherit its direct grants.
+
+To bootstrap a deployment without LDAP:
+
+1. Leave `group_directory_url` and `platform_admin_group` empty.
+2. Ask the intended administrator to sign in and run `huron whoami`.
+3. Verify the account ID with that person. Set `platform_admin_user_id` to that ID and restart the API.
+
+The configured administrator can now grant roles. Without this setting or an explicit grant,
+sign-in alone gives no role. Changing a declared organization's groups at startup preserves its direct grants.
+
+```bash
+huron adm grant org_admin --user <account-id> --org helio
+huron get user-grants --org helio
+huron adm revoke org_admin --user <account-id> --org helio
+```
+
+Use `--catalog <name>` for a catalog grant. A platform administrator can grant `platform_admin`
+without a scope flag. `huron get user-grants --platform` lists platform assignments.
+
+### Adding an organization
+
+Add an entry under `organizations`. Deploy it with `helm upgrade` or `oc apply -k deploy/openshift`.
+The new organization and its declared groups become available when the API restarts.
 
 ### Logging
 
@@ -294,13 +335,13 @@ See [deploy/README.md](../deploy/README.md). Huron supports a Helm chart and a K
 The API mounts no share in either one. On the first start, the service does these steps:
 
 1. It seeds the `huron-base` schema.
-2. It seeds a Platform Admin grant for `HURON_PLATFORM_ADMIN_GROUP`.
+2. It seeds the configured Platform Admin group, if present.
 3. It seeds a signing key.
 4. It reconciles the declared organizations.
 
 ## Deploying the web
 
-The web app (`web/`) is an optional, read-only view of the catalog in a browser. Build its image
+The web app (`web/`) is an optional browser client for catalog management. Build its image
 from `web/Containerfile` (Node, a non-root user, port 3000) and run it next to the API. The Helm
 chart can deploy it (off by default). The Kustomize base does not deploy it.
 
@@ -317,23 +358,23 @@ example, from the repository root:
 - **Settings** are environment variables: `ORIGIN`, `HURON_API_URL`, `HURON_WEB_OIDC_ISSUER`,
   `HURON_WEB_OIDC_CLIENT_ID` and `HURON_WEB_OIDC_CLIENT_SECRET`. `HURON_WEB_OIDC_ISSUER` must be
   the `HURON_COMPANY_ISSUER` of the API, byte for byte. The optional settings are
-  `HURON_WEB_OIDC_SCOPES`, `HURON_WEB_OIDC_LOGOUT`, `HURON_WEB_MOUNT_PREFIX` and
-  `HURON_WEB_API_TIMEOUT_MS`. [web/.env.example](../web/.env.example) explains each setting.
-- **Share paths.** When the API reports a root for an organization (`share_root`), the web shows a
-  share path under that root. The web uses `HURON_WEB_MOUNT_PREFIX` only for organizations without
-  a root.
-- **The client secret** is the only secret of the web. Keep it in a Secret, never in a ConfigMap
-  or in the image.
+  `HURON_WEB_OIDC_SCOPES`, `HURON_WEB_OIDC_LOGOUT` and `HURON_WEB_API_TIMEOUT_MS`.
+  [web/.env.example](../web/.env.example) explains each setting.
+- Keep the OIDC client secret, shared session credentials and metrics token in Secrets.
+  Do not put them in the image or ConfigMap.
 - **`ORIGIN`** is the exact public origin that browsers use, such as
   `https://huron-web.apps.example.org`. The redirect URIs come from it. On https, it also makes
   every cookie `Secure`, with the `__Host-` prefix. A proxy in front of the web must pass the
   `Origin` header through. If it does not, sign-out answers 403.
-- **One replica, or sticky sessions.** Sessions are in the memory of the process. The process seals
-  the sign-ins in progress with a key that it makes for itself. Another replica can use neither.
-  A restart or an out-of-memory kill signs out every user.
+- **Single replica.** The default web process stores sessions and sign-in keys in memory.
+  A restart signs out every user.
+- **Multiple replicas.** Set `HURON_WEB_SESSION_PROVIDER=valkey`.
+  Give every replica the same `HURON_WEB_SESSION_URL` and `HURON_WEB_SESSION_KEY`.
+  Use a dedicated Valkey instance with eviction disabled. Keep the key stable during upgrades.
+  See the [deployment examples](../deploy/README.md#scaling-the-services).
 - **Compression** of `text/html` and `application/json` belongs at the Route, the ingress or the
   reverse proxy. The server compresses only its static assets.
-- `/healthz` answers without a session, for probes.
+- Use `/healthz` for liveness and `/readyz` for readiness.
 
 ## First steps after deployment
 
@@ -341,8 +382,8 @@ example, from the repository root:
 huron config set api_url https://huron.apps.example.org
 huron config set issuer https://login.example.org/realms/company
 huron login
-huron adm provision-orgs     # managed mode: every declared organization
-huron adm verify-mounts
+huron whoami
+huron get orgs
 ```
 
 In unmanaged mode, create organizations and their Org Admins instead:
@@ -351,43 +392,109 @@ In unmanaged mode, create organizations and their Org Admins instead:
 huron create org helio
 huron adm grant org_admin huron-helio-admins --org helio
 huron adm grant reader huron-helio-readers --org helio     # as an Org Admin: every helio catalog
-huron adm verify-mounts
 ```
 
 ## Backups and recovery
 
-Back up PostgreSQL. It is the catalog of record. The snapshot policy of the storage team recovers
-files. Huron keeps no file versions. After you restore files from a snapshot, run `huron adm check`
-and reconcile.
+Back up PostgreSQL, including `huron` and `huron_file_archive`. The storage owner backs up raw data separately.
 
-## Reading `huron adm check`
+### Upgrade from the file catalog
 
-| Finding | What to do |
-| --- | --- |
-| `org_dir_missing`, `org_marker_missing` | The storage admin runs `huron adm provision-orgs --org <org>`. For an organization that is neither declared nor rooted, use `huron create org` and `scripts/init-root.sh`. Check that the export is mounted at its root. |
-| `org_marker_mismatch` | The marker names another instance or organization. The wrong export is mounted at this root, or the CLI points at another service. Fix the mount or `api_url`. Never edit the marker by hand. |
-| `org_acl_drift` | The owner of the organization directory runs `huron adm provision-orgs --org <org>` again. |
-| `org_undeclared` | A warning. The configuration no longer declares the organization. Thus the CLI cannot find its directory and does not check its catalogs. Declare it again with its root, or empty it and delete it ([Configuration](#configuration)). |
-| `namespace_dir_missing`, `collection_dir_missing` | Run `huron create namespace …` or `huron activate collection` again. Both commands fix the directories. |
-| `file_missing` | Restore the file. Or commit its removal with `huron rm` and `huron push`. |
-| `file_changed` | Someone wrote outside the CLI. Push the file again or restore it. |
-| `file_unrecorded`, `dir_unrecorded` | Stage it and push it, or delete it. |
-| `sidecar_stale` | `huron publish meta` (or any metadata change) writes `metadata.json` again. |
-| `acl_drift` | The owner of the directory runs `huron adm apply-acl <identifier>`. A storage admin can `chown` the directories whose owners left. |
-| `stale_part` | An interrupted copy. The next push uses it again or replaces it. Or delete it. |
-| `incomplete` | The metadata no longer satisfies the catalog schema. Edit the metadata and publish it. |
-| `stale_draft` | Activate the draft or delete it. |
+Stop older writers and back up the database before running `alembic upgrade head`.
+Revision `0003_metadata_catalog` preserves catalog records, grants, schema assignments and audit
+history. It moves the old file and commit tables to `huron_file_archive`. Huron no longer writes
+to them. Deleting a collection does not delete its archived inventory.
+
+Revision `0004_catalog_membership` requires each namespace and collection to share a catalog with its parent namespace.
+The upgrade stops if the catalog IDs differ. Check the original identities before you repair a mismatch.
+The following query lists the affected records.
+
+```sql
+select 'collection' as kind, c.id, c.catalog_id, p.catalog_id as parent_catalog
+from huron.collections c join huron.namespaces p on p.id = c.namespace_id
+where c.catalog_id <> p.catalog_id
+union all
+select 'namespace', n.id, n.catalog_id, p.catalog_id
+from huron.namespaces n join huron.namespaces p on p.id = n.parent_id
+where n.catalog_id <> p.catalog_id;
+```
+
+The migration neither opens raw data nor changes storage permissions. Existing metadata and
+inline overrides remain usable. A Catalog Admin can delete a legacy collection with no creator account ID.
+A username alone does not prove ownership. Sign in again to obtain a token with an account ID.
+
+To return to an older release after new writes, restore the pre-upgrade backup. A downgrade cannot
+restore archive references to deleted collections. Older releases also cannot represent account grants or collection pins.
 
 ## Pre-release check
 
 `scripts/e2e.sh` starts the backend of the Docker stack (`docker-compose.app.yml`) as its own
-compose project. The project has an empty database and an override configuration. That
-configuration puts the organization roots in a temporary directory, so the script does not need
-`/data1`. The script then does these steps:
-
-1. It logs in as the development users.
-2. It prepares the organization directories with `huron adm provision-orgs`.
-3. It follows the user guide in the stack.
-4. It deletes the project, its volume and its API image `huron-e2e-api:dev`.
+compose project with a fresh database. It signs in as development users, creates a catalog and
+publishes, searches and deletes a collection record. It removes the project and its temporary database afterwards.
 
 The script needs the ports of `make app` and `make up`. Stop both first with `make down`.
+
+## Performance settings and monitoring
+
+Use the existing service YAML file for non-secret settings. Environment variables take precedence.
+Set a complete JSON object for `HURON_CACHE` or `HURON_SEARCH`.
+Keep database URLs, Valkey URLs, session keys and scrape credentials in Secrets.
+The [deployment guide](../deploy/README.md#scaling-the-services) covers replica limits and connection budgets.
+Use the [monitoring guide](../deploy/monitoring/README.md) for Prometheus, Grafana and tracing.
+
+```yaml
+pool_size: 10
+pool_min_size: 1
+pool_acquire_timeout_seconds: 8
+statement_cache_size: 100
+cache:
+  provider: disabled
+  ttl_seconds: 300
+  entries: 512
+  max_bytes: 262144
+  pool_size: 4
+  timeout_seconds: 0.05
+search:
+  fuzzy: true
+  ranking: lexical
+  endpoint: null
+  model: ""
+  dimensions: 384
+  min_similarity: 0.5
+  rrf_k: 60
+  timeout_seconds: 0.25
+```
+
+These are the defaults. Use PostgreSQL 16 with pg_trgm for the persistent store.
+Apply Alembic migrations before routing traffic. Migration 0006 installs pg_trgm and builds the search projection.
+Allow space for indexes, temporary files and write-ahead logs. Rehearse the migration on a separate copy.
+Schedule a maintenance window for the backfill. Readiness requires the projection and queue tables.
+
+- `pool_size` limits connections per API process. `statement_cache_size` controls asyncpg prepared statements per connection.
+- `pool_min_size` sets the number of connections to open at startup. Use a value from 1 through `pool_size`.
+  Idle connections can close later. Reserve capacity for the maximum across all processes, including a rolling update.
+- `pool_acquire_timeout_seconds` limits each attempt to get a connection, including setup. Use a positive, finite number.
+  If the deadline expires, the API returns HTTP 503 with `DEPENDENCY_UNAVAILABLE` for the affected operation.
+  This setting leaves running queries, commits, rollbacks and connection cleanup on their own schedules.
+  Set the deadline below the client's timeout. Allow for other work in the request.
+- `cache.provider` accepts `disabled`, `local` and `valkey`. The local store evicts the least recently used entry at capacity.
+  `entries` limits the local store. `max_bytes` limits each serialized value. `ttl_seconds` limits its lifetime.
+  In Valkey mode, supply `HURON_CACHE_URL` as `rediss://user:password@host:6379`.
+  Use `redis://` only on a trusted private transport. Select a dedicated standalone primary and database zero.
+  Configure a memory limit and an eviction policy for this disposable store.
+  The client bounds concurrent connections by `cache.pool_size`. Its timeout covers waiting, connection, authentication and command execution.
+- The cache shares immutable resolved schema documents and query embeddings.
+  Schema reads check current permissions before each lookup. A new version has a new key.
+  Embedding keys include the endpoint, model version, dimensions and input digest.
+  Requests for one key share a fill within a process. Other replicas can fill the same key concurrently.
+  Timeouts and connection failures bypass the cache. No response cache holds tokens, role decisions, suggestions or search pages.
+- For hybrid search, set `ranking` to `hybrid`, configure the internal endpoint and model, and enable pgvector and the worker.
+  The [indexing guide](proposals/indexed-search.md) describes the service contract, reindexing, thresholds and failure modes.
+  Keep default lexical ranking to run without the worker or an embedding service.
+- Web session storage is independent of caching and search. One replica can use the default memory store.
+  Set `HURON_WEB_SESSION_PROVIDER=valkey` for multiple replicas.
+  Use a dedicated primary with no eviction and a separate `HURON_WEB_SESSION_URL`.
+  Share one secret `HURON_WEB_SESSION_KEY` of 64 random hexadecimal digits across all replicas.
+  `HURON_WEB_SESSION_TIMEOUT_MS` defaults to 1000.
+  Keep the key and the store stable through rolling upgrades. Replacing the key invalidates sessions and pending sign-ins.
+  A session-store outage makes the web service unavailable. It never switches to an empty local store.

@@ -13,18 +13,38 @@ if TYPE_CHECKING:
     from huron.core.lake.audit.ports import AuditStore
     from huron.core.lake.catalogs.ports import CatalogStore
     from huron.core.lake.collections.ports import CollectionStore
-    from huron.core.lake.files.ports import CommitStore, FileStore
+    from huron.core.lake.discovery import DiscoveryStore
     from huron.core.lake.namespaces.ports import NamespaceStore
     from huron.core.lake.organizations.ports import OrganizationStore
     from huron.core.lake.schemas.ports import SchemaStore
+    from huron.core.lake.storage.models import DirectoryStore
     from huron.core.security.broker.keys import KeyStore
     from huron.core.security.rbac.grants import Scope
+    from huron.core.security.rbac.roles import Role
 
 __all__ = ["GrantStore", "Transaction", "UnitOfWork"]
 
 
 class GrantStore(GrantReader, GrantWriter, Protocol):
     """Reads and writes grants."""
+
+    async def remember_user(self, user_id: uuid.UUID, issuer: str, subject: str) -> None:
+        """Record an account after a successful token exchange."""
+        ...
+
+    async def user_exists(self, user_id: uuid.UUID) -> bool:
+        """Whether this account has signed in."""
+        ...
+
+    async def change_user_role(
+        self, scope: Scope, role: Role, user_id: uuid.UUID, grant: bool
+    ) -> bool:
+        """Grant or revoke one assignment. Return whether it changed."""
+        ...
+
+    async def users_at(self, scope: Scope) -> list[tuple[Role, uuid.UUID]]:
+        """The direct assignments at exactly this scope."""
+        ...
 
     async def delete_scope(self, scope: Scope) -> None:
         """Remove every grant at ``scope``."""
@@ -50,18 +70,18 @@ class Transaction(Protocol):
         ...
 
     @property
+    def directories(self) -> DirectoryStore:
+        """Reservations for organizations with a Raw binding."""
+        ...
+
+    @property
+    def discovery(self) -> DiscoveryStore:
+        """Visible search candidates."""
+        ...
+
+    @property
     def collections(self) -> CollectionStore:
         """The collections store."""
-        ...
-
-    @property
-    def files(self) -> FileStore:
-        """The files store."""
-        ...
-
-    @property
-    def commits(self) -> CommitStore:
-        """The commits store."""
         ...
 
     @property
@@ -96,6 +116,6 @@ class Transaction(Protocol):
 class UnitOfWork(Protocol):
     """Opens transactions; leaving the context commits, an exception rolls back."""
 
-    def transaction(self) -> AbstractAsyncContextManager[Transaction]:
-        """A new transaction."""
+    def transaction(self, *, snapshot: bool = False) -> AbstractAsyncContextManager[Transaction]:
+        """Open a transaction. A read-only snapshot keeps all reads at one point in time."""
         ...

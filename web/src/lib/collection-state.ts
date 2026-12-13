@@ -11,22 +11,20 @@ const PRESENTATIONS: Readonly<Record<string, StatePresentation>> = {
 	incomplete: {
 		label: 'Incomplete',
 		tone: 'warn',
-		explanation:
-			"The catalog's schema now requires fields this collection lacks. Its files are unaffected."
+		explanation: "The catalog's schema now requires fields this collection lacks."
 	},
 	draft: {
 		label: 'Draft',
 		tone: 'neutral',
-		explanation:
-			'Reserved, not yet activated: no directory or files on the share; visible to contributors only.'
+		explanation: 'Only contributors and administrators can see this draft until activation.'
 	}
 };
 
-/** An incomplete collection whose schema override no longer fits the catalog's schema. */
-const INCOMPATIBLE_OVERRIDE: StatePresentation = {
+/** A pin or inline override conflicts with the catalog schema. */
+const INCOMPATIBLE_SCHEMA: StatePresentation = {
 	label: 'Incomplete',
 	tone: 'warn',
-	explanation: "Its schema override no longer fits the catalog's schema. Its files are unaffected."
+	explanation: 'The collection and catalog schemas have conflicting requirements.'
 };
 
 /**
@@ -36,9 +34,9 @@ const INCOMPATIBLE_OVERRIDE: StatePresentation = {
  */
 export function statePresentation(
 	state: string,
-	{ overrideIncompatible = false }: { overrideIncompatible?: boolean } = {}
+	{ schemaIncompatible = false }: { schemaIncompatible?: boolean } = {}
 ): StatePresentation {
-	if (state === 'incomplete' && overrideIncompatible) return INCOMPATIBLE_OVERRIDE;
+	if (state === 'incomplete' && schemaIncompatible) return INCOMPATIBLE_SCHEMA;
 	return Object.hasOwn(PRESENTATIONS, state)
 		? PRESENTATIONS[state]
 		: { label: state, tone: 'neutral', explanation: null };

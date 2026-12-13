@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
+	import { catalogCapabilities } from '$lib/capabilities';
+
 	import { page } from '$app/state';
 	import Badge from '$design/components/Badge.svelte';
 	import CollectionList from '$design/components/CollectionList.svelte';
-	import CopyText from '$design/components/CopyText.svelte';
 	import EmptyState from '$design/components/EmptyState.svelte';
 	import NamespaceList from '$design/components/NamespaceList.svelte';
 	import PageExpiredNotice from '$design/components/PageExpiredNotice.svelte';
@@ -32,11 +34,12 @@
 			>{namespaceContents(namespace)}</span
 		>
 	</p>
-	<dl class="m-0 text-sm">
-		<dt class="text-xs text-app-muted">Share path</dt>
-		<dd class="m-0 min-w-0"><CopyText label="share path" value={data.sharePath} /></dd>
-	</dl>
 </div>
+{#if data.catalog.storage && catalogCapabilities(data.roles, data.catalog, data.organizations).administerCatalog}
+	<div class="mb-5">
+		<a class="action" href={resolve('/(app)/storage/[id=uuid]', { id: namespace.id })}>Storage</a>
+	</div>
+{/if}
 {#if showNamespaces}
 	<section aria-labelledby="namespace-namespaces">
 		<h2 id="namespace-namespaces" class="m-0 mb-3 border-0 p-0 text-base font-semibold">

@@ -1,15 +1,28 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ResourceToolbar from '$design/components/ResourceToolbar.svelte';
 	import SectionNav from '$design/components/SectionNav.svelte';
-	import CopyIdentifier from '$design/components/CopyIdentifier.svelte';
+	import { catalogCapabilities } from '$lib/capabilities';
 	import { displayName } from '$lib/names';
+	import type { ToolbarAction } from '$lib/toolbar';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
 	const catalog = $derived(data.catalog);
 	const params = $derived({ catalog: catalog.name });
+	const actions: ToolbarAction[] = $derived(
+		catalogCapabilities(data.roles, catalog, data.organizations).administerCatalog
+			? [
+					{ task: 'namespace', ...params },
+					{
+						edit: 'saveCatalog',
+						href: resolve('/(app)/catalogs/[catalog=segment]/(overview)/settings', params)
+					}
+				]
+			: []
+	);
 	const schemaHref = $derived(
 		resolve('/(app)/catalogs/[catalog=segment]/(overview)/schema', params)
 	);
@@ -43,12 +56,7 @@
 </script>
 
 <header class="border-b border-app-line">
-	<div class="relative flex min-w-0 items-start gap-2">
-		<h1 class="m-0 min-w-0 text-xl leading-8 font-semibold wrap-anywhere">
-			{displayName(catalog)}
-		</h1>
-		<CopyIdentifier value={catalog.name} />
-	</div>
+	<ResourceToolbar title={displayName(catalog)} identifier={catalog.name} {actions} />
 	<SectionNav label="Catalog" {sections} />
 </header>
 

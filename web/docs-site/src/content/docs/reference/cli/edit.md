@@ -42,7 +42,8 @@ huron edit meta [OPTIONS] [IDENTIFIER]
 
 ### Options
 
-| Option           | Type | Default | Description                                                |
-| ---------------- | ---- | ------- | ---------------------------------------------------------- |
-| `--from-scratch` | flag |         | Start from an empty document.                              |
-| `--file`         | path |         | Use this JSON document as the draft. Do not ask questions. |
+| Option               | Type      | Default | Description                                                |
+| -------------------- | --------- | ------- | ---------------------------------------------------------- |
+| `--from-scratch`     | flag      |         | Start from an empty document.                              |
+| `--file`             | path      |         | Use this JSON document as the draft. Do not ask questions. |
+| `--reviewed-version` | int range |         | Base a reviewed file on this version.                      |

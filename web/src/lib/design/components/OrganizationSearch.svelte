@@ -21,6 +21,7 @@
 	import type { OrganizationSearchPage } from '$lib/server/organization-search';
 	import type { SearchCatalogScope } from '$lib/search-links';
 	interface PageProps {
+		organizations?: ShellOrganization[];
 		data: OrganizationSearchPage & {
 			organizationDetails: ShellOrganization;
 			scope?: SearchCatalogScope;
@@ -29,7 +30,7 @@
 		form?: unknown;
 	}
 
-	let { data }: PageProps = $props();
+	let { data, organizations }: PageProps = $props();
 
 	const organization = $derived(data.organizationDetails);
 	const search = $derived(data.search);
@@ -66,6 +67,7 @@
 <svelte:head><title>{title}</title></svelte:head>
 
 <SearchForm
+	{organizations}
 	label="Organization search"
 	action={href(emptySearch())}
 	{search}

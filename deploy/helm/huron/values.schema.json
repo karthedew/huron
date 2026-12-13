@@ -6,6 +6,33 @@
       "type": "string",
       "pattern": "^([Dd][Ee][Bb][Uu][Gg]|[Ii][Nn][Ff][Oo]|[Ww][Aa][Rr][Nn][Ii][Nn][Gg]|[Ee][Rr][Rr][Oo][Rr]|[Cc][Rr][Ii][Tt][Ii][Cc][Aa][Ll])$",
       "description": "The lowest level the service logs: DEBUG, INFO, WARNING, ERROR or CRITICAL, in any case, as the service accepts (config.log_level or HURON_LOG_LEVEL)."
+    },
+    "autoscaling": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetCPU": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "enabled",
+        "minReplicas",
+        "maxReplicas",
+        "targetCPU"
+      ]
     }
   },
   "type": "object",
@@ -58,6 +85,14 @@
         "key": {
           "type": "string",
           "minLength": 1
+        },
+        "maxConnections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reservedConnections": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -65,7 +100,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "instance_id"
+        "instance_id",
+        "pool_size",
+        "pool_min_size",
+        "pool_acquire_timeout_seconds"
       ],
       "description": "huron.yaml: the API's settings (src/huron/applications/api/settings.py) plus organizations. database_url is not allowed here: use database.existingSecret.",
       "properties": {
@@ -78,7 +116,7 @@
         "instance_id": {
           "type": "string",
           "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-          "description": "The UUID written into the share markers."
+          "description": "The UUID of this Huron service instance."
         },
         "issuer": {
           "type": "string",
@@ -109,16 +147,27 @@
           "minLength": 1
         },
         "group_directory_url": {
-          "type": "string",
-          "minLength": 1
+          "type": "string"
         },
         "platform_admin_group": {
+          "type": "string"
+        },
+        "platform_admin_user_id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+          "description": "The account ID of a configured Platform Admin."
         },
         "pool_size": {
           "type": "integer",
           "minimum": 1
+        },
+        "pool_min_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pool_acquire_timeout_seconds": {
+          "type": "number",
+          "exclusiveMinimum": 0
         },
         "log_level": {
           "$ref": "#/definitions/logLevel"
@@ -193,16 +242,157 @@
                   "string",
                   "null"
                 ],
-                "pattern": "^/",
-                "description": "The parent directory of the organization's directory, <root>/<name>: absolute and normalized, without '..'. Omit to use the CLI's mount_prefix."
+                "description": "Legacy storage setting. The service ignores it."
               },
               "export": {
                 "type": "string",
-                "description": "Informational NFS source, such as nfs1:/export/data1, shown in mount hints."
+                "description": "Legacy storage setting. The service ignores it."
               }
             }
           },
           "description": "Present, even empty, means managed mode."
+        },
+        "statement_cache_size": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "authorization_mode": {
+          "enum": [
+            "directory",
+            "internal",
+            "oidc_groups"
+          ]
+        },
+        "company_client_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "groups_pointer": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "raw_profiles": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "filesystem": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "mount": {
+                "type": "string"
+              },
+              "owner_uid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "reader_uid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "writer_gid": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "writer_group": {
+                "type": "string"
+              },
+              "reader_url": {
+                "type": "string",
+                "pattern": "^https://[A-Za-z0-9.-]+(:[0-9]+)?$"
+              },
+              "reader_secret_env": {
+                "type": "string",
+                "pattern": "^HURON_READER_[A-Z0-9_]+$"
+              }
+            }
+          }
+        },
+        "search": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ranking": {
+              "enum": [
+                "lexical",
+                "hybrid"
+              ]
+            },
+            "fuzzy": {
+              "type": "boolean"
+            },
+            "endpoint": {
+              "type": "string",
+              "pattern": "^https?://[^@?# ]+$"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "dimensions": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16000
+            },
+            "rrf_k": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000
+            },
+            "timeout_seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 30
+            },
+            "min_similarity": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            }
+          }
+        },
+        "cache": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "enum": [
+                "disabled",
+                "local",
+                "valkey"
+              ]
+            },
+            "ttl_seconds": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 86400
+            },
+            "max_bytes": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4194304
+            },
+            "entries": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pool_size": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout_seconds": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 5
+            }
+          }
         }
       }
     },
@@ -292,6 +482,9 @@
     "migrate": {
       "type": "object",
       "properties": {
+        "existingSecret": {
+          "type": "string"
+        },
         "enabled": {
           "type": "boolean"
         },
@@ -384,11 +577,12 @@
         },
         "mountPrefix": {
           "type": "string",
-          "pattern": "^/"
+          "description": "Legacy display setting. The web ignores it."
         },
         "apiTimeoutMs": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 600000
         },
         "extraEnv": {
           "type": "array",
@@ -448,6 +642,105 @@
               "type": "array"
             }
           }
+        },
+        "resources": {
+          "type": "object"
+        },
+        "autoscaling": {
+          "$ref": "#/definitions/autoscaling"
+        },
+        "disruptionBudget": {
+          "type": "boolean"
+        },
+        "metricsSecret": {
+          "type": "string"
+        },
+        "sessions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "provider": {
+              "enum": [
+                "memory",
+                "valkey"
+              ]
+            },
+            "existingSecret": {
+              "type": "string"
+            },
+            "timeoutMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 600000
+            }
+          },
+          "required": [
+            "provider",
+            "timeoutMs"
+          ]
+        }
+      }
+    },
+    "autoscaling": {
+      "$ref": "#/definitions/autoscaling"
+    },
+    "disruptionBudget": {
+      "type": "boolean"
+    },
+    "metricsSecret": {
+      "type": "string"
+    },
+    "cacheSecret": {
+      "type": "string"
+    },
+    "topologyKey": {
+      "type": "string",
+      "minLength": 1
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "ingressNamespaces": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "egress": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "object"
+          }
+        },
+        "monitoringNamespaces": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "worker": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
         },
         "resources": {
           "type": "object"

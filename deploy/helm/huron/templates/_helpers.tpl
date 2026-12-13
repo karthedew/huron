@@ -8,7 +8,7 @@
 {{- end -}}
 
 {{- define "huron.webName" -}}
-{{- printf "%s-web" (include "huron.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- printf "%s-web" (include "huron.fullname" . | trunc 59 | trimSuffix "-") -}}
 {{- end -}}
 
 {{- define "huron.labels" -}}
@@ -36,10 +36,24 @@ app.kubernetes.io/component: {{ .component }}
 
 {{/* huron.yaml: the config value, verbatim. */}}
 {{- define "huron.configFile" -}}
-{{- if hasKey .Values.config "database_url" -}}
-{{- fail "config.database_url: keep the database URL in database.existingSecret, never in the ConfigMap" -}}
+{{- range $key := list "database_url" "cache_url" "metrics_token" }}
+{{- if hasKey $.Values.config $key -}}
+{{- fail (printf "config.%s: keep credentials in Secrets" $key) -}}
+{{- end -}}
 {{- end -}}
 {{- toYaml .Values.config -}}
+{{- end -}}
+
+{{- define "huron.pod" -}}
+automountServiceAccountToken: false
+terminationGracePeriodSeconds: 45
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: {{ .root.Values.topologyKey | quote }}
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchLabels:
+        {{- include "huron.selectorLabels" . | nindent 8 }}
 {{- end -}}
 
 {{- define "huron.databaseEnv" -}}

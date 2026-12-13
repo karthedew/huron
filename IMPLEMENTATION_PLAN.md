@@ -320,6 +320,86 @@ text of D-1 to D-27 is unchanged apart from the pointers on D-9, D-10 and D-19.
   no organization and no `org_admin` grant; it loads the catalogs, namespaces and collections of the
   declared organizations and skips the fixture's undeclared ones (`astro`, `planetary`).
 
+### Amendment (2026-12-06): manage raw collection metadata
+
+[Epic #28](https://github.com/karthedew/huron/issues/28) tracks the transition from the NFS implementation on `main`.
+It is part of the [Huron Roadmap](https://github.com/karthedew/huron/issues/35).
+The decisions below describe the target. They take precedence over older storage and group-only requirements in sections 3–9.
+
+- **Hierarchy and lifecycle (D-1 to D-8).** Keep organizations, catalogs, nested namespaces, and collections.
+  Activation validates metadata. It requires no directory or files. Keep optimistic concurrency for metadata writes.
+- **Storage (D-17 to D-23).** Retire file inventories, commits, transfers, sidecars, mount checks, provisioning, and POSIX ACL management.
+  Keep metadata in PostgreSQL. Storage operators control access to raw bytes separately.
+  Upgrades must preserve catalog records, role mappings, schema versions, and audit history.
+  They must leave existing raw bytes and filesystem permissions intact.
+- **Authorization (D-9 to D-12).** Keep the five fixed Huron roles and OIDC login.
+  Each organization has its own role assignments. Catalogs inherit their organization's assignments.
+  Accept an LDAP group or a signed-in user as a grantee. Identify a user by the verified OIDC issuer and subject.
+  Apply the same scope and delegation checks to both. Login alone grants no role.
+- **Schema registry (D-13 to D-16).** Keep the catalog's pinned registry version as the default.
+  Allow an explicit registry version on a collection. Preserve existing inline overrides and organization boundaries.
+  A new version in the registry does not change existing assignments.
+- **Polaris.** Evaluate discovery from Polaris against the companion repository's Generic Table API and Icechunk extension.
+  The integration method remains open. Huron does not require Polaris to operate its catalog.
+
+### Amendment (2026-12-12): management clients
+
+The [editing workflow](docs/proposals/huron-platform/editing.md) extends sections 3–9.
+The web and CLI may change catalog records through the same API. The API checks privileges and records changes.
+Use the original revision for edits. Preserve conflicting drafts until the author reviews the latest record.
+Catalog Admins and higher may change a catalog display name or description. Keep its identity and storage location fixed.
+Use a strong tag for catalog details and the existing version tag for collections.
+These rules supersede the read-only web restriction and the old CLI-only write path.
+
+The [role and sign-in rules](docs/proposals/huron-platform/README.md#access) apply when operators
+select `oidc_groups` or `internal`. Keep `directory` as the compatibility default for existing installations.
+Explicit modes use the five fixed scopes. Keep inactive grants in storage without widening them.
+A client can create records, set namespace policy and activate drafts through the existing operations.
+Use the original organization or namespace tag on edits. Use the previous group list for group replacements.
+Schema publication creates a new version. Preview and assignment are separate requests.
+These rules supersede conflicting client and role rules in sections 3–9.
+The [organization search](docs/concepts/search.md) adds a ranked API across object types.
+Keep the existing per-catalog endpoint and CLI syntax. Filter by visibility before ranking or suggesting words.
+Group latest schema versions before pagination. Show direct assignments separately from inheritance.
+Publication and validation share authorization and composition rules. Only publication writes a version.
+Require the catalog and parent namespace to match in PostgreSQL. Migration `0004_catalog_membership` validates existing references.
+Stop the upgrade on any mismatch. Never infer a replacement parent.
+
+### Amendment (2026-12-12): deployment capabilities
+
+An authenticated `GET /api/v1/capabilities` identifies available modules, supported assignment sources,
+organization management and file support. It exposes no secrets or service addresses.
+The CLI and Account page distinguish enabled features from the roles of the current user.
+
+### Amendment (2026-12-12): opt-in Raw exports
+
+The [Raw storage workflow](docs/proposals/huron-platform/raw.md) applies to an explicitly bound, empty organization.
+Keep all prior organizations and data untouched. The operator configures `raw_profiles` and a platform admin selects one by name.
+Use a durable directory request keyed by each immutable resource ID and commit it with the new resource.
+One fenced owner holds an exclusive file lock on the volume. A restarted worker rechecks the same operation and inode receipt.
+Require verified ancestors, a ready directory before activation and separate credentials for a read-only service.
+Keep deletion blocked for all reserved resources until a verified retirement workflow is available.
+The application manages metadata as before on unbound records. No CLI creates a directory on behalf of the owner.
+
+### Amendment (2026-12-12): independent organization schemas
+
+The [publication workflow](docs/proposals/organization-schema-migration.md#proposed-publication-workflow-after-the-pilot)
+updates D-13 through D-16 and sections 5.5, 8 and 9. Keep publication permissions and historical reads.
+The latest version of a series determines its next number. Only an explicit parent contributes inherited rules.
+Use the same checks for the web, CLI and API. Keep catalog assignment separate from publication.
+
+### Amendment (2026-12-12) — Search and OpenShift scaling
+
+Keep PostgreSQL authoritative for metadata, permissions and audit history.
+Use PostgreSQL full-text search and pg_trgm for lexical search. Use pgvector for optional semantic search.
+Choose Valkey for shared caching and web sessions. Isolate sessions from cache eviction.
+Defer Apache Solr, Neon and Microsoft Garnet.
+
+The [search design](docs/proposals/huron-platform/search.md#engine-choice) explains the engine choice.
+See the [index and worker guide](docs/proposals/indexed-search.md) and the [scaling report](docs/proposals/scaling.md).
+Verify [OpenShift capacity](docs/proposals/performance-tests.md#openshift-validation) at 100 active users, then at 500.
+These are acceptance goals. The local trials do not establish either capacity.
+
 ## 4. Architecture
 
 ### 4.1 Components
@@ -662,6 +742,21 @@ Scopes: `platform`, `organization` (by organization id), `catalog` (by catalog i
   organization schema must extend `huron-base` or another entry that does.
 - Assignment: `assign(actor, catalog, schema_id)` requires `SCHEMA_ASSIGN`; the entry must belong to the
   catalog's organization or to the platform (422 `SCHEMA_SCOPE`); then `recompute(catalog)`.
+
+#### Accepted amendment (2026-12-12)
+
+An organization can publish any named schema without a parent. Only `huron-base` can be a platform root.
+`huron-base` always has no parent. New catalogs default to its latest local version, or the platform version before adoption.
+After adoption, require local ancestry for new parents, catalog assignments and pins. Preserve existing references.
+Other bases do not change the default. Metadata must be a JSON object of at most 1 MiB.
+The selected rules determine required fields. Use the identifier when a title is absent.
+
+Use `expected_version` on publication and on `POST …/schemas/preview`. Zero or omission starts a new series.
+For an existing series, require the latest version number. Reject stale and concurrent attempts with HTTP 412.
+Preview returns resolved rules, changes since the latest version and its direct catalog, pin and child counts.
+Validation checks permissions and composition alone. Neither operation writes a version.
+The CLI exports the authored document with `describe schema --authored`.
+Use `adm publish schema --preview` and the same `--expected-version` for review and publication.
 
 ### 5.6 Audit
 

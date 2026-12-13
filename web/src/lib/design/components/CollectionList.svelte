@@ -20,7 +20,7 @@
 	const cell = 'border-r border-b border-app-line px-4 py-2 align-top last:border-r-0';
 </script>
 
-<BrowseTable {label} {sort} {prefix} countColumns={['Files']}>
+<BrowseTable {label} {sort} {prefix}>
 	{#each collections as collection (collection.id)}
 		{@const badge = listBadge(collection.state)}
 		<tr class="hover:bg-app-hover">
@@ -41,7 +41,6 @@
 					</div>
 				</div>
 			</th>
-			<td class="{cell} text-right tabular-nums">{collection.fileCount}</td>
 			<td class="{cell} wrap-anywhere">{shortened(collection.createdBy, 200)}</td>
 			<td class="{cell} wrap-anywhere text-app-muted">
 				<time datetime={timestampAttribute(collection.createdAt)}

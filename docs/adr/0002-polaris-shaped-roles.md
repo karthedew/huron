@@ -1,6 +1,7 @@
 # Polaris-shaped roles granted to LDAP groups
 
-Status: accepted (2026-10-29)
+Status: amended (2026-12-06). The five roles still govern catalog access. They now accept both LDAP
+groups and individual accounts. The storage owner controls file access. See [Access and roles](../concepts/access-and-roles.md).
 
 ## Context
 

@@ -50,7 +50,7 @@ def test_get_lists_plural_nouns_and_hides_singular_aliases(
     browsable: Cli, capsys: pytest.CaptureFixture[str]
 ) -> None:
     text = help_text(browsable, capsys, "get")
-    for noun in ("orgs", "catalogs", "namespaces", "collections", "files", "log", "schemas"):
+    for noun in ("orgs", "catalogs", "namespaces", "collections", "user-grants", "log", "schemas"):
         assert re.search(rf"^│ {noun}\s", text, re.MULTILINE), noun
     for alias in ("org", "catalog", "namespace", "collection", "file", "schema", "grant"):
         assert not re.search(rf"^│ {alias}\s", text, re.MULTILINE), alias
@@ -60,7 +60,7 @@ def test_get_lists_plural_nouns_and_hides_singular_aliases(
 
 def test_adm_help_groups_its_verbs(browsable: Cli, capsys: pytest.CaptureFixture[str]) -> None:
     text = help_text(browsable, capsys, "adm")
-    assert all(f"─ {title} ─" in text for title in ("Access", "Share", "Schemas"))
+    assert all(f"─ {title} ─" in text for title in ("Access", "Schemas"))
 
 
 def test_get_catalogs_marks_the_current_catalog(browsable: Cli) -> None:
@@ -273,7 +273,7 @@ def test_describe_namespace(browsable: Cli) -> None:
     assert described["identifier"] == "heliophysics.solar-wind.l0"
     assert described["collections_allowed"] is True
     full = browsable.ok("describe", "namespace", "heliophysics.archive").stdout
-    assert "disk_path" in full
+    assert "identifier" in full
     assert browsable.run("describe", "namespace", "missing").exit_code == 5
     assert browsable.run("describe", "namespace", "Bad").exit_code == 2
 
@@ -334,30 +334,6 @@ def test_switching_catalog_mentions_a_collection_of_another_catalog(browsable: C
     assert as_json["catalog"] == "heliophysics" and as_json["collection"] == RUN7
 
 
-def test_status_without_a_checked_out_collection(browsable: Cli) -> None:
-    nothing = browsable.ok("status").stdout
-    assert (
-        "To list the catalogs, run `huron catalog`." in nothing
-        and "huron catalog <name>" in nothing
-    )
-    assert "huron checkout" not in nothing
-    browsable.ok("catalog", "heliophysics")
-    table = browsable.ok("status").stdout
-    assert "huron checkout" in table
-    report = json.loads(browsable.ok("-o", "json", "status").stdout)
-    assert report == {
-        "organization": "helio",
-        "catalog": "heliophysics",
-        "api_url": "http://huron.test",
-        "collection": None,
-    }
-    browsable.ok("checkout", "solar-wind.run7")
-    report = json.loads(browsable.ok("-o", "json", "status").stdout)
-    assert report["catalog"] == "heliophysics" and report["collection"] == RUN7
-    assert report["organization"] == "helio"
-    assert {"state", "your_version", "service_version", "behind", "adds", "removes"} <= set(report)
-
-
 def test_checkout_picker_descends_goes_up_and_picks(browsable: Cli) -> None:
     browsable.ok("catalog", "heliophysics")
     prompter = browsable.prompter
@@ -368,7 +344,7 @@ def test_checkout_picker_descends_goes_up_and_picks(browsable: Cli) -> None:
     assert prompter.choices[1] == ["..", "l0/", "run7"]
     assert prompter.choices[2] == ["..", "daily"]
     assert prompter.choices[3] == prompter.choices[1]
-    assert json.loads(browsable.ok("-o", "json", "status").stdout)["collection"] == RUN7
+    assert json.loads(browsable.ok("-o", "json", "catalog").stdout)["collection"] == RUN7
 
 
 def test_checkout_picker_leaves_an_empty_namespace_by_going_up(browsable: Cli) -> None:
@@ -398,6 +374,19 @@ def test_checkout_without_an_identifier_needs_a_terminal_and_a_catalog(browsable
     as_json = browsable.run("-o", "json", "checkout")
     assert as_json.exit_code == 2 and "huron tree" in as_json.stderr
     assert browsable.prompter.asked == []
+
+
+def test_ranked_search_crosses_visible_catalogs_without_selecting_one(browsable: Cli) -> None:
+    assert (
+        RUN7 in browsable.ok("find", "wind solar", "--org", "helio", "--type", "collection").stdout
+    )
+    assert DAILY not in browsable.ok("find", "daily", "--org", "helio").stdout
+    assert (
+        DAILY
+        in browsable.ok(
+            "find", "daily", "--org", "helio", "--drafts", "--catalog", "heliophysics"
+        ).stdout
+    )
 
 
 def test_search_uses_the_current_catalog(browsable: Cli) -> None:

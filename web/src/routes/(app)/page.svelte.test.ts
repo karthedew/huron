@@ -5,14 +5,22 @@ import { organizationFixture } from '$lib/testing/api-fixtures';
 import { fakeUser } from '$lib/testing/events';
 import Page from './+page.svelte';
 
-function show(organizationList: Organization[], groups: string[] = ['helio-readers']) {
+function show(
+	organizationList: Organization[],
+	groups: string[] = ['helio-readers'],
+	mode = 'directory',
+	admin = false,
+	managed = false
+) {
 	return render(Page, {
 		props: {
 			data: {
 				user: fakeUser({ groups }),
 				organizations: organizationList,
 				organizationsUnavailable: false,
-				roles: [],
+				authorizationMode: mode,
+				managed,
+				roles: admin ? [{ role: 'platform_admin', scope: 'platform', scope_id: null }] : [],
 				rolesUnavailable: false,
 				rememberedOrganization: null,
 				organization: null,
@@ -46,6 +54,17 @@ describe('/ page', () => {
 		expect(within(links[1]).getByText('1 catalog')).toBeInTheDocument();
 	});
 
+	it('offers organization creation to a platform admin on the chooser', () => {
+		show(
+			[organizationFixture(), organizationFixture({ id: 'o2', name: 'geo' })],
+			[],
+			'internal',
+			true
+		);
+		expect(screen.getByRole('link', { name: 'New organization' })).toBeVisible();
+		expect(screen.queryByRole('link', { name: 'Platform access' })).not.toBeInTheDocument();
+	});
+
 	it('explains the empty state with the groups and a sign-out button', () => {
 		show([], ['helio-readers', 'lab-members']);
 		expect(screen.getAllByRole('heading')).toHaveLength(1);
@@ -59,6 +78,31 @@ describe('/ page', () => {
 		const button = screen.getByRole('button', { name: 'Sign out' });
 		expect(button.closest('form')).toHaveAttribute('action', '/logout');
 		expect(button.closest('form')).toHaveAttribute('method', 'POST');
+	});
+
+	it('guides the first platform admin without asking them to request access', () => {
+		show([], [], 'internal', true);
+		expect(screen.getAllByRole('link', { name: 'New organization' })).toHaveLength(1);
+		expect(screen.getByText('Set up your first organization')).toBeVisible();
+		expect(screen.queryByText(/no groups/)).toBeNull();
+	});
+	it('explains operator-managed organizations without offering creation', () => {
+		show([], [], 'internal', true, true);
+		expect(screen.queryByRole('link', { name: 'New organization' })).toBeNull();
+		expect(screen.getByText(/operator manages organizations/)).toBeVisible();
+	});
+	it('points to the profile for a direct role', () => {
+		show([], [], 'internal');
+		expect(screen.getByRole('link', { name: 'Find your account ID' })).toHaveAttribute(
+			'href',
+			'/account'
+		);
+		expect(screen.queryByText(/Groups are read/)).toBeNull();
+	});
+	it('explains group access without offering an inactive direct grant', () => {
+		show([], [], 'oidc_groups');
+		expect(screen.getByText(/which company group/)).toBeVisible();
+		expect(screen.queryByText(/request a direct role/)).toBeNull();
 	});
 
 	it('says when Huron received no groups', () => {

@@ -4,6 +4,9 @@ metadata:
   name: huron
 spec:
   replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   selector:
     matchLabels:
       app.kubernetes.io/component: api
@@ -12,6 +15,14 @@ spec:
       labels:
         app.kubernetes.io/component: api
     spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: huron, app.kubernetes.io/component: api}
       containers:
         - name: api
           image: huron
@@ -23,6 +34,10 @@ spec:
               value: /etc/huron/huron.yaml
           envFrom:
             - secretRef: {name: huron}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            failureThreshold: 30
+            periodSeconds: 5
           readinessProbe:
             httpGet: {path: /readyz, port: http}
             periodSeconds: 10
@@ -30,6 +45,7 @@ spec:
             httpGet: {path: /healthz, port: http}
             periodSeconds: 20
           securityContext:
+            seccompProfile: {type: RuntimeDefault}
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsNonRoot: true

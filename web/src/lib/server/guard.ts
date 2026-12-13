@@ -2,14 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { error, json, redirect, type Cookies } from '@sveltejs/kit';
 import { errorCopy } from '../error-copy';
 import { isCursorParameter } from '../paging';
-import { getConfig, publicOrigin } from './config';
+import { getConfig, publicOrigin, type Config } from './config';
 import { CookieJar } from './cookies';
 import { HuronApi, HuronApiError } from './huron-api';
 import { loginPath, safeReturnTo } from './return-to';
+import { sessionsFor } from './session-provider';
 import { sessionStore, type SessionUser } from './sessions';
 
 /** The part of a request event the guard needs. */
 export interface GuardEvent {
+	request?: Request;
 	cookies: Cookies;
 	locals: App.Locals;
 	url: URL;
@@ -31,6 +33,24 @@ export const FAILURE_COPY = {
 export type Settled<T> = { ok: true; value: T } | { ok: false; failure: unknown };
 
 const clients = new WeakMap<App.Locals, HuronApi>();
+const revocations = new WeakMap<App.Locals, Promise<boolean>>();
+
+/** Load the session once. The credential stays in the private client, outside SvelteKit data. */
+export async function authenticate(
+	event: GuardEvent,
+	config: Config,
+	id: string
+): Promise<SessionUser | undefined> {
+	const session = await sessionsFor(config).load(id);
+	if (!session) return;
+	bindClient(event, config, session.token);
+	return session.user;
+}
+
+/** A 401 may come from a synchronous guard. Finish the revocation before sending the reply. */
+export async function revoked(locals: App.Locals): Promise<boolean> {
+	return (await revocations.get(locals)) ?? true;
+}
 /** The log reference of each failure already logged. */
 const references = new WeakMap<HuronApiError, string>();
 
@@ -45,10 +65,19 @@ export function api(event: GuardEvent): HuronApi {
 	const config = getConfig();
 	const origin = publicOrigin(config, event.url);
 	const sessionId = new CookieJar(event.cookies, origin).session();
-	const token = sessionId === undefined ? undefined : sessionStore().token(sessionId);
+	// The memory backend can also serve direct calls without the asynchronous hook.
+	const token =
+		sessionId !== undefined && config.sessions.provider === 'memory'
+			? sessionStore().token(sessionId)
+			: undefined;
 	if (token === undefined) toLogin(event, origin, sessionId);
+	return bindClient(event, config, token);
+}
+
+function bindClient(event: GuardEvent, config: Config, token: string): HuronApi {
 	const client = new HuronApi({
 		baseUrl: config.apiUrl,
+		traceparent: event.request?.headers.get('traceparent'),
 		token,
 		timeoutMs: config.apiTimeoutMs,
 		memoize: true
@@ -173,7 +202,16 @@ function forgetSession(event: GuardEvent): string {
 	// Parallel loads of one request can each meet the 401, a late one even after SvelteKit
 	// answered, when writing a cookie throws. Only the first still finds the cookie.
 	if (sessionId !== undefined) {
-		sessionStore().delete(sessionId);
+		clients.delete(event.locals);
+		const deletion = sessionsFor(getConfig()).delete(sessionId);
+		if (deletion)
+			revocations.set(
+				event.locals,
+				deletion.then(
+					() => true,
+					() => false
+				)
+			);
 		jar.deleteSession();
 	}
 	return origin;

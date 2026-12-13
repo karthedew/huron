@@ -1,6 +1,8 @@
 # Organizations declared in the service configuration, each with its own root
 
-Status: accepted (2026-10-31)
+Status: amended (2026-12-06). The service still reconciles declared organizations and their LDAP
+groups. It preserves direct user grants and ignores legacy `root` and `export` settings.
+For current deployment settings, see the [operator guide](../operator.md).
 
 ## Context
 

@@ -10,7 +10,6 @@ __all__ = [
     "CliError",
     "ExitCode",
     "NotLoggedIn",
-    "StorageFailure",
     "UsageError",
     "exit_code_for",
 ]
@@ -27,7 +26,6 @@ class ExitCode(IntEnum):
     NOT_FOUND = 5
     CONFLICT = 6
     VALIDATION = 7
-    STORAGE = 8
     INTERRUPTED = 130
 
 
@@ -65,13 +63,6 @@ class NotLoggedIn(CliError):
         super().__init__(message, ExitCode.NOT_LOGGED_IN, hint="run `huron login`")
 
 
-class StorageFailure(CliError):
-    """The share could not be used."""
-
-    def __init__(self, message: str, *, hint: str | None = None, code: str | None = None) -> None:
-        super().__init__(message, ExitCode.STORAGE, hint=hint, code=code)
-
-
 class ApiError(CliError):
     """A problem document returned by the API."""
 
@@ -101,24 +92,19 @@ _EXACT = {
     "TOKEN_INVALID": ExitCode.NOT_LOGGED_IN,
     "FORBIDDEN": ExitCode.FORBIDDEN,
     "NOT_FOUND": ExitCode.NOT_FOUND,
-    "STORAGE_FAILED": ExitCode.STORAGE,
-    "ACL_FAILED": ExitCode.STORAGE,
     "NAME_TAKEN": ExitCode.CONFLICT,
     "ORGANIZATIONS_MANAGED": ExitCode.CONFLICT,
     "ORGANIZATION_DECLARED": ExitCode.CONFLICT,
     "COLLECTIONS_NOT_ALLOWED": ExitCode.CONFLICT,
     "PRECONDITION_REQUIRED": ExitCode.CONFLICT,
-    "FILE_NOT_RECORDED": ExitCode.VALIDATION,
-    "COMMIT_TOO_LARGE": ExitCode.VALIDATION,
 }
 _HINTS = {
-    "BASE_VERSION_CONFLICT": "run `huron pull`",
-    "VERSION_CONFLICT": "run `huron pull`",
+    "VERSION_CONFLICT": "read the current record and retry the change",
     "UNAUTHENTICATED": "run `huron login`",
     "TOKEN_INVALID": "run `huron login`",
     "ORGANIZATIONS_MANAGED": (
         "the service configuration declares the organizations."
-        " To prepare their directories, run `huron adm provision-orgs`"
+        " Add the organization to that configuration and restart the service"
     ),
     "ORGANIZATION_DECLARED": (
         "the service configuration declares the organization and its role groups"

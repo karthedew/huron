@@ -1,0 +1,102 @@
+{{- $api := include "huron.fullname" . -}}
+{{- $web := .Values.web -}}
+{{- if gt (int .Values.config.pool_min_size) (int .Values.config.pool_size) -}}
+  {{- fail "config.pool_min_size must not exceed config.pool_size" -}}
+{{- end -}}
+{{- $reserved := list "HURON_POOL_SIZE" "HURON_POOL_MIN_SIZE" "HURON_POOL_ACQUIRE_TIMEOUT_SECONDS" "HURON_STORE" "HURON_CONFIG_FILE" "WEB_CONCURRENCY" "UVICORN_WORKERS" -}}
+{{- range .Values.extraEnv -}}
+  {{- if has (upper .name) $reserved -}}
+    {{- fail (printf "%s is reserved. Set the store and pool settings in config. Use one API process per pod." .name) -}}
+  {{- end -}}
+{{- end -}}
+{{- range $item := concat .Values.extraEnv $web.extraEnv -}}
+  {{- $name := upper $item.name -}}
+  {{- if and (hasKey $item "value") (or (hasSuffix "_SECRET" $name) (hasSuffix "_TOKEN" $name) (hasPrefix "HURON_READER_" $name) (has $name (list "HURON_DATABASE_URL" "HURON_CACHE_URL" "HURON_WEB_SESSION_URL" "HURON_WEB_SESSION_KEY"))) -}}
+    {{- fail (printf "%s must reference a Secret" $item.name) -}}
+  {{- end -}}
+{{- end -}}
+{{- if eq .Values.config.search.ranking "hybrid" -}}
+  {{- if or (not .Values.config.search.endpoint) (not .Values.config.search.model) (eq .Values.config.store "memory") -}}
+    {{- fail "hybrid ranking requires PostgreSQL, config.search.endpoint and a model" -}}
+  {{- end -}}
+{{- end -}}
+{{- $components := list (dict "component" "api" "name" $api "settings" .Values) -}}
+{{- if $web.enabled -}}
+  {{- range $item := $web.extraEnv -}}
+    {{- if hasPrefix "HURON_WEB_SESSION_" (upper $item.name) -}}
+      {{- fail "configure shared sessions through web.sessions" -}}
+    {{- end -}}
+  {{- end -}}
+  {{- $distributed := or $web.autoscaling.enabled (gt (int $web.replicaCount) 1) -}}
+  {{- if and $distributed (eq .Values.config.store "memory") -}}
+    {{- fail "use PostgreSQL for multiple web pods or web autoscaling" -}}
+  {{- end -}}
+  {{- if and (ne $web.sessions.provider "valkey") $distributed -}}
+    {{- fail "use web.sessions.provider=valkey for multiple web pods or autoscaling" -}}
+  {{- end -}}
+  {{- if and (eq $web.sessions.provider "valkey") (eq .Values.config.cache.provider "valkey") (eq .Values.cacheSecret $web.sessions.existingSecret) -}}
+    {{- fail "use separate Secrets for the session store and disposable cache" -}}
+  {{- end -}}
+  {{- $components = append $components (dict "component" "web" "name" (include "huron.webName" .) "settings" $web) -}}
+{{- end -}}
+
+{{- $peak := int .Values.replicaCount -}}
+{{- $db := .Values.database -}}
+{{- if .Values.autoscaling.enabled -}}
+  {{- if not $db.maxConnections }}{{ fail "set database.maxConnections before enabling API autoscaling" }}{{ end -}}
+  {{- $peak = int .Values.autoscaling.maxReplicas -}}
+{{- end -}}
+{{- if and (eq .Values.config.store "memory") (or (gt $peak 1) .Values.autoscaling.enabled .Values.worker.enabled) -}}
+  {{- fail "use PostgreSQL for multiple API pods, autoscaling or workers" -}}
+{{- end -}}
+{{- if $db.maxConnections -}}
+  {{- /* Include a complete draining deployment, one surge pod and the migration. */ -}}
+  {{- $needed := add $db.reservedConnections 1 (mul (add (mul 2 $peak) 1) .Values.config.pool_size) -}}
+  {{- if .Values.worker.enabled -}}
+    {{- $needed = add $needed (mul 2 .Values.worker.replicaCount) 1 -}}
+  {{- end -}}
+  {{- if gt $needed (int64 $db.maxConnections) -}}
+    {{- fail (printf "database.maxConnections must cover %d connections with reserve and rollout" $needed) -}}
+  {{- end -}}
+{{- end -}}
+
+{{- range $item := $components }}
+{{- $labels := include "huron.selectorLabels" (dict "root" $ "component" $item.component) }}
+{{- $hpa := $item.settings.autoscaling }}
+{{- if $hpa.enabled }}
+{{- if gt (int $hpa.minReplicas) (int $hpa.maxReplicas) }}{{ fail "minReplicas exceeds maxReplicas" }}{{ end }}
+{{- if not $item.settings.resources.requests.cpu }}{{ fail "CPU autoscaling needs a CPU request" }}{{ end }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $item.name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $item.name }}}
+  minReplicas: {{ $hpa.minReplicas }}
+  maxReplicas: {{ $hpa.maxReplicas }}
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 300}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ $hpa.targetCPU }}}
+{{- end }}
+{{- if $item.settings.disruptionBudget }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $item.name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- $labels | nindent 6 }}
+{{- end }}
+{{- end }}

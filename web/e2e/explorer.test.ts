@@ -305,7 +305,7 @@ test.describe('the explorer', () => {
 			const last = `station-${String(STATION_COUNT).padStart(2, '0')}`;
 			for (const path of [
 				`/catalogs/space-weather/namespaces/stations.${last}`,
-				'/catalogs/heliophysics/collections/fields.run055/files'
+				'/catalogs/heliophysics/collections/fields.run055/cli'
 			]) {
 				await page.goto(path);
 				// The node lies far below the explorer's top on these trees of over 50 rows.
@@ -323,7 +323,7 @@ test.describe('the explorer', () => {
 		page
 	}) => {
 		await signIn(page, 'erin');
-		await page.goto('/catalogs/heliophysics/collections/fields.run055/files');
+		await page.goto('/catalogs/heliophysics/collections/fields.run055/cli');
 		const tree = explorer(page);
 		await expect.poll(() => currentNodeShown(page)).toBe(true);
 		for (const control of [

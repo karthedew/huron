@@ -15,6 +15,7 @@ from huron.applications.cli.commands.common import (
     services,
     show,
 )
+from huron.applications.cli.errors import UsageError
 
 __all__ = ["describe_app", "register"]
 
@@ -64,10 +65,39 @@ def describe_collection(ctx: typer.Context, identifier: CollectionArgument = Non
 def describe_schema(
     ctx: typer.Context,
     schema_id: str,
+    authored: Annotated[
+        bool,
+        typer.Option("--authored", help="Show only the original document without inherited rules."),
+    ] = False,
     resolved: Annotated[
         bool, typer.Option(help="Show the schema combined with all schemas that it extends.")
     ] = False,
+    changes: Annotated[
+        bool, typer.Option(help="Compare with the previous published version.")
+    ] = False,
+    previous: Annotated[
+        str | None, typer.Option(help="Compare with this schema version ID.")
+    ] = None,
 ) -> None:
-    """Show one schema entry, or its resolved document."""
+    """Show a schema version, its document or its changes.
+
+    To start a new version, save the authored document with
+    `huron -o json describe schema ID --authored > schema.json`.
+    """
+    compare = changes or previous is not None
+    if authored and (resolved or compare):
+        raise UsageError("Use `--authored` alone to export the original document.")
+    if compare:
+        if resolved:
+            raise UsageError("Choose changes or the resolved document.")
+        show(
+            ctx,
+            api(ctx).get(
+                f"/api/v1/schemas/{schema_id}/changes",
+                params={"previous": previous} if previous is not None else {},
+            ),
+        )
+        return
     suffix = "/resolved" if resolved else ""
-    show(ctx, api(ctx).get(f"/api/v1/schemas/{schema_id}{suffix}"))
+    entry = api(ctx).get(f"/api/v1/schemas/{schema_id}{suffix}")
+    show(ctx, entry["document"] if authored else entry)

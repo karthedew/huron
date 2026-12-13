@@ -7,9 +7,10 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit.log import AuditLog
+from huron.core.lake.browse import Explorer
 from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
-from huron.core.lake.files.commits import Commits
+from huron.core.lake.discovery import Discovery
 from huron.core.lake.keys import SigningKeys
 from huron.core.lake.namespaces.operations import Namespaces
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
@@ -19,11 +20,16 @@ from huron.core.lake.organizations.reconcile import Reconciler, Reconciliation
 from huron.core.lake.schemas.completeness import Completeness
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.lake.schemas.registry import SchemaRegistry, SchemaResolver
+from huron.core.lake.storage.operations import Storage
 from huron.core.security.rbac import PLATFORM, Role
 from huron.pkg.identifiers import new_id
 from huron.schema.loader import load_document
 
 if TYPE_CHECKING:
+    import uuid
+
+    from huron.core.lake.discovery import SearchOptions
+    from huron.core.lake.storage.models import Profile
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.pkg.clock import Clock
 
@@ -39,6 +45,8 @@ class LakeSettings:
     platform_admin_group: str
     key_overlap: timedelta = timedelta(hours=24)
     organizations: Declarations = UNMANAGED
+    platform_admin_user_id: uuid.UUID | None = None
+    profiles: tuple[Profile, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,9 +57,11 @@ class Lake:
     grants: GrantAdministration
     schemas: SchemaRegistry
     catalogs: Catalogs
+    explorer: Explorer
+    discovery: Discovery
+    storage: Storage
     namespaces: Namespaces
     collections: Collections
-    commits: Commits
     audit: AuditLog
     keys: SigningKeys
 
@@ -66,20 +76,28 @@ class BootstrapResult:
     organizations: Reconciliation = field(default_factory=Reconciliation)
 
 
-def build_lake(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Lake:
+def build_lake(
+    uow: UnitOfWork, clock: Clock, settings: LakeSettings, *, search: SearchOptions | None = None
+) -> Lake:
     """Assemble the operations."""
     resolver = SchemaResolver()
     completeness = Completeness(resolver, clock)
     return Lake(
         organizations=Organizations(uow, clock, settings.organizations),
         grants=GrantAdministration(
-            uow, clock, settings.platform_admin_group, settings.organizations
+            uow,
+            clock,
+            settings.platform_admin_group,
+            settings.organizations,
+            settings.platform_admin_user_id,
         ),
+        discovery=Discovery(uow, search),
+        storage=Storage(uow, clock, settings.profiles),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness),
+        explorer=Explorer(uow),
         namespaces=Namespaces(uow, clock),
         collections=Collections(uow, clock, resolver),
-        commits=Commits(uow, clock),
         audit=AuditLog(uow),
         keys=SigningKeys(uow, clock, settings.key_overlap),
     )
@@ -93,6 +111,9 @@ async def bootstrap(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Bo
     """
     async with uow.transaction() as tx:
         await tx.lock_bootstrap()
+        storage = Storage(uow, clock, settings.profiles)
+        for binding in await tx.directories.bindings():
+            storage.profile(binding)
         base_created = await _ensure_base_schema(tx, clock)
         grant_created = await _ensure_platform_grant(tx, settings.platform_admin_group)
         key = await SigningKeys(uow, clock, settings.key_overlap).ensure_current(tx)
@@ -121,7 +142,7 @@ async def _ensure_base_schema(tx: Transaction, clock: Clock) -> bool:
 async def _ensure_platform_grant(tx: Transaction, group: str) -> bool:
     granted = await tx.grants.groups_for_scope(PLATFORM)
     current = list(granted.get(Role.PLATFORM_ADMIN, []))
-    if group in current:
+    if not group or group in current:
         return False
     await tx.grants.replace(PLATFORM, Role.PLATFORM_ADMIN, [*current, group], BOOTSTRAP_ACTOR)
     return True

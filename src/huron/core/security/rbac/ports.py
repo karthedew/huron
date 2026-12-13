@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
+    import uuid
     from collections.abc import Iterable, Mapping, Sequence
 
     from huron.core.security.rbac.grants import Scope
@@ -20,8 +21,18 @@ class GrantReader(Protocol):
         """Every ``(scope, role)`` granted to any of ``groups``."""
         ...
 
+    async def roles_for_user(self, user_id: uuid.UUID) -> Sequence[tuple[Scope, Role]]:
+        """Roles granted directly to this account."""
+        ...
+
     async def groups_for_scope(self, scope: Scope) -> Mapping[Role, Sequence[str]]:
         """The groups granted each role exactly at ``scope``."""
+        ...
+
+    async def assignments(
+        self, groups: Iterable[str], user_id: uuid.UUID | None
+    ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
+        """Read direct and group roles with the owning organization of each catalog."""
         ...
 
     async def enclosing(self, scope: Scope) -> Sequence[Scope]:

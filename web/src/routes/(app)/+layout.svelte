@@ -6,9 +6,10 @@
 	import {
 		BookOpen,
 		Boxes,
-		FileJson,
+		Braces,
 		PanelLeft,
 		Search as SearchIcon,
+		ShieldCheck,
 		UserRound
 	} from '@lucide/svelte';
 	import { onMount } from 'svelte';
@@ -16,6 +17,7 @@
 	import OrganizationSwitcher from '$design/components/OrganizationSwitcher.svelte';
 	import SiteSearch from '$design/components/SiteSearch.svelte';
 	import ThemeToggle from '$design/components/ThemeToggle.svelte';
+	import { capabilities } from '$lib/capabilities';
 	import { DOCS_PATH } from '$lib/docs';
 	import { organizationCookie } from '$lib/organization-cookie';
 	import { visibleOrganization } from '$lib/organizations';
@@ -114,9 +116,10 @@
 	const current = $derived(page.data.organization === undefined ? remembered : pageOrganization);
 	setShellOrganization(() => current);
 	const routeId = $derived(page.route.id ?? '');
-	/** Catalog pages share an edge-to-edge workspace with their explorer. */
+	/** Catalog and schema pages share an edge-to-edge workspace with their explorer. */
 	const workspace = $derived(
-		routeId.startsWith('/(app)/catalogs/') && page.data.catalog !== undefined
+		(routeId.startsWith('/(app)/catalogs/') && page.data.catalog !== undefined) ||
+			(routeId.startsWith('/(app)/schemas') && !page.error)
 	);
 
 	/**
@@ -134,6 +137,7 @@
 	/** A link of the primary navigation. */
 	interface NavigationItem {
 		label: string;
+		mobileLabel?: string;
 		href: string;
 		icon: typeof Boxes;
 		inSection: boolean;
@@ -141,7 +145,19 @@
 		reload?: boolean;
 	}
 
-	const navigation: NavigationItem[] = $derived([
+	const admin: NavigationItem = $derived({
+		label: 'Admin settings',
+		mobileLabel: 'Admin',
+		href: resolve('/(app)/admin'),
+		icon: ShieldCheck,
+		inSection:
+			routeId === '/(app)/admin' ||
+			(routeId === '/(app)/manage/[task=segment]' &&
+				page.params.task === 'access' &&
+				!page.url.searchParams.has('org') &&
+				!page.url.searchParams.has('catalog'))
+	});
+	const workspaceLinks: NavigationItem[] = $derived([
 		{
 			label: 'Catalog',
 			href: current
@@ -155,7 +171,11 @@
 					routeId.startsWith('/(app)/catalogs'))
 		},
 		{ label: 'Search', href: resolve('/(app)/search'), icon: SearchIcon, inSection: searching },
-		{ label: 'Schemas', href: resolve('/(app)/schemas'), icon: FileJson, inSection: schemas }
+		{ label: 'Schemas', href: resolve('/(app)/schemas'), icon: Braces, inSection: schemas }
+	]);
+	const navigationGroups = $derived([
+		{ label: 'Workspace', items: workspaceLinks },
+		...(capabilities(data.roles).platformAdmin ? [{ label: 'Admin', items: [admin] }] : [])
 	]);
 	/** The public documentation: never a section of this app, so never current. */
 	const docs: NavigationItem = {
@@ -171,6 +191,11 @@
 		icon: UserRound,
 		inSection: routeId === '/(app)/account'
 	});
+	const mobileLinks = $derived([
+		...navigationGroups.flatMap((group) => group.items),
+		docs,
+		account
+	]);
 
 	/**
 	 * A navigation link is the current page only when it leads to this very page; elsewhere in its
@@ -261,18 +286,28 @@
 				'rounded-lg shadow-menu inset-ring-[0.5px] inset-ring-app-muted/60 dark:inset-ring-white/40'
 		]}
 	>
-		<nav aria-label="Primary" class="grid gap-1 p-2">
-			{#each navigation as item (item.label)}
-				{@render sidebarLink(item)}
+		<nav
+			aria-label="Primary"
+			class="grid gap-4 p-2 [@media(max-height:22rem)]:gap-2 [@media(max-height:22rem)]:py-1"
+		>
+			{#each navigationGroups as group (group.label)}
+				{@const heading = 'sidebar-' + group.label.toLowerCase()}
+				<div role="group" aria-labelledby={heading} class="grid gap-0.5">
+					<h2
+						id={heading}
+						class="m-0 border-0 px-2 pb-0.5 text-xs leading-4 font-semibold tracking-wide text-app-muted"
+					>
+						{group.label}
+					</h2>
+					{#each group.items as item (item.label)}
+						{@render sidebarLink(item)}
+					{/each}
+				</div>
 			{/each}
 		</nav>
-		<div class="mt-auto grid gap-1 p-2">
+		<div class="mt-auto grid gap-0.5 p-2 [@media(max-height:22rem)]:py-1">
 			{@render sidebarLink(docs)}
 			{@render sidebarLink(account)}
-			<p class="m-0 flex items-start gap-2 px-3 py-2 text-xs text-app-muted">
-				<span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"
-				></span>Read-only · changes are made with the huron CLI
-			</p>
 		</div>
 	</aside>
 
@@ -310,7 +345,14 @@
 		<div class="hidden min-w-0 md:flex md:justify-center">
 			<!-- Keep the text of a submitted search, without carrying unsubmitted text to another page. -->
 			{#key page.url.pathname + page.url.search}
-				<SiteSearch action={resolve('/(app)/search')} name={null} q={page.data.search?.q ?? ''} />
+				<SiteSearch
+					org={current?.name}
+					scope={current?.display_name || current?.name}
+					ranked
+					action={resolve('/(app)/search')}
+					name={null}
+					q={page.data.search?.q ?? ''}
+				/>
 			{/key}
 		</div>
 		<div class="ml-auto flex min-w-0 items-center justify-end gap-2 md:ml-0">
@@ -353,9 +395,10 @@
 		aria-label="Primary"
 		class="fixed inset-x-0 bottom-0 z-30 grid auto-cols-fr grid-flow-col border-t border-app-line bg-app-card px-1 pb-1 md:hidden"
 	>
-		{#each [...navigation, docs, account] as item (item.label)}
+		{#each mobileLinks as item (item.label)}
 			<a
 				href={item.href}
+				aria-label={item.mobileLabel ? item.label : undefined}
 				aria-current={ariaCurrent(item)}
 				data-sveltekit-reload={item.reload || undefined}
 				class={[
@@ -369,7 +412,7 @@
 						aria-hidden="true"
 					></span>
 				{/if}
-				{@render linkContent(item)}
+				{@render linkContent(item, true)}
 			</a>
 		{/each}
 	</nav>
@@ -380,14 +423,14 @@
 	so it stands out by more than color, in grayscale too. The bar is a border, which forced colors
 	keep; they drop fills, such as the sidebar's.
 -->
-{#snippet linkContent(item: NavigationItem, iconSize = 18)}
+{#snippet linkContent(item: NavigationItem, mobile = false)}
 	{@const Icon = item.icon}
 	<Icon
 		class="shrink-0"
-		size={iconSize}
+		size={mobile ? 18 : 15}
 		strokeWidth={item.inSection ? 2.3 : 1.9}
 		aria-hidden="true"
-	/>{item.label}
+	/>{mobile ? (item.mobileLabel ?? item.label) : item.label}
 {/snippet}
 
 <!-- Compact primary links keep their labels in both pinned and floating navigation. -->
@@ -397,7 +440,7 @@
 		aria-current={ariaCurrent(item)}
 		data-sveltekit-reload={item.reload || undefined}
 		class={[
-			'relative flex min-h-7.5 items-center gap-1.5 rounded-md border border-transparent px-2 py-0.5 text-[13px]/5 no-underline',
+			'relative flex min-h-7.5 items-center gap-2.5 rounded-md border border-transparent px-2 py-1 text-[0.8125rem] leading-5 no-underline focus-visible:z-10',
 			item.inSection
 				? 'bg-brand-soft font-semibold text-brand-strong'
 				: 'font-medium text-app-muted hover:bg-app-sidebar-hover hover:text-app-fg'
@@ -407,6 +450,6 @@
 			<span class="absolute inset-y-1.5 -left-1 border-l-2 border-brand-strong" aria-hidden="true"
 			></span>
 		{/if}
-		{@render linkContent(item, 15)}
+		{@render linkContent(item)}
 	</a>
 {/snippet}

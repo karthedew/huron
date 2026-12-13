@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { CircleCheck } from '@lucide/svelte';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import MetadataView from '$design/components/MetadataView.svelte';
 	import { identifierInCatalog } from '$lib/explorer';
@@ -18,6 +20,14 @@
 <svelte:head
 	><title>{pageTitle('Metadata', collection.title ?? collection.identifier)}</title></svelte:head
 >
+{#if page.url.searchParams.get('saved') === '1'}
+	<p
+		role="status"
+		class="mb-4 flex items-center gap-2 rounded-md border border-app-note-line bg-app-note p-3 text-sm"
+	>
+		<CircleCheck size={16} />Changes saved
+	</p>
+{/if}
 
 <section aria-labelledby="collection-metadata" class="max-w-4xl">
 	<div
@@ -36,8 +46,14 @@
 	</p>
 	{#if !data.schemaResolved}
 		<p class="mt-0 mb-3 text-sm text-app-muted">
-			Its schema override no longer fits the catalog's schema, so the fields show by their keys.
+			The collection and catalog schemas conflict. The fields show by their keys.
 		</p>
+	{/if}
+	{#if collection.description}
+		<div class="mb-3 grid gap-1 border-b border-app-line pb-3 text-sm sm:grid-cols-fields sm:gap-4">
+			<span class="text-app-muted">Description</span>
+			<p class="m-0 whitespace-pre-wrap wrap-anywhere">{collection.description}</p>
+		</div>
 	{/if}
 	<MetadataView catalog={collection.catalog} view={data.metadata} />
 	{#if data.metadata.shortened || collection.shortened}

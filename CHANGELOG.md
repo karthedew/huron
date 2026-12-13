@@ -2,13 +2,24 @@
 
 ## Unreleased
 
+- Huron now manages raw collection metadata without a data mount. The CLI and API no longer
+  track or transfer individual files, write sidecars, provision directories or change filesystem
+  permissions. The `metadata.json` API export remains available. The upgrade archives existing file
+  and commit records and preserves catalog records, grants, schemas and audit history. It leaves
+  raw files and their permissions untouched. See the [operator guide](docs/operator.md).
+- Administrators can grant the five existing roles to individual accounts as well as LDAP groups.
+  The API identifies an account by its verified OIDC issuer and subject. Both kinds of grant use
+  the same scope and delegation rules. Signing in alone grants no role.
+- A collection can pin an exact registry schema version. Metadata must satisfy the catalog
+  requirements, the collection pin and any inline override. Publishing a newer registry version
+  does not change existing assignments.
 - The web app (`web/`) is rewritten as a read-only client of the API; its Polaris, Icechunk and
   local-account pages are gone. Its SvelteKit server signs people in with the company OIDC
   provider (code flow with PKCE), exchanges the ID token for a Huron token that only the server
   holds, in an in-memory session behind an opaque cookie, and renders every page from its own API
   calls. People switch between the organizations they can see, browse catalogs, their nested
-  namespaces and their collections (metadata against the collection's schema, state and problems,
-  files, commits, activity and schema), and search a catalog, or an organization across its
+  namespaces and their collections (metadata, state, validation problems, activity and schema),
+  and search a catalog, or an organization across its
   catalogs. Where the signed-in user could change something, the page shows the `huron` command
   for it. The design is `docs/web-design.md`.
 - The web's shell has a sidebar, an organization switcher, a search box scoped to the page's
@@ -25,8 +36,7 @@
   every start, so the realm is never stale, and keeps its in-memory database while it runs
   (`KC_DB_URL_PROPERTIES=;DB_CLOSE_DELAY=-1`): without it H2 dropped the database once the idle
   connection pool closed its last connection, a few minutes after the last request, and every
-  sign-in failed until a restart. `HURON_WEB_MOUNT_PREFIX` sets the share path the web shows
-  (default `/projects/huron`). It needs Docker Engine 25 or newer for the health checks'
+  sign-in failed until a restart. The stack needs Docker Engine 25 or newer for the health checks'
   `start_interval`.
 - The development realm has a confidential `huron-web` client and the accounts `admin` (platform
   admin) and `user` (contributor and reader); `dave` also reads `geoscience`, as in the e2e fixture.
