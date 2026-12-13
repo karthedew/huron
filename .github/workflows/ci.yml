@@ -14,6 +14,8 @@ jobs:
       - run: uv sync --all-groups
       - name: Lint source and validate migration schema map
         run: make lint
+      - name: Render the deployment examples offline
+        run: make check-deployments
 
   unit:
     runs-on: ubuntu-latest

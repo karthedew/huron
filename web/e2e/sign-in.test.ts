@@ -19,7 +19,9 @@ test.describe('without a session', () => {
 	test('a page visit signs in first and comes back with its query', async ({ page }) => {
 		await page.goto('/orgs/helio?tab=catalogs');
 		await expect(page).toHaveURL('/login?returnTo=%2Forgs%2Fhelio%3Ftab%3Dcatalogs');
-		await expect(page.getByRole('heading', { name: 'Sign in to Huron', level: 1 })).toBeVisible();
+		await expect(
+			page.getByRole('heading', { name: 'Sign in to Datalake', level: 1 })
+		).toBeVisible();
 		await expect(page.getByRole('status')).toHaveCount(0);
 
 		await page.getByRole('link', { name: SIGN_IN_LINK }).click();
@@ -116,7 +118,7 @@ test.describe('signing in and out', () => {
 		await openSignIn(page);
 		await chooseUser(page, 'noaud');
 		await expect(page).toHaveURL('/login?error=token_rejected');
-		await expect(page.getByRole('alert')).toContainText("Huron didn't accept this sign-in.");
+		await expect(page.getByRole('alert')).toContainText("Datalake didn't accept this sign-in.");
 		await expect(page.getByRole('link', { name: 'Try again' })).toHaveAttribute(
 			'href',
 			/\/auth\/login\?reauth=1$/

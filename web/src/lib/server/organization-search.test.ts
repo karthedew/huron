@@ -221,7 +221,7 @@ describe('/orgs/[org]/search load', () => {
 			})
 		});
 		const data = await load(searchEvent('?q=ace').event);
-		expect(data.errors.q).toBe("The Huron service didn't accept this text.");
+		expect(data.errors.q).toBe("The service didn't accept this text.");
 		expect(data.results).toBeNull();
 	});
 

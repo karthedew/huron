@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: huron
+  namespace: argocd
+spec:
+  project: default
+  source:
+    # Use your Git repository and a reviewed branch containing the chart and site values.
+    repoURL: https://git.example.org/platform/huron.git
+    targetRevision: main
+    path: deploy/helm/huron
+    helm:
+      releaseName: huron
+      valueFiles:
+        # Optionally select one preset before the site file. See docs/deployment/presets.md.
+        # - ../../presets/standard.yaml
+        - ../../huron.example.yaml
+        # On Kubernetes, also apply the Ingress settings after the site values.
+        # - ../../kubernetes.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: huron
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: false
+    syncOptions:
+      - FailOnSharedResource=true

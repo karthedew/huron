@@ -9,6 +9,7 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from opentelemetry import trace
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from huron.pkg.errors import INTERNAL, NOT_FOUND, REQUEST_INVALID, HuronError, error_codes
@@ -64,7 +65,8 @@ async def _http(request: Request, error: Exception) -> JSONResponse:
 
 async def _unexpected(request: Request, error: Exception) -> JSONResponse:
     request_id = str(uuid.uuid4())
-    _log.error("api.unexpected_error", request_id=request_id, error=repr(error))
+    with trace.use_span(request.scope.get("huron.error_span", trace.INVALID_SPAN)):
+        _log.error("api.unexpected_error", request_id=request_id, error=repr(error))
     return _document(
         request, INTERNAL.code, "an internal error occurred", {"request_id": request_id}
     )

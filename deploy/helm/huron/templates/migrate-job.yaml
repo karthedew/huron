@@ -1,6 +1,6 @@
 {{- if .Values.migrate.enabled }}
-# A hook, so it runs before this release's pods on every install and upgrade; it needs only the
-# database secret (migrations/env.py reads HURON_DATABASE_URL), which exists before the release.
+{{- $trust := ternary .Values.trustBundle (dict) .Values.trustBundle.postgres }}
+# The database Secret and any PostgreSQL trust bundle must exist before this hook runs.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -36,14 +36,16 @@ spec:
                 secretKeyRef:
                   name: {{ default .Values.database.existingSecret .Values.migrate.existingSecret }}
                   key: {{ .Values.database.key }}
+            {{- if $trust.postgres }}
+            {{- include "huron.trustEnv" (dict "postgres" true "component" "migrate") | trim | nindent 12 }}
+            {{- end }}
           securityContext:
             {{- include "huron.containerSecurityContext" . | nindent 12 }}
             readOnlyRootFilesystem: true
           volumeMounts:
-            - {name: tmp, mountPath: /tmp}
+            {{- include "huron.sharedMounts" $trust | nindent 12 }}
           resources:
             {{- toYaml .Values.migrate.resources | nindent 12 }}
       volumes:
-        - name: tmp
-          emptyDir: {}
+        {{- include "huron.sharedVolumes" $trust | nindent 8 }}
 {{- end }}

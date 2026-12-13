@@ -15,8 +15,8 @@ export default defineConfig({
 	markdown: { smartypants: false },
 	integrations: [
 		starlight({
-			title: 'Huron Docs',
-			description: 'Using and running Huron: the CLI, the guides and the CLI reference.',
+			title: 'Datalake Docs',
+			description: 'Catalog guides and CLI reference.',
 			// The dark mark has light tiles, so it stays visible on the dark header. The SiteTitle
 			// override shows the mark of the active theme.
 			logo: {

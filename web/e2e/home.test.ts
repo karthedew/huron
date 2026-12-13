@@ -32,7 +32,7 @@ test.describe('the start page', () => {
 		await signIn(page, 'dave');
 		await expect(page).toHaveURL('/');
 		await expect(page.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();
-		await expect(page).toHaveTitle('Organizations · Huron');
+		await expect(page).toHaveTitle('Organizations · Datalake');
 
 		const catalogs: Record<string, string> = { helio: '2 catalogs', geo: '1 catalog' };
 		for (const name of visibleOrganizations('dave')) {
@@ -96,7 +96,7 @@ test.describe('the start page', () => {
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { name: 'Organizations', level: 1 })).toBeVisible();
 		await expect(main.getByText("You don't have access to any organization yet.")).toBeVisible();
-		await expect(main.getByText('Huron received no groups for your account.')).toBeVisible();
+		await expect(main.getByText('Datalake received no groups for your account.')).toBeVisible();
 		await expect(
 			main.getByText(
 				'Groups are read when you sign in; if you were just added to a group, sign out and sign in again.'
@@ -133,7 +133,7 @@ test('an organization the user cannot see is concealed as not found', async ({ p
 		'/orgs/helio'
 	);
 	await expect(page.getByText(/^Reference /)).toHaveCount(0);
-	await expect(page).toHaveTitle('Not found · Huron');
+	await expect(page).toHaveTitle('Not found · Datalake');
 });
 
 test('a page that fails keeps the organization the user was in', async ({ page }) => {

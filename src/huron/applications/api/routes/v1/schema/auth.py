@@ -17,7 +17,7 @@ class ExchangeIn(BaseModel):
 
 
 class ExchangeOut(BaseModel):
-    """A Huron token and who it names."""
+    """A bearer token and the identity it names."""
 
     huron_token: str
     token_type: str = "Bearer"

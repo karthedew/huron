@@ -143,7 +143,7 @@ class TokenVerifier:
                 options={"verify_exp": False, "verify_iat": False, "require": list(_REQUIRED)},
             )
         except jwt.PyJWTError as error:
-            raise TokenInvalid(f"Huron rejected the token: {error}") from error
+            raise TokenInvalid(f"the service rejected the token: {error}") from error
         return self._claims(payload)
 
     def _claims(self, payload: dict[str, Any]) -> HuronClaims:

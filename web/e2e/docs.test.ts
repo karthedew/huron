@@ -4,7 +4,7 @@ import { COOKIES, signIn, stack, test, webCookie } from './support/harness.ts';
 /**
  * The web serves the documentation build at `/docs` to anyone (src/lib/server/docs.ts). These
  * tests run against `npm run docs:build`'s output, or against the unit tests' stand-in
- * (`HURON_E2E_DOCS_DIR=src/lib/testing/docs`), which has every page they read but no search index.
+ * (`HURON_E2E_DOCS_DIR=src/lib/testing/docs`). Search and navigation need the full build.
  */
 const STAND_IN = /src[/\\]lib[/\\]testing[/\\]docs\/?$/.test(stack.docsDir);
 
@@ -34,8 +34,8 @@ test('the documentation opens from the sign-in page, signed out, and sets no coo
 	await page.goto('/login');
 	await page.getByRole('link', { name: 'Docs', exact: true }).click();
 	await expect(page).toHaveURL('/docs/');
-	await expect(page).toHaveTitle(/Huron/);
-	await expect(page.getByRole('heading', { level: 1, name: 'Huron' })).toBeVisible();
+	await expect(page).toHaveTitle(/Datalake/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Datalake' })).toBeVisible();
 	expect(await context.cookies()).toEqual([]);
 	expect(violations).toEqual([]);
 });
@@ -82,6 +82,31 @@ test('the documentation search finds a CLI command and opens its reference page'
 	expect(violations).toEqual([]);
 });
 
+test('operators can compare deployment presets and search the YAML reference before sign-in', async ({
+	page,
+	context
+}) => {
+	test.skip(STAND_IN, 'the stand-in build has no deployment guides or search index');
+	const violations = policyViolations(page);
+	await page.goto('/docs/');
+	await page.getByRole('link', { name: 'Deployment presets', exact: true }).click();
+	await expect(page).toHaveURL('/docs/administration/deployment-presets/');
+	for (const preset of ['minimal', 'standard', 'full']) {
+		await expect(page.getByRole('main')).toContainText(preset + '.yaml');
+	}
+	await page.getByRole('button', { name: 'Search' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Search' });
+	await dialog.getByPlaceholder('Search').fill('config.groups_pointer');
+	const result = dialog.locator('a[href^="/docs/administration/site-yaml/"]').first();
+	await expect(result).toBeVisible();
+	await result.click();
+	await expect(page).toHaveURL(/\/docs\/administration\/site-yaml\/(#.*)?$/);
+	await expect(page.getByRole('main')).toContainText('datalake_name');
+	await expect(page.getByRole('main')).toContainText('groups_pointer');
+	expect(await context.cookies()).toEqual([]);
+	expect(violations).toEqual([]);
+});
+
 test('the documentation header links back to the web, also as an icon on narrow screens', async ({
 	page
 }) => {
@@ -95,7 +120,7 @@ test('the documentation header links back to the web, also as an icon on narrow 
 
 	// Signed out, the web's home goes through sign-in.
 	await link.click();
-	await expect(page.getByRole('heading', { name: 'Sign in to Huron' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in to Datalake' })).toBeVisible();
 
 	// On a phone the link stays in the header, with its icon only and its name kept: on the splash
 	// home page, which has no menu, and on a page with a sidebar.
@@ -117,7 +142,7 @@ test('the rest of the web stays behind sign-in', async ({ page }) => {
 	for (const path of ['/catalogs', '/catalogs/heliophysics', '/docsx']) {
 		await page.goto(path);
 		await expect(page).toHaveURL(`/login?returnTo=${encodeURIComponent(path)}`);
-		await expect(page.getByRole('heading', { name: 'Sign in to Huron' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Sign in to Datalake' })).toBeVisible();
 	}
 });
 

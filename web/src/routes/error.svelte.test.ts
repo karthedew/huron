@@ -45,7 +45,7 @@ describe.each([
 		).toBeInTheDocument();
 		expect(screen.getByText(/sign out and sign in again/)).toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Try again' })).not.toBeInTheDocument();
-		expect(document.title).toBe('Not found · Huron');
+		expect(document.title).toBe('Not found · Datalake');
 	});
 
 	it('says that a collection linked by its id may have been deleted', () => {
@@ -69,7 +69,7 @@ describe.each([
 		state.page.error = { message: 'The API said something private' };
 		show();
 		expect(
-			screen.getByRole('heading', { name: "The Huron service isn't responding." })
+			screen.getByRole('heading', { name: "The service isn't responding." })
 		).toBeInTheDocument();
 		expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
 			'href',
@@ -83,7 +83,7 @@ describe.each([
 		show();
 		expect(screen.getByRole('heading', { name: 'Something went wrong.' })).toBeInTheDocument();
 		expect(screen.getByText('req-42')).toBeInTheDocument();
-		expect(screen.getByRole('link', { name: 'Back to Huron' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: 'Back to Datalake' })).toHaveAttribute('href', '/');
 	});
 
 	it("shows no permission's copy for a 403", () => {
@@ -121,7 +121,7 @@ describe('the error page inside the shell', () => {
 		state.page.status = 404;
 		state.page.data = { organizations: [HELIO, GEO] };
 		showInShell();
-		expect(screen.getByRole('link', { name: 'Back to Huron' })).toHaveAttribute('href', '/');
+		expect(screen.getByRole('link', { name: 'Back to Datalake' })).toHaveAttribute('href', '/');
 	});
 });
 

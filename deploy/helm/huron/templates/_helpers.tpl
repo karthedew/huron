@@ -70,3 +70,41 @@ runAsNonRoot: true
 capabilities: {drop: ["ALL"]}
 seccompProfile: {type: RuntimeDefault}
 {{- end -}}
+
+{{/* All images have a read-only root, scratch space and an optional public trust bundle. */}}
+{{- define "huron.sharedVolumes" -}}
+- name: tmp
+  emptyDir: {}
+{{- if .existingConfigMap }}
+- name: trust-bundle
+  configMap:
+    name: {{ .existingConfigMap | quote }}
+    items:
+      - key: {{ .key | quote }}
+        path: ca-bundle.crt
+{{- end -}}
+{{- end -}}
+
+{{- define "huron.sharedMounts" -}}
+- name: tmp
+  mountPath: /tmp
+{{- if .existingConfigMap }}
+- name: trust-bundle
+  mountPath: /etc/huron-trust
+  readOnly: true
+{{- end -}}
+{{- end -}}
+
+{{- define "huron.trustEnv" -}}
+{{- $path := "/etc/huron-trust/ca-bundle.crt" -}}
+{{- if ne .component "migrate" }}
+- name: {{ ternary "NODE_EXTRA_CA_CERTS" "SSL_CERT_FILE" (eq .component "web") }}
+  value: {{ $path }}
+{{- end }}
+{{- if and .postgres (ne .component "web") }}
+- name: PGSSLROOTCERT
+  value: {{ $path }}
+- name: PGSSLMODE
+  value: verify-full
+{{- end }}
+{{- end -}}

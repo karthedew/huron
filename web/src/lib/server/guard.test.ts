@@ -355,7 +355,7 @@ describe('FAILURE_COPY', () => {
 			internal: errorCopy(500).heading
 		});
 		expect(FAILURE_COPY.notFound).toBe("Not found, or you don't have access.");
-		expect(FAILURE_COPY.unavailable).toBe("The Huron service isn't responding.");
+		expect(FAILURE_COPY.unavailable).toBe("The service isn't responding.");
 	});
 });
 

@@ -31,7 +31,7 @@ export const tasks = {
 	activate: [
 		'Activate collection',
 		'Activate collection',
-		'Huron checks the metadata against the schema. Activation makes this collection visible to readers.'
+		'The service checks the metadata against the schema. Activation makes this collection visible to readers.'
 	],
 	metadata: [
 		'Update metadata fields',

@@ -26,4 +26,6 @@ Huron first, read [How Huron works](/docs/concepts/how-huron-works/).
 When a command fails, its `error:` line names a code. [API error codes](/docs/guides/api-errors/)
 explains each code. The user guide lists the [exit codes](/docs/guides/user-guide/#exit-codes).
 
-Running the service? Start with [Administration](/docs/administration/prerequisites/).
+To run the service, [choose a deployment preset](/docs/administration/deployment-presets/).
+Use the [YAML reference](/docs/administration/site-yaml/) to configure your site.
+See [Administration](/docs/administration/prerequisites/) for prerequisites and ongoing operations.

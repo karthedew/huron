@@ -194,7 +194,7 @@ def set_organization(
     display_name: str | None = None,
     description: str | None = None,
 ) -> None:
-    """Edit details for an organization that Huron manages."""
+    """Edit organization details."""
     _details(ctx, "organizations", name, display_name, description)
 
 

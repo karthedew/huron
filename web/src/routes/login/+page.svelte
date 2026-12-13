@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { datalakeName } from '$lib/branding';
+	import { pageTitle } from '$lib/title';
 	import { resolve } from '$app/paths';
 	import {
 		ArrowRight,
@@ -33,10 +35,10 @@
 		state_mismatch: 'That sign-in expired or was already used.',
 		idp_error: "The company sign-in didn't complete.",
 		idp_unavailable: "The company sign-in service isn't responding.",
-		token_rejected: "Huron didn't accept this sign-in.",
-		groups_unavailable: "Huron couldn't read your groups.",
-		service_unavailable: "The Huron service isn't responding.",
-		config: "Sign-in isn't set up correctly. Contact your Huron administrator."
+		token_rejected: `${datalakeName()} didn't accept this sign-in.`,
+		groups_unavailable: `${datalakeName()} couldn't read your groups.`,
+		service_unavailable: `${datalakeName()} isn't responding.`,
+		config: `Sign-in isn't set up correctly. Contact your ${datalakeName()} administrator.`
 	};
 	const FEATURES = [
 		{ icon: FolderTree, text: 'Browse catalogs, namespaces and collections' },
@@ -56,13 +58,11 @@
 	});
 </script>
 
-<svelte:head><title>Sign in · Huron</title></svelte:head>
+<svelte:head><title>{pageTitle('Sign in')}</title></svelte:head>
 
 <AuthShell>
-	<h1>Sign in to Huron</h1>
-	<p class="mt-2 text-sm leading-6 text-app-muted">
-		The catalog of raw scientific data on the Huron share.
-	</p>
+	<h1>Sign in to {datalakeName()}</h1>
+	<p class="mt-2 text-sm leading-6 text-app-muted">Browse and manage raw scientific data.</p>
 
 	{#if data.error}
 		<div

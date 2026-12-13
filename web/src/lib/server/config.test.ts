@@ -2,6 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigError, getConfig, parseConfig, publicOrigin, resetConfig } from './config';
 
+const publicEnvironment = vi.hoisted((): Record<string, string> => ({}));
+vi.mock('$env/dynamic/public', () => ({ env: publicEnvironment }));
 const environment = vi.hoisted((): Record<string, string> => ({}));
 vi.mock('$env/dynamic/private', () => ({ env: environment }));
 vi.mock('$app/environment', () => ({
@@ -141,6 +143,7 @@ describe('parseConfig', () => {
 describe('getConfig', () => {
 	beforeEach(() => {
 		for (const key of Object.keys(environment)) delete environment[key];
+		delete publicEnvironment.PUBLIC_DATALAKE_NAME;
 		resetConfig();
 	});
 
@@ -151,6 +154,14 @@ describe('getConfig', () => {
 		expect(getConfig()).toBe(first);
 		resetConfig();
 		expect(getConfig().apiUrl).toBe('http://other:9000');
+	});
+
+	it('rejects invalid public names at first use without logging the value', () => {
+		Object.assign(environment, VALID);
+		publicEnvironment.PUBLIC_DATALAKE_NAME = 'bad\nname';
+		expect(() => getConfig()).toThrow(
+			/^PUBLIC_DATALAKE_NAME must contain 1 to 80 characters without controls or angle brackets$/
+		);
 	});
 
 	it('throws a ConfigError at first use, not at import', () => {

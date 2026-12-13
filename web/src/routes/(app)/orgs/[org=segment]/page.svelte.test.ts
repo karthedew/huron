@@ -87,7 +87,7 @@ describe('/orgs/[org] page', () => {
 		expect(within(heliophysics).getByRole('cell', { name: '9' })).toBeInTheDocument();
 		expect(within(spaceWeather).getAllByText('space-weather')).toHaveLength(1);
 		expect(within(spaceWeather).getByRole('cell', { name: '1' })).toBeInTheDocument();
-		expect(document.title).toBe('Catalogs · Heliophysics Division · Huron');
+		expect(document.title).toBe('Catalogs · Heliophysics Division · Datalake');
 	});
 
 	it('pages through the catalogs', async () => {

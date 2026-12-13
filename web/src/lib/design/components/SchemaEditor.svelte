@@ -113,7 +113,7 @@
 	</summary>
 	<div class="space-y-3 border-t border-app-line p-3 leading-6">
 		<p class="m-0">
-			Huron supports a subset of JSON Schema. Start with an object. Give each field in
+			The editor supports a subset of JSON Schema. Start with an object. Give each field in
 			<code>properties</code> a type. Choose <code>string</code>, <code>number</code>,
 			<code>integer</code>,
 			<code>boolean</code>, <code>array</code> or <code>object</code>.

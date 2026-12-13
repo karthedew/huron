@@ -1,0 +1,50 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: huron-cache
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://valkey.io/valkey-helm/
+    chart: valkey
+    targetRevision: "1.1.1"
+    helm:
+      valuesObject:
+        fullnameOverride: huron-cache
+        # Let OpenShift assign IDs. On Kubernetes remove these two overrides.
+        podSecurityContext: {runAsUser: null, runAsGroup: null, fsGroup: null}
+        securityContext: {runAsUser: null}
+        networkPolicy:
+          enabled: true
+          allowExternal: false
+          ingressNSMatchLabels: {kubernetes.io/metadata.name: huron}
+          ingressNSPodMatchLabels:
+            app.kubernetes.io/instance: huron
+            app.kubernetes.io/component: api
+        tls:
+          enabled: true
+          existingSecret: huron-cache-tls
+          requireClientCertificate: false
+        auth:
+          enabled: true
+          usersExistingSecret: huron-cache-auth
+          aclUsers:
+            default:
+              permissions: "~huron:* -@all +ping +get +set +del"
+        resources:
+          requests: {cpu: 100m, memory: 128Mi}
+          limits: {cpu: "1", memory: 512Mi}
+        persistence:
+          enabled: false
+        extraConfig: |
+          maxmemory 256mb
+          maxmemory-policy allkeys-lru
+          appendonly no
+          save ""
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: huron
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

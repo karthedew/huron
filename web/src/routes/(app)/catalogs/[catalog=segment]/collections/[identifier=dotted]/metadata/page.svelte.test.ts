@@ -46,7 +46,7 @@ describe('collection Metadata tab', () => {
 				processing: { steps: ['clean', 'calibrate'] }
 			}
 		});
-		expect(document.title).toBe('Metadata · MAG · Huron');
+		expect(document.title).toBe('Metadata · MAG · Datalake');
 		const metadata = screen.getByRole('region', { name: 'Metadata' });
 		expect(within(metadata).getByText('Sensor')).toBeInTheDocument();
 		expect(within(metadata).getByRole('heading', { name: 'Other fields' })).toBeInTheDocument();

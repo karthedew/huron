@@ -53,14 +53,14 @@ test.describe('when the API fails', () => {
 		expect(response?.status()).toBe(503);
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { level: 1 })).toHaveText(
-			"The Huron service isn't responding."
+			"The service isn't responding."
 		);
 		const banner = page.getByRole('banner');
 		await expect(banner).toBeVisible();
 		await expect(banner.getByText('Organizations unavailable')).toBeVisible();
 		await expect(banner.getByRole('link', { name: 'Try again' })).toBeVisible();
 		await expect(page.getByText(/^Reference /)).toHaveCount(0);
-		await expect(page).toHaveTitle('Service unavailable · Huron');
+		await expect(page).toHaveTitle('Service unavailable · Datalake');
 		expect(await webCookie(page.context(), COOKIES.session)).toBeDefined();
 
 		await faults('oscar', null);
@@ -103,7 +103,7 @@ test.describe('when the API fails', () => {
 		const response = await page.goto('/');
 		expect(response?.status()).toBe(503);
 		await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-			"The Huron service isn't responding."
+			"The service isn't responding."
 		);
 		await expect(page.getByText(/^Reference /)).toHaveCount(0);
 	});

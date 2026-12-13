@@ -53,7 +53,7 @@ function show(
 describe("a collection's schema", () => {
 	it("shows the catalog's schema as the collection's when it has no override", () => {
 		show(RESOLVED, null);
-		expect(document.title).toBe('Schema · Wind SWE 2023 · Huron');
+		expect(document.title).toBe('Schema · Wind SWE 2023 · Datalake');
 		expect(screen.getByRole('heading', { level: 2, name: /^Schema/ })).toHaveTextContent(
 			/^Schema huron-base v1$/
 		);

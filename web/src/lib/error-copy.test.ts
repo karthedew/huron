@@ -6,7 +6,7 @@ describe('errorCopy', () => {
 		[400, 'Invalid request', 'That request is not valid.', false],
 		[403, 'No permission', "You don't have permission to see this.", false],
 		[404, 'Not found', "Not found, or you don't have access.", false],
-		[503, 'Service unavailable', "The Huron service isn't responding.", true],
+		[503, 'Service unavailable', "The service isn't responding.", true],
 		[500, 'Error', 'Something went wrong.', true],
 		[502, 'Error', 'Something went wrong.', true],
 		[418, 'Error', 'Something went wrong.', false]

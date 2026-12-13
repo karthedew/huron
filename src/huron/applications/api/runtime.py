@@ -9,6 +9,7 @@ from typing import Protocol
 
 import httpx
 import structlog
+from opentelemetry import trace
 
 from huron import __version__
 from huron.applications.api.settings import Settings
@@ -58,6 +59,7 @@ class Runtime:
     http: httpx.AsyncClient
     company: CompanyTokenVerifier
     groups: GroupDirectory | None
+    tracer: trace.Tracer
     metrics: Metrics = field(default_factory=Metrics)
     cache: Cache = field(default_factory=Cache)
     owns_http: bool = False
@@ -143,13 +145,15 @@ async def build_runtime(
     http: httpx.AsyncClient | None = None,
     groups: GroupDirectory | None = None,
     clock: Clock | None = None,
+    metrics: Metrics | None = None,
+    tracer: trace.Tracer | None = None,
 ) -> Runtime:
     """Connect the store, bootstrap the lake and assemble the runtime."""
     clock = clock or SystemClock()
-    metrics = Metrics()
+    metrics = metrics or Metrics()
     cache = settings.cache.build(str(settings.instance_id), settings.cache_url, metrics)
     if store is None:
-        store = await _store(settings, metrics)
+        store = await _store(settings, metrics, tracer)
     declarations = settings.declarations
     lake_settings = LakeSettings(
         settings.platform_admin_group,
@@ -170,6 +174,7 @@ async def build_runtime(
         ),
         cache=cache,
         metrics=metrics,
+        tracer=tracer or trace.get_tracer("huron.applications.api.observability"),
         http=client,
         company=CompanyTokenVerifier(
             client,
@@ -213,7 +218,9 @@ def _report(result: BootstrapResult) -> None:
         )
 
 
-async def _store(settings: Settings, metrics: Metrics) -> ClosableStore:
+async def _store(
+    settings: Settings, metrics: Metrics, tracer: trace.Tracer | None
+) -> ClosableStore:
     if settings.store == "memory":
         return MemoryStore()
     store = PostgresStore(
@@ -222,6 +229,7 @@ async def _store(settings: Settings, metrics: Metrics) -> ClosableStore:
         pool_min_size=settings.pool_min_size,
         pool_acquire_timeout_seconds=settings.pool_acquire_timeout_seconds,
         metrics=metrics,
+        tracer=tracer,
         statement_cache_size=settings.statement_cache_size,
     )
     await store.connect()

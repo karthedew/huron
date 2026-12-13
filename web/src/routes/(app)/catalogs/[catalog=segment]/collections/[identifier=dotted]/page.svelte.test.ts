@@ -99,7 +99,7 @@ describe("a collection's overview", () => {
 
 	it('titles the document with the collection and its catalog', async () => {
 		await show();
-		expect(document.title).toBe('ACE MAG level 2, 2024 · Heliophysics · Huron');
+		expect(document.title).toBe('ACE MAG level 2, 2024 · Heliophysics · Datalake');
 	});
 
 	it('shows the metadata', async () => {

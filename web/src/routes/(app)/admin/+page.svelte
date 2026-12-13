@@ -12,9 +12,9 @@
 	);
 	const recipient = $derived(
 		grants.sources.length === 2
-			? 'a Huron account or group'
+			? 'an account or group'
 			: grants.sources.includes('user')
-				? 'a Huron account'
+				? 'an account'
 				: 'a group'
 	);
 </script>

@@ -10,6 +10,9 @@ import Layout from './+layout.svelte';
 
 vi.mock('$app/state', () => import('$lib/testing/app-state.svelte'));
 
+const environment = vi.hoisted((): Record<string, string> => ({}));
+vi.mock('$env/dynamic/public', () => ({ env: environment }));
+
 const navigation = vi.hoisted(() => ({ callbacks: new Array<() => void>() }));
 vi.mock('$app/navigation', () => ({
 	afterNavigate: (callback: () => void) => navigation.callbacks.push(callback)
@@ -38,6 +41,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	delete environment.PUBLIC_DATALAKE_NAME;
 	resetAppState();
 	navigation.callbacks.length = 0;
 	document.cookie = 'huron_org=; Max-Age=0; Path=/';
@@ -94,11 +98,20 @@ describe('the shell', () => {
 		expect(within(main).getByRole('heading', { name: 'The page' })).toBeInTheDocument();
 	});
 
+	it('names the home link with the full configured datalake name', () => {
+		const name = 'Coastal Observations & Environmental Data Archive';
+		environment.PUBLIC_DATALAKE_NAME = name;
+		show();
+		const home = within(screen.getByRole('banner')).getByRole('link', { name });
+		expect(home).toHaveAttribute('href', '/');
+		expect(home).toHaveAttribute('title', name);
+	});
+
 	it('has a banner with the switcher, the theme toggle and the account menu', () => {
 		page.data = { organization: 'helio' };
 		show();
 		const banner = screen.getByRole('banner');
-		expect(within(banner).getByRole('link', { name: 'Huron' })).toHaveAttribute('href', '/');
+		expect(within(banner).getByRole('link', { name: 'Datalake' })).toHaveAttribute('href', '/');
 		expect(within(banner).getByRole('search', { name: 'Site search' })).toBeInTheDocument();
 		expect(
 			within(banner).getByText('Organization: Heliophysics Division, switch')

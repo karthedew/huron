@@ -63,7 +63,7 @@ test.describe('a catalog', () => {
 		test(`shows heliophysics to ${username} with its top-level namespaces`, async ({ page }) => {
 			await signIn(page, username);
 			await page.goto('/catalogs/heliophysics');
-			await expect(page).toHaveTitle('Heliophysics · Heliophysics Division · Huron');
+			await expect(page).toHaveTitle('Heliophysics · Heliophysics Division · Datalake');
 			const main = page.getByRole('main');
 			const catalog = CATALOGS.find(({ name }) => name === 'heliophysics');
 			await expect(main.getByRole('heading', { name: 'Heliophysics', level: 1 })).toBeVisible();
@@ -157,7 +157,7 @@ test.describe('a catalog', () => {
 			'href',
 			'/orgs/helio'
 		);
-		await expect(page).toHaveTitle('Not found · Huron');
+		await expect(page).toHaveTitle('Not found · Datalake');
 		// The namespace may not exist: the breadcrumbs and the explorer stop at the catalog.
 		await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden();
 		const tree = page.getByRole('navigation', { name: 'Explorer' });
@@ -253,7 +253,7 @@ test.describe('namespaces', () => {
 			await expect(main.getByRole('heading', { name, level: 1 })).toBeVisible();
 			await expect(main.getByRole('button', { name: 'Copy full path' })).toBeVisible();
 		}
-		await expect(page).toHaveTitle('deep.a.b.c · Heliophysics · Huron');
+		await expect(page).toHaveTitle('deep.a.b.c · Heliophysics · Datalake');
 		await expect(main).toContainText('Holds collections');
 		await expect(main).toContainText('1 collection');
 		const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
@@ -431,7 +431,7 @@ test.describe('the access tab', () => {
 			);
 			await signIn(page, username);
 			await page.goto('/catalogs/heliophysics/access');
-			await expect(page).toHaveTitle('Access · Heliophysics · Huron');
+			await expect(page).toHaveTitle('Access · Heliophysics · Datalake');
 			const main = page.getByRole('main');
 			const roles = main.getByRole('list', { name: 'Roles' });
 			await expect(roles.getByRole('heading', { level: 3 })).toHaveText(
@@ -484,7 +484,7 @@ test.describe('the activity tab', () => {
 		const leafId = typeof leaf === 'object' && leaf !== null && 'id' in leaf ? String(leaf.id) : '';
 		await signIn(page, 'erin');
 		await page.goto('/catalogs/heliophysics/activity');
-		await expect(page).toHaveTitle('Activity · Heliophysics · Huron');
+		await expect(page).toHaveTitle('Activity · Heliophysics · Datalake');
 		const entries = page
 			.getByRole('main')
 			.getByRole('list', { name: 'Catalog activity' })
@@ -552,7 +552,7 @@ test.describe('the schema tab', () => {
 	test('shows the resolved huron-base schema of heliophysics as a table', async ({ page }) => {
 		await signIn(page, 'erin');
 		await page.goto('/catalogs/heliophysics/schema');
-		await expect(page).toHaveTitle('Schema · Heliophysics · Huron');
+		await expect(page).toHaveTitle('Schema · Heliophysics · Datalake');
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { name: /^Schema /, level: 2 })).toHaveText(
 			'Schema huron-base v1'

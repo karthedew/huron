@@ -20,9 +20,9 @@ import { HuronApiError, type HuronApi, type RequestOptions } from './huron-api';
 
 /** What the form says where the API refused a part of a search. */
 const REFUSED = {
-	q: "The Huron service didn't accept this text.",
-	label: "The Huron service didn't accept these label filters.",
-	form: "The Huron service didn't accept this search."
+	q: "The service didn't accept this text.",
+	label: "The service didn't accept these label filters.",
+	form: "The service didn't accept this search."
 } as const;
 
 /** What decides whether a user may search a catalog's drafts: their roles and organizations. */

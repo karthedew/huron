@@ -193,8 +193,8 @@ describe('the search form', () => {
 	});
 
 	it('describes the form with a refusal that names no field', () => {
-		show({ errors: { ...NO_ERRORS, form: "The Huron service didn't accept this search." } });
-		expect(form()).toHaveAccessibleDescription("The Huron service didn't accept this search.");
+		show({ errors: { ...NO_ERRORS, form: "The service didn't accept this search." } });
+		expect(form()).toHaveAccessibleDescription("The service didn't accept this search.");
 	});
 
 	it('submits the canonical query when the browser reads the form', () => {

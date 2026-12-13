@@ -19,7 +19,7 @@ spec:
     - Egress
   egress: {{ $policy.egress | toJson }}
     {{- end }}
-  {{- if and (eq $component "worker") $.Values.metricsSecret }}
+  {{- if and (eq $component "worker") (include "huron.workerMetricsSecret" $) }}
   ingress:
     - ports: [{protocol: TCP, port: metrics}]
       from:

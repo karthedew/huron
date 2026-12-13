@@ -3,6 +3,7 @@
 {{- fail "set config.search.ranking=hybrid, endpoint and model before enabling the worker" }}
 {{- end }}
 {{- $context := dict "root" . "component" "worker" }}
+{{- $metrics := include "huron.workerMetricsSecret" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -21,6 +22,9 @@ spec:
     metadata:
       labels:
         {{- include "huron.selectorLabels" $context | nindent 8 }}
+        {{- if $metrics }}
+        huron.io/metrics: "true"
+        {{- end }}
       annotations:
         checksum/config: {{ include "huron.configFile" . | sha256sum }}
     spec:
@@ -34,17 +38,20 @@ spec:
           image: {{ include "huron.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["python", "-m", "huron.applications.indexer"]
-          {{- if .Values.metricsSecret }}
+          {{- if $metrics }}
           ports: [{name: metrics, containerPort: 9090}]
           {{- end }}
           env:
             - name: HURON_CONFIG_FILE
               value: /etc/huron/huron.yaml
             {{- include "huron.databaseEnv" . | nindent 12 }}
-            {{- with .Values.metricsSecret }}
+            {{- if .Values.trustBundle.existingConfigMap }}
+            {{- include "huron.trustEnv" (dict "postgres" .Values.trustBundle.postgres "component" "worker") | trim | nindent 12 }}
+            {{- end }}
+            {{- with $metrics }}
             - name: HURON_METRICS_TOKEN
               valueFrom:
-                secretKeyRef: {name: {{ . }}, key: HURON_METRICS_TOKEN}
+                secretKeyRef: {name: {{ . | quote }}, key: HURON_METRICS_TOKEN}
             {{- end }}
           securityContext:
             {{- include "huron.containerSecurityContext" . | nindent 12 }}
@@ -53,10 +60,9 @@ spec:
             {{- toYaml .Values.worker.resources | nindent 12 }}
           volumeMounts:
             - {name: config, mountPath: /etc/huron, readOnly: true}
-            - {name: tmp, mountPath: /tmp}
+            {{- include "huron.sharedMounts" .Values.trustBundle | nindent 12 }}
       volumes:
         - name: config
           configMap: {name: {{ include "huron.fullname" . }}}
-        - name: tmp
-          emptyDir: {}
+        {{- include "huron.sharedVolumes" .Values.trustBundle | nindent 8 }}
 {{- end }}

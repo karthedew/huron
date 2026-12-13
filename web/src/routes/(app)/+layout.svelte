@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { datalakeName } from '$lib/branding';
+	import DatalakeMark from '$design/components/DatalakeMark.svelte';
 	import type { NavigationTarget } from '@sveltejs/kit';
 	import { afterNavigate } from '$app/navigation';
-	import { asset, resolve } from '$app/paths';
+	import { resolve } from '$app/paths';
 	import { navigating, page } from '$app/state';
 	import {
 		BookOpen,
@@ -227,24 +229,6 @@
 	});
 </script>
 
-{#snippet logo()}
-	<!-- Absolute URLs stay valid when this layout survives navigation to a deeper route. -->
-	<img
-		src={new URL(asset('/huron-mark.svg'), page.url).href}
-		alt=""
-		width="32"
-		height="32"
-		class="size-8 shrink-0 dark:hidden"
-	/>
-	<img
-		src={new URL(asset('/huron-mark-dark.svg'), page.url).href}
-		alt=""
-		width="32"
-		height="32"
-		class="hidden size-8 shrink-0 dark:block"
-	/>
-{/snippet}
-
 <svelte:window onkeydown={dismissPreview} />
 
 <a class="skip-link" href="#main">Skip to content</a>
@@ -315,7 +299,7 @@
 	<header
 		class="fixed inset-x-0 top-0 z-40 flex h-16 items-center gap-2 bg-app-sidebar px-3 sm:px-4 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)_minmax(0,1fr)]"
 	>
-		<div class="flex shrink-0 items-center gap-2.5 md:w-44 lg:w-56">
+		<div class="flex shrink-0 items-center gap-2.5 md:w-52 lg:w-full">
 			{#if mounted}
 				<button
 					bind:this={sidebarToggle}
@@ -337,9 +321,10 @@
 			{/if}
 			<a
 				href={resolve('/')}
+				title={datalakeName()}
 				class="flex min-w-0 items-center gap-2.5 rounded-md text-lg font-semibold text-app-fg no-underline"
 			>
-				{@render logo()}<span class="sr-only md:not-sr-only">Huron</span>
+				<DatalakeMark /><span class="sr-only md:not-sr-only md:truncate">{datalakeName()}</span>
 			</a>
 		</div>
 		<div class="hidden min-w-0 md:flex md:justify-center">

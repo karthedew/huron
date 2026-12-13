@@ -1,6 +1,10 @@
 {{- if .Values.web.enabled }}
 {{- $web := .Values.web }}
 {{- $name := include "huron.webName" . }}
+{{- $clients := .Values.config.company_client_ids }}
+{{- if and (not $web.apiUrl) $clients (not (has $web.oidc.clientId $clients)) }}
+{{- fail "include web.oidc.clientId in config.company_client_ids" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -26,6 +30,9 @@ spec:
     metadata:
       labels:
         {{- include "huron.selectorLabels" (dict "root" . "component" "web") | nindent 8 }}
+        {{- if $web.metricsSecret }}
+        huron.io/metrics: "true"
+        {{- end }}
     spec:
       {{- include "huron.pod" (dict "root" . "component" "web") | nindent 6 }}
       {{- with .Values.imagePullSecrets }}
@@ -40,12 +47,14 @@ spec:
             - name: http
               containerPort: 3000
           env:
+            - name: PUBLIC_DATALAKE_NAME
+              value: {{ .Values.config.datalake_name | trim | replace "$" "$$" | quote }}
             - name: ORIGIN
               value: {{ required "web.origin is required when web.enabled" $web.origin | quote }}
             - name: HURON_API_URL
               value: {{ default (printf "http://%s:%v" (include "huron.fullname" .) .Values.service.port) $web.apiUrl | quote }}
             - name: HURON_WEB_OIDC_ISSUER
-              value: {{ required "web.oidc.issuer is required when web.enabled" $web.oidc.issuer | quote }}
+              value: {{ required "set config.company_issuer or web.oidc.issuer when web.enabled" (default .Values.config.company_issuer $web.oidc.issuer) | quote }}
             - name: HURON_WEB_OIDC_CLIENT_ID
               value: {{ $web.oidc.clientId | quote }}
             - name: HURON_WEB_OIDC_SCOPES
@@ -63,6 +72,9 @@ spec:
               value: {{ $web.apiTimeoutMs | quote }}
             - name: HURON_WEB_SESSION_PROVIDER
               value: {{ $web.sessions.provider | quote }}
+            {{- if .Values.trustBundle.existingConfigMap }}
+            {{- include "huron.trustEnv" (dict "component" "web") | trim | nindent 12 }}
+            {{- end }}
             {{- if eq $web.sessions.provider "valkey" }}
             - name: HURON_WEB_SESSION_TIMEOUT_MS
               value: {{ $web.sessions.timeoutMs | quote }}
@@ -77,7 +89,7 @@ spec:
             {{- with $web.metricsSecret }}
             - name: HURON_WEB_METRICS_TOKEN
               valueFrom:
-                secretKeyRef: {name: {{ . }}, key: HURON_WEB_METRICS_TOKEN}
+                secretKeyRef: {name: {{ . | quote }}, key: HURON_WEB_METRICS_TOKEN}
             {{- end }}
             {{- with $web.extraEnv }}
             {{- toYaml . | nindent 12 }}
@@ -98,11 +110,9 @@ spec:
           resources:
             {{- toYaml $web.resources | nindent 12 }}
           volumeMounts:
-            - name: tmp
-              mountPath: /tmp
+            {{- include "huron.sharedMounts" .Values.trustBundle | nindent 12 }}
       volumes:
-        - name: tmp
-          emptyDir: {}
+        {{- include "huron.sharedVolumes" .Values.trustBundle | nindent 8 }}
 ---
 apiVersion: v1
 kind: Service
@@ -124,6 +134,10 @@ apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
   name: {{ $name }}
+  {{- with $web.route.timeout }}
+  annotations:
+    haproxy.router.openshift.io/timeout: {{ . | quote }}
+  {{- end }}
   labels:
     {{- include "huron.labels" . | nindent 4 }}
     app.kubernetes.io/component: web

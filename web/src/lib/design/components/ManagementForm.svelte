@@ -193,7 +193,7 @@
 				{#each data.sources as source (source)}<option
 						value={source}
 						selected={source === (values.source ?? data.sources[0])}
-						>{source === 'group' ? 'Group' : 'Huron account'}</option
+						>{source === 'group' ? 'Group' : 'Account'}</option
 					>{/each}
 			</select>
 		</label>
@@ -235,7 +235,8 @@
 					{/each}
 				</dl>
 				<p class="mb-0 text-app-muted">
-					Counts exclude drafts. Huron checks the latest metadata when you assign this version.
+					Counts exclude drafts. The service checks the latest metadata when you assign this
+					version.
 				</p>
 			</section>
 		{:else}

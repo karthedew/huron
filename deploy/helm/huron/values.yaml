@@ -10,6 +10,21 @@ image:
 
 imagePullSecrets: []
 
+# Optional public CA certificates in a ConfigMap that exists before the migration Job.
+# Include all public and private CA roots the API needs. Never add a private key.
+# Example: trustBundle: {existingConfigMap: huron-trust, key: ca-bundle.crt, postgres: true}
+trustBundle:
+  existingConfigMap: ""
+  key: ca-bundle.crt
+  # Require PostgreSQL certificate and hostname checks on API, worker and migration connections.
+  postgres: false
+
+# Podman and Docker Swarm only. Leave network empty to use a dedicated application network.
+standalone:
+  network: ""
+  bindAddress: "127.0.0.1"  # Podman only
+  publishPorts: true
+
 replicaCount: 2
 autoscaling:
   enabled: false
@@ -28,8 +43,19 @@ networkPolicy:
 # Secret keys are HURON_CACHE_URL and HURON_METRICS_TOKEN, respectively.
 cacheSecret: ""
 metricsSecret: ""
+
+# Only the API sends logs and traces. Use the OTLP/HTTP base URL of a trusted Collector.
+telemetry:
+  endpoint: ""
+  traces: false
+  logs: false  # Requires config.log_format: json.
+  sampleRatio: 1
+  headersSecret: ""  # Requires HTTPS and the Secret key OTEL_EXPORTER_OTLP_HEADERS.
+
 worker:
   enabled: false
+  # Omit this key to inherit metricsSecret. Set it to "" to disable worker scrapes.
+  # metricsSecret: huron-worker-metrics
   replicaCount: 1
   resources:
     requests: {cpu: 100m, memory: 128Mi}
@@ -50,6 +76,8 @@ database:
 # extraEnv win over this file. Never put database_url here: it comes from database.existingSecret.
 # Changing it rolls the API pods (checksum/config annotation), which reconcile the organizations.
 config:
+  # Public display name for the API and web. Keep it between 1 and 80 characters.
+  datalake_name: Datalake
   store: postgres
   # Required: the UUID of this service instance. Generate one with uuidgen.
   # instance_id: 0192b6a0-0000-7000-8000-000000000001
@@ -57,9 +85,13 @@ config:
   # audience: huron
   # company_issuer: https://login.example.org/realms/company
   # company_audience: huron-cli
-  # group_directory_url: https://groups.example.org
+  # company_client_ids: [huron-web, huron-cli]
+  # For group assignments from the verified OIDC ID token, set these three fields.
+  # authorization_mode: oidc_groups
+  # groups_pointer: /groups  # Use /company/groups for a nested claim.
   # platform_admin_group: huron-platform-admins
-  # Without LDAP, set platform_admin_user_id to the intended admin's ID from `huron whoami`.
+  # For direct grants, use authorization_mode: internal and platform_admin_user_id.
+  # The default directory mode preserves existing group_directory_url deployments.
   # Each API process opens pool_min_size connections at startup and uses at most pool_size.
   pool_size: 10
   pool_min_size: 1
@@ -71,6 +103,7 @@ config:
   search:
     ranking: lexical
   log_level: INFO
+  # log_format: json  # The API uses console output by default.
   #
   # The declared organizations. With this key present (even as []) the service is in managed
   # mode: it creates and updates these organizations at startup, sets their organization-wide
@@ -119,7 +152,8 @@ resources:
   limits: {cpu: "1", memory: 512Mi}
 
 # The migration Job: a pre-install and pre-upgrade hook running `alembic upgrade head`, so a
-# release's schema is in place before its pods start. It needs only the database secret.
+# release's schema is in place before its pods start. It needs the database secret and any
+# configured PostgreSQL trust bundle.
 migrate:
   enabled: true
   # Optional direct database Secret for DDL, with the same key as database.key.
@@ -161,6 +195,7 @@ web:
   # The API as the web server reaches it; defaults to this release's API service.
   apiUrl: ""
   oidc:
+    # An empty value uses config.company_issuer.
     issuer: ""
     clientId: huron-web
     scopes: openid profile email
@@ -175,6 +210,7 @@ web:
   route:
     enabled: true
     host: ""
+    # timeout: 60s  # Omit to use the OpenShift router default.
   ingress:
     enabled: false
     className: ""

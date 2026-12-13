@@ -46,7 +46,7 @@ test.describe('the catalog search', () => {
 		await signIn(page, 'bob');
 		await page.goto(`${HELIOPHYSICS}&q=wind`);
 		const search = searchPage(page);
-		await expect(page).toHaveTitle('“wind” · Search · Heliophysics · Huron');
+		await expect(page).toHaveTitle('“wind” · Search · Heliophysics · Datalake');
 		await expect(search.text).toHaveValue('wind');
 		const expected = expectedTitles('heliophysics', { q: 'wind' });
 		expect(expected.length).toBeGreaterThan(1);
@@ -347,7 +347,7 @@ test.describe('the catalog search', () => {
 		const long = 'w'.repeat(201);
 		await page.goto(`${HELIOPHYSICS}&q=${long}`);
 		const search = searchPage(page);
-		await expect(page).toHaveTitle('Error: Search · Heliophysics · Huron');
+		await expect(page).toHaveTitle('Error: Search · Heliophysics · Datalake');
 		await expect(search.text).toHaveAttribute('aria-invalid', 'true');
 		await expect(search.text).toHaveAccessibleDescription(
 			/^Use at most 200 characters; this text has 201\./
@@ -384,7 +384,7 @@ test.describe('the catalog search', () => {
 		const long = `mission=${'v'.repeat(101)}`;
 		await page.goto(`${HELIOPHYSICS}&q=wind&label=${encodeURIComponent(long)}`);
 		const search = searchPage(page);
-		await expect(page).toHaveTitle('Error: Search · Heliophysics · Huron');
+		await expect(page).toHaveTitle('Error: Search · Heliophysics · Datalake');
 		await expect(search.addLabel).toHaveAttribute('aria-invalid', 'true');
 		await expect(search.addLabel).toHaveValue(long);
 		await expect(search.addLabel).toHaveAccessibleDescription(

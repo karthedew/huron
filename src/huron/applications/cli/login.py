@@ -185,7 +185,7 @@ class Session:
                 return self.login(renewed).huron_token
         if stored.expires_at > now:
             return stored.huron_token
-        raise NotLoggedIn("your Huron session expired")
+        raise NotLoggedIn("your session expired")
 
     def logout(self) -> bool:
         """Forget the stored tokens."""
@@ -223,7 +223,7 @@ class _Receiver:
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain")
                 self.end_headers()
-                self.wfile.write(b"The Huron login is complete. You can close this window.\n")
+                self.wfile.write(b"Sign-in is complete. You can close this window.\n")
                 receiver._done.set()
 
             def log_message(self, format: str, *args: object) -> None:

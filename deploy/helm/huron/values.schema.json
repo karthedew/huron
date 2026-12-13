@@ -42,6 +42,28 @@
     "config"
   ],
   "properties": {
+    "standalone": {
+      "description": "Podman and Docker Swarm options. Helm ignores these values.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "network": {
+          "type": "string",
+          "default": "",
+          "description": "Name of an existing external network."
+        },
+        "bindAddress": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "description": "Host address for the ports that Podman publishes."
+        },
+        "publishPorts": {
+          "type": "boolean",
+          "default": true,
+          "description": "Publish the API and web ports on the host. Disable this for a proxy on the same network."
+        }
+      }
+    },
     "image": {
       "type": "object",
       "required": [
@@ -66,6 +88,27 @@
     },
     "imagePullSecrets": {
       "type": "array"
+    },
+    "trustBundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["existingConfigMap", "key", "postgres"],
+      "properties": {
+        "existingConfigMap": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+        },
+        "key": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "not": {"pattern": "^\\.($|\\.)"}
+        },
+        "postgres": {
+          "type": "boolean"
+        }
+      }
     },
     "replicaCount": {
       "type": "integer",
@@ -100,6 +143,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "datalake_name",
         "instance_id",
         "pool_size",
         "pool_min_size",
@@ -107,6 +151,13 @@
       ],
       "description": "huron.yaml: the API's settings (src/huron/applications/api/settings.py) plus organizations. database_url is not allowed here: use database.existingSecret.",
       "properties": {
+        "datalake_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^<>\u0000-\u001f\u007f-\u009f]+$",
+          "description": "Public display name for this Huron installation."
+        },
         "store": {
           "enum": [
             "postgres",
@@ -171,6 +222,9 @@
         },
         "log_level": {
           "$ref": "#/definitions/logLevel"
+        },
+        "log_format": {
+          "enum": ["console", "json"]
         },
         "organizations": {
           "type": "array",
@@ -266,12 +320,15 @@
         "company_client_ids": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "description": "Optional list of authorized OIDC clients. Include the web and CLI client IDs if you use both."
         },
         "groups_pointer": {
           "type": "string",
-          "pattern": "^/"
+          "pattern": "^/([^~]|~[01])*$",
+          "description": "JSON Pointer to the group array in the verified OIDC ID token. Use /groups or a nested path such as /company/groups."
         },
         "raw_profiles": {
           "type": "object",
@@ -552,9 +609,11 @@
         },
         "oidc": {
           "type": "object",
+          "additionalProperties": false,
           "properties": {
             "issuer": {
-              "type": "string"
+              "type": "string",
+              "description": "Defaults to config.company_issuer."
             },
             "clientId": {
               "type": "string",
@@ -690,6 +749,34 @@
     "metricsSecret": {
       "type": "string"
     },
+    "telemetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["endpoint", "traces", "logs", "sampleRatio", "headersSecret"],
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "pattern": "^$|^https?://[A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?(\\.[A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?)*(:[1-9][0-9]{0,4})?$",
+          "description": "HTTP or HTTPS origin of the OTLP receiver. Omit the path, credentials, query and fragment."
+        },
+        "traces": {
+          "type": "boolean"
+        },
+        "logs": {
+          "type": "boolean"
+        },
+        "sampleRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "headersSecret": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+        }
+      }
+    },
     "cacheSecret": {
       "type": "string"
     },
@@ -735,6 +822,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "metricsSecret": {
+          "type": "string"
+        },
         "enabled": {
           "type": "boolean"
         },

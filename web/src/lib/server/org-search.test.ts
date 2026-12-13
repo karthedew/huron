@@ -543,7 +543,7 @@ describe('searchOrganization', () => {
 		});
 		const { refused } = await search([HELIOPHYSICS, SPACE_WEATHER], searchFor({ q: 'wind' }));
 		expect(refused).toEqual({
-			q: "The Huron service didn't accept this text.",
+			q: "The service didn't accept this text.",
 			label: null,
 			form: null
 		});

@@ -2,9 +2,8 @@
 
 ## Prerequisites
 
-- **Identity.** Use a company OIDC provider. For LDAP grants, configure a group directory that
-  answers `GET /users/{username}/groups` with `{"groups": [...]}`. For direct grants alone,
-  omit `group_directory_url`. See [Direct user grants](#direct-user-grants).
+- **Identity.** Use a company OIDC provider. You can [select a group claim](#choose-one-assignment-source) or use direct grants.
+  For directory mode with LDAP, configure a service that answers `GET /users/{username}/groups` with `{"groups": [...]}`.
 - **An OIDC client** `huron-cli`: public, with the device grant and `http://127.0.0.1` loopback
   redirects enabled. The loopback flow sends PKCE (S256). With Keycloak 26, do not set PKCE as
   required on `huron-cli`. If you do, Keycloak requires PKCE at the device endpoint, and the device
@@ -12,6 +11,13 @@
 - **PostgreSQL 16.**
 
 ## Configuration
+
+Compare the [deployment presets](deployment/presets.md) before you choose the services to run.
+Start with [the site file](../deploy/huron.example.yaml).
+The [site YAML reference](deployment/configuration.md) covers all settings, defaults and Secret keys.
+Its `config` section becomes the API configuration below. Keep the full site file separate from the API file.
+Set `datalake_name` to change the display name of the API and web. It defaults to `Datalake`.
+Use 1 to 80 characters without angle brackets or control characters. Keep the same instance UUID when you change the name.
 
 The service reads `HURON_*` environment variables (`src/huron/applications/api/settings.py`). When
 `HURON_CONFIG_FILE` names a YAML file, the service also reads that file. Its top-level keys are the
@@ -24,6 +30,7 @@ the same name. Thus a typo such as `organisations:` cannot go unnoticed.
 
 ```yaml
 instance_id: 0192b6a0-0000-7000-8000-000000000001
+datalake_name: Datalake
 issuer: https://huron.apps.example.org
 company_issuer: https://login.example.org/realms/company
 company_audience: huron-cli
@@ -297,8 +304,27 @@ holds it. `log_level` (`HURON_LOG_LEVEL`) sets the lowest level that the service
 `INFO` (the default), `WARNING`, `ERROR` or `CRITICAL`, in upper or lower case. Any other value stops
 the service at startup, as other bad settings do.
 
-Every Huron line has the same shape: a UTC timestamp, the level, the event and the logger, then the
-fields of the event:
+Use `log_format` (`HURON_LOG_FORMAT`) to choose `console` or `json`. The chart defaults to `console`.
+The example site and all three [deployment presets](deployment/presets.md) select `json`.
+
+#### JSON logs
+
+JSON mode writes a UTC time, level, event and any available trace identifiers.
+At `INFO`, it replaces Uvicorn access lines with request summaries. It skips probes and scrapes.
+For example, a key request with trace export enabled produces a line like this one.
+
+```json
+{"timestamp":"2026-12-13T16:29:34.918689Z","level":"info","event":"api.request_completed","operation":"jwks","status_code":200,"duration_ms":10.265,"trace_id":"94b6e6d2d0c8015c9e9096c3dc5c6d9a","span_id":"1708f940ae0caf6d"}
+```
+
+Find an unexpected error by the `request_id` from the 500 response.
+Use its `trace_id` to find the request and database spans.
+JSON mode omits organization names, identities, exception details, raw paths, headers, SQL and request data.
+Uvicorn can still write tracebacks to stderr. Restrict access to container logs.
+
+#### Console logs
+
+Each console line includes a UTC timestamp, the level, the event, the logger and the event fields.
 
 ```text
 2026-11-01T09:00:00.123456Z [info     ] bootstrap.organization_created [huron.api.bootstrap] name=helio
@@ -328,12 +354,14 @@ change them.
 
 ## Deploying
 
-See [deploy/README.md](../deploy/README.md). Huron supports a Helm chart and a Kustomize base:
+Use the [preset guide](deployment/presets.md#deploy-the-same-preset-on-each-target) for installation examples and rollout checks.
+Follow the [deployment guide](../deploy/README.md) for OpenShift, Kubernetes, Podman and Docker Swarm.
+You can also [use Argo CD](../deploy/argocd/README.md) to manage PostgreSQL and Valkey separately from the application.
 
-- The Helm chart is `deploy/helm/huron`. The YAML configuration is in the value `config`.
+- The Helm chart and standalone bundles use the same site file. The API configuration is in `config`.
 - The Kustomize base is `deploy/openshift`. The configuration is in `huron.yaml`.
 
-The API mounts no share in either one. On the first start, the service does these steps:
+The API mounts no share. On the first start, the service does these steps:
 
 1. It seeds the `huron-base` schema.
 2. It seeds the configured Platform Admin group, if present.
@@ -363,6 +391,8 @@ example, from the repository root:
   `HURON_WEB_OIDC_SCOPES`, `HURON_WEB_OIDC_LOGOUT` and `HURON_WEB_API_TIMEOUT_MS`.
   See [Performance settings and monitoring](#performance-settings-and-monitoring) for session and metrics settings.
   [web/.env.example](../web/.env.example) explains each setting.
+- Helm and the standalone bundles set `PUBLIC_DATALAKE_NAME` from `config.datalake_name`.
+  When you run the web separately, set this variable to match the API.
 - Keep the OIDC client secret, shared session credentials and metrics token in Secrets.
   Do not put them in the image or ConfigMap.
 - **`ORIGIN`** is the exact public origin that browsers use, such as
@@ -516,3 +546,53 @@ Send the token in the `Authorization` header. Keep the endpoints off public rout
 
 See [Monitoring](architecture.md#monitoring) for the meaning of the measurements.
 The [monitoring guide](../deploy/monitoring/README.md) includes a scrape example, Grafana dashboards and tracing instructions.
+
+### Export logs and traces
+
+The API can send selected events and spans to an internal OpenTelemetry Collector.
+Use the [site settings](deployment/configuration.md#logs-metrics-and-traces) for an existing receiver.
+To run a separate Collector with GreptimeDB, follow the [centralized example](../deploy/monitoring/README.md#run-the-centralized-example).
+Apply the preset before the site file. The site file takes precedence.
+
+An unreachable receiver does not block startup, readiness or requests.
+Check `huron_telemetry_dropped_total` for missed exports and the Collector queue for failed writes to storage.
+Huron always records catalog audit history in PostgreSQL.
+
+### Verify a monitored installation
+
+For the [Full preset](deployment/presets.md#full-deployment), check one request across all three signals.
+Use a test installation with `config.log_level: INFO` and `telemetry.sampleRatio: 1`.
+Keep the name `huron-api` in your queries even if the site uses a different display name.
+
+1. Request `/jwks.json` without a `traceparent` header. Expect HTTP 200.
+2. Find the `api.request_completed` event for `jwks` in the API log.
+   Copy its `trace_id` and `span_id`. Health probes do not produce request summaries.
+3. After the Collector sends its batch, find the same IDs in GreptimeDB.
+   Replace `TRACE_ID` in both queries. A PostgreSQL span can appear under the request when the API reads the keys.
+
+```sql
+SELECT timestamp, body, span_id FROM huron_logs
+WHERE trace_id = 'TRACE_ID' ORDER BY timestamp;
+
+SELECT timestamp, span_name, span_id, parent_span_id FROM huron_traces_v2
+WHERE trace_id = 'TRACE_ID' ORDER BY timestamp;
+```
+
+4. After the next scrape, run this PromQL query in Grafana.
+   Look for an increase in the `2xx` total across the API pods. Metrics have no trace or span IDs.
+
+```text
+sum by (status) (huron_http_requests_total{operation="jwks"})
+```
+
+| Symptom | What to check |
+| --- | --- |
+| A log has a trace ID but no matching span | Check the sampling ratio and the incoming parent's sampling flag. Unsampled requests can still produce logs. |
+| The API reports dropped records | Check the `operation` label for `logs` or `traces`. Verify receiver access, TLS trust and OTLP/HTTP JSON support. |
+| The Collector receives data but the tables stay empty | Check the Collector queue, GreptimeDB database name, write permissions and trace pipeline. |
+| Only metrics are missing | Check pod readiness, release labels, monitoring namespaces and the bearer token for each scrape job. |
+| Each event appears twice | Check whether the platform also forwards the API's standard output to the same database. |
+
+To stop export, disable both `telemetry.logs` and `telemetry.traces` in the site file and redeploy.
+Keep the scrape credentials to continue collecting metrics.
+The [Minimal preset](deployment/presets.md#minimal-deployment) turns off export and metrics unless the site file overrides it.

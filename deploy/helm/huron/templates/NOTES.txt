@@ -1,4 +1,4 @@
-Huron {{ .Chart.AppVersion }} is installed as {{ include "huron.fullname" . }} in {{ .Release.Namespace }}.
+{{ .Values.config.datalake_name | trim }} {{ .Chart.AppVersion }} is installed as {{ include "huron.fullname" . }} in {{ .Release.Namespace }}.
 
 {{- if .Values.migrate.enabled }}
 The migration ran as the hook Job {{ include "huron.fullname" . }}-migrate before the pods started.

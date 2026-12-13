@@ -32,7 +32,7 @@ huron get [OPTIONS] COMMAND [ARGS]...
 | [`huron get user-grants`](#huron-get-user-grants)   | List direct user assignments and the scopes they come from.                              |
 | [`huron get capabilities`](#huron-get-capabilities) | Show enabled modules, role sources and file support for this service.                    |
 | [`huron get storage`](#huron-get-storage)           | Show the directory status for a resource ID.                                             |
-| [`huron get files`](#huron-get-files)               | List live files, or download one file through Huron.                                     |
+| [`huron get files`](#huron-get-files)               | List live files or download one file.                                                    |
 
 ## `huron get orgs`
 
@@ -199,7 +199,7 @@ huron get storage [OPTIONS] RESOURCE
 
 ## `huron get files`
 
-List live files, or download one file through Huron.
+List live files or download one file.
 
 ```text
 huron get files [OPTIONS] [IDENTIFIER]

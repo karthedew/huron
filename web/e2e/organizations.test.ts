@@ -19,7 +19,7 @@ test.describe('all organizations', () => {
 	test('shows a card per visible organization', async ({ page }) => {
 		await signIn(page, 'alice');
 		await page.goto('/orgs');
-		await expect(page).toHaveTitle('All organizations · Huron');
+		await expect(page).toHaveTitle('All organizations · Datalake');
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { name: 'All organizations', level: 1 })).toBeVisible();
 		const cards = main.getByRole('list').getByRole('link');
@@ -67,7 +67,7 @@ test.describe('all organizations', () => {
 		const main = page.getByRole('main');
 		await expect(main.getByRole('heading', { name: 'All organizations', level: 1 })).toBeVisible();
 		await expect(main.getByText("You don't have access to any organization yet.")).toBeVisible();
-		await expect(main.getByText('Huron received no groups for your account.')).toBeVisible();
+		await expect(main.getByText('Datalake received no groups for your account.')).toBeVisible();
 		await expect(
 			main.getByText(
 				'Groups are read when you sign in; if you were just added to a group, sign out and sign in again.'
@@ -138,7 +138,7 @@ test.describe('an organization', () => {
 			.getByRole('link', { name: 'Access' })
 			.click();
 		await expect(page).toHaveURL('/orgs/helio/access');
-		await expect(page).toHaveTitle('Access · Heliophysics Division · Huron');
+		await expect(page).toHaveTitle('Access · Heliophysics Division · Datalake');
 		const roles = main.getByRole('list', { name: 'Roles' });
 		await expect(roles.getByRole('heading', { level: 3 })).toHaveText([
 			'Organization administrator',

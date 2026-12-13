@@ -15,7 +15,7 @@ DEV_CONFIG ?= $(or $(HURON_DEV_CONFIG),$(API_CONFIG))
 # Its SHA-256, which makes `make app` recreate the API when the file changes (docker-compose.app.yml).
 DEV_CONFIG_SHA256 = $(firstword $(shell sha256sum $(DEV_CONFIG) 2>/dev/null || shasum -a 256 $(DEV_CONFIG) 2>/dev/null))
 # The scripts the gate lints and type-checks with src and tests. The other scripts fail ruff today.
-CHECKED_SCRIPTS := scripts/cli_reference.py scripts/ste_check.py $(wildcard scripts/performance/*.py)
+CHECKED_SCRIPTS := scripts/cli_reference.py scripts/ste_check.py scripts/check_deployments.py deploy/standalone/render.py $(wildcard scripts/performance/*.py)
 
 help: ## List available commands.
 	@grep -E '^[a-zA-Z_-]+:.*## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -87,4 +87,8 @@ openapi: ## Regenerate docs/openapi.json from the application.
 	uv run python -m huron.applications.api.openapi docs/openapi.json
 
 docs-check: ## Check relative links in docs/ and README.md.
-	uv run python scripts/check_links.py README.md docs deploy/README.md
+	uv run python scripts/check_links.py README.md docs deploy
+
+.PHONY: check-deployments
+check-deployments: ## Render the deployment examples offline with Helm and kubectl.
+	uv run python scripts/check_deployments.py

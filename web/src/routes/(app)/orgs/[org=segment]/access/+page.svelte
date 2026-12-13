@@ -46,8 +46,8 @@
 			{#if can.administerOrganization}This list shows active assignments.{:else}This list shows only
 				the assignments that give you access.{/if}
 			{data.authorizationMode === 'internal'
-				? 'Huron uses individual account assignments.'
-				: 'Huron uses groups from your company sign-in.'}
+				? 'Administrators assign roles to individual accounts.'
+				: 'Your company sign-in supplies your groups.'}
 		</p>
 	{/if}
 	{#if data.authorizationMode !== 'internal'}

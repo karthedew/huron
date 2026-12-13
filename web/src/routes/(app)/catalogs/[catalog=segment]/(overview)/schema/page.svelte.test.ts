@@ -69,7 +69,7 @@ describe('the catalog schema tab', () => {
 			'Contacts › email contacts/email',
 			'Labels labels'
 		]);
-		expect(document.title).toBe('Schema · Heliophysics · Huron');
+		expect(document.title).toBe('Schema · Heliophysics · Datalake');
 	});
 
 	it('shows what each field requires and accepts', () => {

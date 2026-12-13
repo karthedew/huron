@@ -127,7 +127,13 @@ test('visual review of management pages', async ({ page }) => {
 		pages.noAccess = '/';
 		pages.noOrgs = '/orgs';
 		pages.noSearch = '/search';
+		pages.noAccount = '/account';
 	}
+	pages.rootError = '/missing-route';
+	pages.shellError = '/orgs/nope';
+	pages.staticError = collection + '/metadata.json';
+	pages.login = '/login';
+	pages.loginError = '/login?error=token_rejected';
 	for (const [name, target] of Object.entries(pages)) {
 		if (process.env.HURON_VISUAL_PAGES && !process.env.HURON_VISUAL_PAGES.split(',').includes(name))
 			continue;
@@ -135,6 +141,7 @@ test('visual review of management pages', async ({ page }) => {
 			await logOut(page);
 			await signIn(page, 'mallory');
 		}
+		if (name === 'login' || name === 'loginError') await page.context().clearCookies();
 		const path = typeof target === 'string' ? target : target.menu;
 		const photos: string[] = [];
 		for (const theme of ['light', 'dark', 'contrast']) {
@@ -149,7 +156,14 @@ test('visual review of management pages', async ({ page }) => {
 				await page.setViewportSize(size);
 				if (name === 'home') await page.context().clearCookies({ name: 'huron_org' });
 				const response = await page.goto(path);
-				expect(response?.ok(), path).toBeTruthy();
+				const missing = ['rootError', 'shellError', 'staticError'].includes(name);
+				expect(response?.status(), path).toBe(missing ? 404 : 200);
+				if (name === 'login' || name === 'loginError') {
+					const site = process.env.PUBLIC_DATALAKE_NAME?.trim() ?? 'Datalake';
+					await expect(page).toHaveTitle('Sign in · ' + site);
+					await expect(page.getByRole('heading', { name: 'Sign in to ' + site })).toBeVisible();
+					await page.getByRole('link', { name: 'Sign in with your company account' }).focus();
+				}
 				await page.evaluate(() => document.fonts.ready.then(() => undefined));
 				if (name === 'schemainvalid' || name === 'schemavalid') {
 					const valid = name === 'schemavalid';

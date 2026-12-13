@@ -1657,3 +1657,17 @@ New catalogs use the latest local huron-base or the platform default until adopt
 - Use `/healthz` for liveness and `/readyz` to check the configured session store.
   The optional `/metrics` route requires a separate bearer secret. It exposes fixed operation names and aggregate counts only.
   Forward valid version 00 `traceparent` headers to the API. Omit baggage and other client headers.
+
+## Datalake display name
+
+**Accepted amendment (2026-12-13).** This update changes sections 3.1, 3.9, 4, 5 and 6.
+
+- Read `PUBLIC_DATALAKE_NAME` at runtime. The default is `Datalake`.
+  Accept up to 80 Unicode code points. Reject blank names, control characters and angle brackets.
+  Trim surrounding spaces for display.
+- Use this name in the home link, sign-in page, document titles, account details and other application copy.
+  Keep the full accessible name when the toolbar truncates long text. Use the same layered mark across themes and pages.
+  The static fallback page uses generic text because SvelteKit can supply only a status and message there.
+- Use the same name in the public documentation header, page titles and landing page.
+  Technical guides, commands and published schemas retain product identifiers.
+  The documentation still requires no session, API call or private configuration.

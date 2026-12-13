@@ -95,10 +95,10 @@ async function show({
 describe('the organization search page', () => {
 	it('titles the document with the search and the organization', async () => {
 		const { unmount } = await show({ search: emptySearch(), results: null });
-		expect(document.title).toBe('Search · Heliophysics Division · Huron');
+		expect(document.title).toBe('Search · Heliophysics Division · Datalake');
 		unmount();
 		await show();
-		expect(document.title).toBe('“wind” · Search · Heliophysics Division · Huron');
+		expect(document.title).toBe('“wind” · Search · Heliophysics Division · Datalake');
 	});
 
 	it('groups the results by catalog, each under its name, which leads to the catalog', async () => {
@@ -335,7 +335,7 @@ describe('the organization search page', () => {
 			errors: { ...NO_ERRORS, q: 'Use at most 200 characters; this text has 201.' },
 			results: null
 		});
-		expect(document.title).toBe('Error: Search · Heliophysics Division · Huron');
+		expect(document.title).toBe('Error: Search · Heliophysics Division · Datalake');
 		expect(screen.getByRole('searchbox', { name: 'Search text' })).toHaveAttribute(
 			'aria-invalid',
 			'true'

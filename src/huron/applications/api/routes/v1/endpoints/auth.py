@@ -17,7 +17,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/exchange")
 async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
-    """Exchange a company ID token for a Huron token carrying the user's LDAP groups."""
+    """Exchange a company ID token for a bearer token with the user's groups."""
     result = await (await runtime.exchange()).exchange(body.company_token)
     claims = result.claims
     identity = result.identity

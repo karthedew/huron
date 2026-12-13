@@ -175,6 +175,10 @@ test('every link from one docs page to another resolves to a site page', async (
 		documents[source.file] = await readFile(path.join(DOCS_DIR, source.file), 'utf8');
 	}
 	const { pages, urls } = plan(SITE_SOURCES, documents);
+	assert.equal(new Set(pages.map((page) => page.slug)).size, pages.length, 'duplicate page slug');
+	assert.equal(urls.get('deployment/presets.md'), '/docs/administration/deployment-presets/');
+	assert.equal(urls.get('deployment/configuration.md'), '/docs/administration/site-yaml/');
+	assert.equal(urls.get('operator.md#configuration'), '/docs/administration/configuration/');
 	assert.deepEqual(
 		pages.filter((page) => page.slug.startsWith('concepts/')).map((page) => page.title),
 		[

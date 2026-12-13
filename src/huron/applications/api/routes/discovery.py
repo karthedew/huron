@@ -22,5 +22,5 @@ async def openid_configuration(runtime: RuntimeDep) -> dict[str, Any]:
 
 @router.get("/jwks.json")
 async def jwks(runtime: RuntimeDep) -> dict[str, Any]:
-    """The public keys that verify Huron tokens."""
+    """The public keys that verify service tokens."""
     return (await runtime.ring()).jwks()

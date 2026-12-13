@@ -47,7 +47,7 @@ describe("a collection's activity", () => {
 				detail: { identifier: 'heliophysics.solar-wind.ace.mag-l2-2024' }
 			})
 		]);
-		expect(document.title).toBe('Activity · ACE MAG level 2, 2024 · Huron');
+		expect(document.title).toBe('Activity · ACE MAG level 2, 2024 · Datalake');
 		const [commit, create] = within(
 			screen.getByRole('list', { name: 'Collection activity' })
 		).getAllByRole('listitem');

@@ -99,7 +99,7 @@ describe('a namespace page', () => {
 		const header = document.body;
 		expect(header).toHaveTextContent('Holds collections');
 		expect(header).toHaveTextContent('3 collections');
-		expect(document.title).toBe('solar-wind.ace · Heliophysics · Huron');
+		expect(document.title).toBe('solar-wind.ace · Heliophysics · Datalake');
 	});
 
 	it('lists collections in a table with their state when it is not active', async () => {

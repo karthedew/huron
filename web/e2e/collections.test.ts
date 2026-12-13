@@ -65,7 +65,7 @@ test.describe('an active collection', () => {
 	test('heads its pages with a title, copy control and state', async ({ page }) => {
 		await signIn(page, 'bob');
 		await page.goto(collectionPath(MAG));
-		await expect(page).toHaveTitle(`${titleOf(MAG)} · Heliophysics · Huron`);
+		await expect(page).toHaveTitle(`${titleOf(MAG)} · Heliophysics · Datalake`);
 		const header = main(page).locator('header');
 		await expect(header.getByRole('heading', { level: 1 })).toHaveText(titleOf(MAG));
 		await expect(header.getByRole('button', { name: 'Copy full path' })).toBeVisible();
@@ -220,7 +220,7 @@ test.describe('a draft', () => {
 		const response = await page.goto(collectionPath(DRAFT, '/metadata.json'));
 		expect(response?.status()).toBe(404);
 		await expect(
-			page.getByRole('heading', { name: "Huron can't show this page (404)", level: 1 })
+			page.getByRole('heading', { name: 'Page unavailable (404)', level: 1 })
 		).toBeVisible();
 		expect(await horizontalOverflow(page)).toBe(0);
 		const card = await page.getByRole('main').boundingBox();

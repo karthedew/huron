@@ -78,10 +78,10 @@ async function show({
 describe('the catalog search page', () => {
 	it('titles the document with the search and the catalog', async () => {
 		const { unmount } = await show();
-		expect(document.title).toBe('Search · Heliophysics · Huron');
+		expect(document.title).toBe('Search · Heliophysics · Datalake');
 		unmount();
 		await show({ search: { ...emptySearch(), q: 'wind' } });
-		expect(document.title).toBe('“wind” · Search · Heliophysics · Huron');
+		expect(document.title).toBe('“wind” · Search · Heliophysics · Datalake');
 	});
 
 	it('shows the form and the results under their headings', async () => {
@@ -242,7 +242,7 @@ describe('the catalog search page', () => {
 			errors: { ...NO_ERRORS, q: 'Use at most 200 characters; this text has 201.' },
 			results: null
 		});
-		expect(document.title).toBe('Error: Search · Heliophysics · Huron');
+		expect(document.title).toBe('Error: Search · Heliophysics · Datalake');
 		expect(screen.getByRole('searchbox', { name: 'Search text' })).toHaveAttribute(
 			'aria-invalid',
 			'true'

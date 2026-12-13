@@ -17,6 +17,8 @@ import {
 } from './docs';
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
+const environment = vi.hoisted((): Record<string, string> => ({}));
+vi.mock('$env/dynamic/public', () => ({ env: environment }));
 
 /**
  * A stand-in for the Starlight build (`web/docs-site/dist`): a home page and a 404 page with an
@@ -116,7 +118,21 @@ describe('docsPolicy', () => {
 
 describe('serveDocs', () => {
 	afterEach(async () => {
+		delete environment.PUBLIC_DATALAKE_NAME;
 		vi.restoreAllMocks();
+	});
+
+	it('escapes the site name and reports the size and hashes of the served HTML', async () => {
+		environment.PUBLIC_DATALAKE_NAME = 'Lacs & "Océans" $&';
+		const response = await get('/docs/');
+		const expected = 'Lacs &amp; &quot;Océans&quot; $&amp;';
+		const html = await response.text();
+		expect(html).toContain(`<title>${expected} | ${expected} Docs</title>`);
+		expect(html).toContain(`<h1>${expected}</h1>`);
+		expect(response.headers.get('content-security-policy')).toBe(docsPolicy(scriptHashes(html)));
+		const head = await get('/docs/', 'HEAD');
+		expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(html)));
+		expect(await head.text()).toBe('');
 	});
 
 	it("answers /docs/ with the home page, its scripts' hashes and the security headers", async () => {

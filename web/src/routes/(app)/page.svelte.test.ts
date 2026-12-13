@@ -105,8 +105,8 @@ describe('/ page', () => {
 		expect(screen.queryByText(/request a direct role/)).toBeNull();
 	});
 
-	it('says when Huron received no groups', () => {
+	it('says when Datalake received no groups', () => {
 		show([], []);
-		expect(screen.getByText('Huron received no groups for your account.')).toBeInTheDocument();
+		expect(screen.getByText('Datalake received no groups for your account.')).toBeInTheDocument();
 	});
 });

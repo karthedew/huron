@@ -13,7 +13,9 @@ from huron.applications.api.problems import install_problem_handlers
 from huron.applications.api.routes import discovery, health
 from huron.applications.api.routes.v1.router import router as v1
 from huron.applications.api.runtime import VERSION, Runtime, build_runtime
-from huron.applications.api.settings import Settings
+from huron.applications.api.settings import DEFAULT_DATALAKE_NAME, Settings
+from huron.applications.api.telemetry import telemetry
+from huron.pkg.metrics import Metrics
 
 __all__ = ["create_app"]
 
@@ -34,16 +36,19 @@ def create_app(settings: Settings | None = None, runtime: Runtime | None = None)
             return
         if settings is None:
             raise RuntimeError("create_app needs settings or a runtime")
-        configure_logging(settings.log_level)
-        built = await build_runtime(settings)
-        app.state.runtime = built
-        try:
-            yield
-        finally:
-            await built.close()
+        configure_logging(settings.log_level, settings.log_format)
+        metrics = Metrics()
+        async with telemetry(settings, metrics) as tracer:
+            built = await build_runtime(settings, metrics=metrics, tracer=tracer)
+            app.state.runtime = built
+            try:
+                yield
+            finally:
+                await built.close()
 
+    configured = runtime.settings if runtime is not None else settings
     app = FastAPI(
-        title="Huron",
+        title=configured.datalake_name if configured else DEFAULT_DATALAKE_NAME,
         version=VERSION,
         summary="Metadata catalog for raw scientific collections.",
         lifespan=lifespan,

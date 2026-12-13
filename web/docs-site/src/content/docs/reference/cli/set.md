@@ -24,7 +24,7 @@ huron set [OPTIONS] COMMAND [ARGS]...
 | [`huron set override`](#huron-set-override)   | Set the schema override of the collection. Send the metadata draft too, if one exists. |
 | [`huron set schema`](#huron-set-schema)       | Assign a registered schema version. Include the local metadata draft if present.       |
 | [`huron set catalog`](#huron-set-catalog)     | Change a catalog display name or description. Keep its identifier.                     |
-| [`huron set org`](#huron-set-org)             | Edit details for an organization that Huron manages.                                   |
+| [`huron set org`](#huron-set-org)             | Edit organization details.                                                             |
 | [`huron set namespace`](#huron-set-namespace) | Allow or forbid collections in a namespace.                                            |
 
 ## `huron set override`
@@ -80,7 +80,7 @@ huron set catalog [OPTIONS] NAME
 
 ## `huron set org`
 
-Edit details for an organization that Huron manages.
+Edit organization details.
 
 ```text
 huron set org [OPTIONS] NAME

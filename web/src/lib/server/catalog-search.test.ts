@@ -290,9 +290,9 @@ describe('/catalogs/[catalog]/search load', () => {
 		const data = await load(searchEvent('?q=wind').event);
 		expect(data.results).toBeNull();
 		expect(data.errors).toEqual({
-			q: field === 'q' ? "The Huron service didn't accept this text." : null,
-			label: field === 'label' ? "The Huron service didn't accept these label filters." : null,
-			form: field === 'form' ? "The Huron service didn't accept this search." : null
+			q: field === 'q' ? "The service didn't accept this text." : null,
+			label: field === 'label' ? "The service didn't accept these label filters." : null,
+			form: field === 'form' ? "The service didn't accept this search." : null
 		});
 		expect(JSON.stringify(data)).not.toContain('the API explains');
 	});

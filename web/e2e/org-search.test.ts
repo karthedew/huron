@@ -40,7 +40,7 @@ test.describe('the organization search', () => {
 		await signIn(page, 'bob');
 		await page.goto(`${HELIO}&q=run`);
 		const search = searchPage(page);
-		await expect(page).toHaveTitle('“run” · Search · Heliophysics Division · Huron');
+		await expect(page).toHaveTitle('“run” · Search · Heliophysics Division · Datalake');
 		await expect(search.text).toHaveValue('run');
 		const matches = searchMatches('heliophysics', { q: 'run' });
 		expect(matches.length).toBeGreaterThan(5);
@@ -238,7 +238,7 @@ test.describe('the organization search', () => {
 		await signIn(page, 'bob');
 		await page.goto(`${HELIO}&q=${'w'.repeat(201)}`);
 		const search = searchPage(page);
-		await expect(page).toHaveTitle('Error: Search · Heliophysics Division · Huron');
+		await expect(page).toHaveTitle('Error: Search · Heliophysics Division · Datalake');
 		await expect(search.text).toHaveAccessibleDescription(
 			/^Use at most 200 characters; this text has 201\./
 		);

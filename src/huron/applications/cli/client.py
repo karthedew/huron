@@ -124,7 +124,7 @@ class ApiClient:
             except httpx.TransportError as error:
                 if attempt + 1 == attempts:
                     raise CliError(
-                        f"the Huron API at {self._base} is unreachable: {error}",
+                        f"the API at {self._base} is unreachable: {error}",
                         ExitCode.FAILED,
                         hint="to check `api_url`, run `huron config show`",
                     ) from error
