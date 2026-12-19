@@ -442,7 +442,8 @@ start stops the other stack first.
   the ports are on 127.0.0.1 only. The web is at `http://localhost:3000`.
 
 `make app` mounts `huron.dev.yaml` into the API and recreates the API when the file changes.
-`make down` stops both stacks and keeps their data. `make app-reset` deletes the data of `make app`.
+`make down` stops both stacks and keeps their data. `make app-reset` deletes the PostgreSQL 18 demo volume of `make app`.
+The [development stacks](../README.md#development-database-volumes) preserve earlier PostgreSQL 16 volumes.
 
 ## Monitoring
 

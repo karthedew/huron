@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M11.2](#m112-development-stacks-and-deployment-templates) on `develop`.** This is an existing application.
+**Continue with [M12.1](#m121-protect-original-identities-and-revisions) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -389,7 +389,7 @@ Keep the Python package name, OIDC client IDs, environment variables and configu
 
 Use PostgreSQL 18 for development, deployment, database tests and design experiments.
 This replaces the PostgreSQL 16 target in sections 7 and 10 and the container examples in M0.3 and M4.1.
-The revised examples describe the next deployment. The current Compose files still select PostgreSQL 16.
+The development stacks and fresh deployment examples use PostgreSQL 18.
 Keep the `huron` schema. Test lexical search with `pg_trgm` and test semantic search separately with `pgvector` when enabled.
 
 For the [official PostgreSQL 18 image](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata), mount the volume at `/var/lib/postgresql`.
@@ -423,6 +423,14 @@ The [December metadata amendment](#amendment-2026-12-06-manage-raw-collection-me
   Keep ontology definitions, descriptive schema versions, native data schemas and index mappings distinct.
 - **D-35. Execution boundary.** M11–M16 are the active milestones. The original M0–M10 statuses and §14 describe earlier work.
   The four deferred checks in §12 do not block implementation. Each applies only to the deployment or integration it covers.
+
+### Amendment (2026-12-18) — Separate PostgreSQL 18 installations
+
+Use `postgres18-data` for the host stack and `postgres18-demo` for the Docker application.
+Keep the previous `postgres-data` volume outside the Compose model.
+Require an explicit fresh installation if only the old volume exists. Preserve the original for a rehearsed upgrade.
+Name the new Argo CD Application and CloudNativePG cluster `huron-postgres18` and its owner Secret `huron-postgres18-owner`.
+These names keep the fresh deployment separate from an existing `huron-postgres` cluster. Keep the Huron database and schema names.
 
 ## 4. Architecture
 
@@ -722,7 +730,40 @@ New test files named below are deliverables. Run their commands after adding the
 - Verification: Run §10 deployment checks. In a disposable project, create a catalog, recreate the database container with its volume and read the same ID.
   Check extension availability, migrations and readiness. Simulate a project with only the old volume.
   Require a stop or an explicit choice of a fresh installation. Defer the existing-cluster rehearsal to §12.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-18 used the working tree on `develop` at `a073409e`, Linux, Python 3.12.4 and Docker Compose 2.29.2.
+  - Both Compose configuration checks and `make check-deployments` passed.
+    A shared project name initially selected the same database in both stacks.
+    Distinct volume names now protect the host database from the demo reset. All six guard tests passed.
+  - Disposable projects used private loopback ports and the cached `postgres:18` image from M11.1.
+    Both stacks reported PostgreSQL 18.6, `pg_trgm` 1.6 and revision `0007_browse_indexes`.
+    The volume mounted at `/var/lib/postgresql` and the server used `18/docker`. The trigram similarity check passed.
+  - The host trial used the in-process API with test identities against the Compose database.
+    The Docker trial used cached images, the current API source and migrations, Keycloak and the demo seed.
+    The API passed `/readyz` before and after database recreation. The web container passed `/healthz`.
+    The host catalog retained ID `01a28b6a-52de-730c-a318-bac635fa4254`.
+    The Docker catalog retained ID `01a28b6a-e30e-704b-a7cb-057417706942`.
+  - Both projects stopped at the guard and at direct Compose startup with only a PostgreSQL 16 volume.
+    An explicit fresh start created a separate 18 database. After its reset, each temporary 16 server returned its original test record.
+  - Helm 3.22.1 rendered the [CloudNativePG example](deploy/argocd/postgres.yaml) with chart `cluster` 0.9.0 for Kubernetes 1.35.
+    The [operator matrix](https://cloudnative-pg.io/docs/1.31/supported_releases/) covers PostgreSQL 18 with CloudNativePG 1.31.
+    The image digest matches the [Standard Trixie catalog](https://github.com/cloudnative-pg/artifacts/blob/main/image-catalogs/catalog-standard-trixie.yaml) for PostgreSQL 18.7.
+    The check covered the rendered Cluster, extension setup, TLS rule, owner Secret and retention settings. No live Kubernetes rollout ran.
+  - The [upgrade procedure](docs/operator.md#upgrade-postgresql) describes the separate rehearsal on a copy of an existing cluster.
+    That rehearsal remains deferred under §12.
+  - `make gate` passed 1,075 tests with 97.47% coverage. Both radon checks produced no output.
+    `make test-contract` passed 68 tests. All four integration tests passed on each M11.1 path.
+    The PostgreSQL image lacked `pgvector`, so the optional semantic search test skipped.
+    The documentation, writing, link and whitespace checks passed.
+  - The web check reported zero errors and warnings. Lint and build passed.
+    Vitest passed 1,825 tests and skipped the optional test against a disposable Valkey primary.
+    Docker network changes interrupted the first browser run. A separate trace showed Ctrl+K arrived before the page finished loading its scripts.
+    The search test now waits for the shell to remember the organization before pressing Ctrl+K.
+    The final Chromium run passed 268 tests, including the shortcut test.
+    It skipped the optional Raw storage, Valkey replica and visual capture cases. No application UI changed.
+    The web checks used Node 26.10.0 and npm 11.19.1 in an isolated copy of the working tree.
+- Independent review on 2026-12-18 confirmed both catalog IDs after container recreation and both original PostgreSQL 16 records after reset.
+  The reviewer reran the volume tests, checked shared project names, rendered the CloudNativePG chart and verified the gate results.
 
 ### Milestone 12 — Identity and write safety
 

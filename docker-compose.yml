@@ -6,15 +6,15 @@ name: huron
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_DB: huron
       POSTGRES_USER: huron
       POSTGRES_PASSWORD: huron
     ports: ["5432:5432"]
-    volumes: [postgres-data:/var/lib/postgresql/data]
+    volumes: [postgres18-data:/var/lib/postgresql]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U huron -d huron"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U huron -d huron"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -39,5 +39,8 @@ services:
       retries: 60
 
 volumes:
-  postgres-data:
+  # Make prepares this volume after checking for a PostgreSQL 16 installation.
+  postgres18-data:
+    name: ${COMPOSE_PROJECT_NAME}_postgres18-data
+    external: true
   keycloak-data:

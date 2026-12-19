@@ -32,6 +32,7 @@ The [Argo CD examples](deploy/argocd/README.md) keep PostgreSQL, Valkey and moni
 
 ## Quick start
 
+If you used an earlier stack, check the [development database volumes](#development-database-volumes) before startup.
 The API runs on the host, against PostgreSQL and Keycloak in Docker. It takes three terminals in the
 repository root:
 
@@ -65,6 +66,7 @@ machine and network you trust. To run the web against this stack, follow
 
 ## Run everything in Docker
 
+If you used an earlier stack, check the [development database volumes](#development-database-volumes) before startup.
 `make app` builds and starts the whole application in Docker
 ([docker-compose.app.yml](docker-compose.app.yml)): PostgreSQL with its own volume, the migrations,
 the API, the development group directory, Keycloak as a stand-in for the company OIDC provider, the
@@ -228,11 +230,43 @@ Use `NOAA_RAW=<directory> make demo-noaa` to use an existing manifest, or `NOAA_
 refresh a download. Raw bytes stay with their source. See [the example](examples/noaa/README.md).
 Browse http://localhost:3000/catalogs/planetary as `admin` or `user`.
 
+### Development database volumes
+
+Both stacks use the [PostgreSQL 18 image](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata).
+Each stack mounts its own volume at `/var/lib/postgresql`. The database files are under `18/docker`.
+
+| Command | PostgreSQL 18 volume | Previous PostgreSQL 16 volume |
+| --- | --- | --- |
+| `make up` | `huron_postgres18-data` | `huron_postgres-data` |
+| `make app` | `huron-app_postgres18-demo` | `huron-app_postgres-data` |
+
+Run `docker volume ls` to check the names. A custom Compose project name replaces the prefix before the underscore.
+Both Make targets [check the volumes](scripts/postgres-volume.sh) before they stop the other stack.
+They create a volume for a new project and reuse it on restart.
+The volumes are [external to Compose](https://docs.docker.com/reference/compose-file/volumes/#external).
+Use the Make targets for first startup. Direct Compose startup stops if the new volume is missing.
+
+**If only the previous volume exists, startup stops.** Keep that volume and the original configuration.
+Never mount the old directory in PostgreSQL 18. If you need the existing catalogs, stop here.
+Follow the [upgrade and recovery procedure](docs/operator.md#upgrade-postgresql) on a copy first.
+
+For a **separate fresh installation**, choose one command below.
+It preserves the previous volume and starts a new database without copying any catalogs, grants or audit history.
+The Docker application seeds its demo records in the new database.
+
+```bash
+HURON_FRESH_POSTGRES=1 make up    # host API
+HURON_FRESH_POSTGRES=1 make app   # whole application in Docker
+```
+
+Omit the variable on later starts. If both volumes exist, the stack uses the PostgreSQL 18 volume.
+If the new volume lacks the Huron ownership label, Make stops. Inspect the volume before taking further action.
+
 ### Stopping and resetting
 
 ```bash
 make app-logs    # follow the logs
-make app-down    # stop; the database stays in the volume huron-app_postgres-data
+make app-down    # stop and retain huron-app_postgres18-demo
 make app         # start again: the data is still there and the seed changes nothing
 make app-reset   # stop and delete the database; the next make app seeds again
 make down        # stop this stack and the make up stack; the data of both stays
@@ -244,7 +278,9 @@ For a fresh database with the demo data, the seed's and NOAA's:
 make app-reset && make app && make demo-noaa
 ```
 
-`make app-reset` deletes the demo database. It does not change the local NOAA cache or external data.
+`make app-reset` deletes only the application stack's PostgreSQL 18 demo volume.
+It preserves the PostgreSQL 16 volume, local NOAA cache and external data.
+If the old volume remains, [choose a fresh installation](#development-database-volumes) again after the reset.
 
 Keycloak keeps nothing between starts: it imports `scripts/keycloak/company-realm.json` whenever it
 starts, so realm edits apply after `make app-down` and `make app`, and every restart ends the Keycloak
@@ -264,7 +300,7 @@ memory, so restarting it signs everyone out of the web. The images `huron-app-ap
 - **A `make up` Keycloak started before the realm changed.** That Keycloak keeps its realm in the
   volume `huron_keycloak-data`, and `--import-realm` skips a realm that already exists, so it lacks
   the `huron-web` client, the `admin` and `user` accounts and the device flow fix. Recreate only that
-  volume; the database volume `huron_postgres-data` and its data stay:
+  volume. The database volume `huron_postgres18-data` and its data stay.
 
   ```bash
   docker compose rm --stop --force keycloak

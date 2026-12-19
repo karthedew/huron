@@ -7,7 +7,7 @@ An image or configuration change can sync Huron automatically. Each data service
 | Application | Deploys | Use when |
 | --- | --- | --- |
 | [huron](huron.yaml) | API, migration Job, optional web and worker | Always |
-| [huron-postgres](postgres.yaml) | [CloudNativePG cluster chart](https://github.com/cloudnative-pg/charts/tree/cluster-v0.9.0/charts/cluster) | You need a new database |
+| [huron-postgres18](postgres.yaml) | [CloudNativePG cluster chart](https://github.com/cloudnative-pg/charts/tree/cluster-v0.9.0/charts/cluster) | You need a new database |
 | [huron-sessions](sessions.yaml) | [Valkey chart](https://github.com/valkey-io/valkey-helm/tree/valkey-1.1.1/valkey) with persistent storage | You need shared web sessions |
 | [huron-cache](cache.yaml) | A separate Valkey instance with eviction | You enable the disposable API cache |
 | [huron-telemetry](../monitoring/argocd.yaml) | An independent OpenTelemetry Collector | You use the [Full reference deployment](../../docs/deployment/presets.md#full-deployment) |
@@ -32,24 +32,46 @@ If you rename the target namespace or release, update the Valkey network policie
 
 ## Optional PostgreSQL
 
-The chart requires Kubernetes 1.29 or later, a compatible CloudNativePG operator and a default storage class.
-Check the [operator support matrix](https://cloudnative-pg.io/docs/1.31/supported_releases/) for stricter version limits.
+Use this Application only for a fresh installation. It creates an empty database.
+Before you apply it, check for an existing Huron cluster, its persistent volume claims and the `huron-db` Secret.
+
+```sh
+argocd app list
+kubectl -n huron get clusters.postgresql.cnpg.io,pvc
+kubectl -n huron get secret huron-db --ignore-not-found
+```
+
+**Stop if Huron already has a database.** Keep the original `huron-postgres` Application, cluster, volumes, Secrets and connection settings.
+Leave sync and pruning off for the database. Follow the [PostgreSQL upgrade procedure](../../docs/operator.md#upgrade-postgresql) on a copy first.
+
+The example uses chart `cluster` 0.9.0 with CloudNativePG 1.31 on Kubernetes 1.35 and a default storage class.
+Check the [operator support matrix](https://cloudnative-pg.io/docs/1.31/supported_releases/) for other combinations.
 Upstream CloudNativePG does not test OpenShift. Use your site's supported PostgreSQL service on OpenShift.
-The example requests three PostgreSQL 16 instances with 20 GiB each and initializes `pg_trgm`.
-It rejects [unencrypted TCP connections](https://www.postgresql.org/docs/16/auth-pg-hba-conf.html) from the Huron role to its database.
+
+The [chart](https://github.com/cloudnative-pg/charts/blob/cluster-v0.9.0/charts/cluster/templates/_helpers.tpl) uses `cluster.imageName` to select the PostgreSQL 18.7 image by digest.
+For patch updates, review the [Standard Trixie catalog](https://github.com/cloudnative-pg/artifacts/blob/main/image-catalogs/catalog-standard-trixie.yaml) and select the entry for major 18.
+Keep the full tag and digest. CloudNativePG [deprecated bare version tags](https://github.com/cloudnative-pg/postgres-containers#deprecated-rolling-tags).
+The cluster uses three instances with 20 GiB each and initializes `pg_trgm`.
+It rejects [unencrypted TCP connections](https://www.postgresql.org/docs/18/auth-pg-hba-conf.html) from the Huron role to its database.
 Configure backups and test recovery before you store production data.
 
-1. Create Secret `huron-postgres-owner` in `huron` with type `kubernetes.io/basic-auth`.
+1. Create Secret `huron-postgres18-owner` in `huron` with type `kubernetes.io/basic-auth`.
    Set `username` to `huron` and `password` to a random value.
-2. Set `HURON_DATABASE_URL` in Secret `huron-db` to `postgresql://huron:PASSWORD@huron-postgres-rw:5432/huron`.
-   Replace `PASSWORD` with the same password, percent-encoded.
-3. Apply the Application and wait for its database.
+2. Apply the Application. Wait for the database and check the primary.
 
    ```sh
    kubectl apply -f deploy/argocd/postgres.yaml
-   argocd app sync huron-postgres
-   kubectl -n huron wait --for=condition=Ready --timeout=20m cluster.postgresql.cnpg.io/huron-postgres
+   argocd app sync huron-postgres18
+   cluster=cluster.postgresql.cnpg.io/huron-postgres18
+   kubectl -n huron wait --for=condition=Ready --timeout=20m "$cluster"
+   primary=$(kubectl -n huron get "$cluster" -o jsonpath='{.status.currentPrimary}')
+   kubectl -n huron exec "$primary" -c postgres -- psql -X -d huron -At \
+     -c 'SHOW server_version_num' -c "SELECT extversion FROM pg_extension WHERE extname='pg_trgm'"
    ```
+
+3. Stop if the first result falls outside 180000–189999 or the second result lacks a version.
+4. Create Secret `huron-db` with `HURON_DATABASE_URL` set to `postgresql://huron:PASSWORD@huron-postgres18-rw:5432/huron`.
+   Replace `PASSWORD` with the same password, percent-encoded.
 
 ## Optional Valkey
 

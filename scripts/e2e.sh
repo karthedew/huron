@@ -30,10 +30,12 @@ done
 # The CLI reads HURON_ISSUER as the company IdP; in dev.env it is the API's own token issuer.
 unset HURON_ISSUER HURON_API_URL HURON_CLIENT_ID
 
+./scripts/postgres-volume.sh new "${compose[@]}"
 work="$(mktemp -d)"
 cleanup() {
   local status=$?
-  "${compose[@]}" down -v --remove-orphans >/dev/null || status=1
+  "${compose[@]}" down --remove-orphans >/dev/null || status=1
+  ./scripts/postgres-volume.sh reset "${compose[@]}" >/dev/null || status=1
   if "$engine" image inspect "$HURON_API_IMAGE" >/dev/null 2>&1; then
     "$engine" image rm "$HURON_API_IMAGE" >/dev/null || status=1
   fi

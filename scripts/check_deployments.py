@@ -27,6 +27,7 @@ MEMORY = [*BASE, "--set", "config.store=memory,replicaCount=1,migrate.enabled=fa
 
 def main() -> None:
     """Exercise each deployment target and reject invalid combinations."""
+    _development_databases()
     _argocd()
     _trust_bundle()
     _metrics()
@@ -185,6 +186,26 @@ def _run(*args: str, reject: bool = False) -> str:
     return proc.stderr if reject else proc.stdout
 
 
+def _development_databases() -> None:
+    """Require separate, explicitly prepared volumes for both PostgreSQL 18 stacks."""
+    for filename, volume in (
+        ("docker-compose.yml", "postgres18-data"),
+        ("docker-compose.app.yml", "postgres18-demo"),
+    ):
+        stack = yaml.safe_load((ROOT / filename).read_text())
+        database = stack["services"]["postgres"]
+        assert database["image"] == "postgres:18", filename
+        assert database["volumes"] == [f"{volume}:/var/lib/postgresql"], filename
+        assert "PGDATA" not in database["environment"], filename
+        assert "postgres-data" not in stack["volumes"], filename
+        assert stack["volumes"][volume] == {
+            "name": "${COMPOSE_PROJECT_NAME}_" + volume,
+            "external": True,
+        }, filename
+        probe = database["healthcheck"]["test"][1]
+        assert "pg_isready -h 127.0.0.1" in probe, filename
+
+
 def _argocd() -> None:
     """Only the Huron Application tracks site changes. Data services use pinned charts."""
     directory = ROOT / "deploy/argocd"
@@ -215,15 +236,37 @@ def _argocd() -> None:
             continue
         assert re.fullmatch(r"\d+\.\d+\.\d+", source["targetRevision"])
         values = source["helm"]["valuesObject"]
-        assert app["metadata"]["name"] == values["fullnameOverride"] == f"huron-{component}"
+        name = "huron-postgres18" if component == "postgres" else f"huron-{component}"
+        assert app["metadata"]["name"] == values["fullnameOverride"] == name
         if component == "postgres":
             assert source["repoURL"] == "https://cloudnative-pg.github.io/charts/"
             assert source["chart"] == "cluster"
+            assert source["targetRevision"] == "0.9.0"
+            _postgres_cluster(values)
         else:
             assert source["repoURL"] == "https://valkey.io/valkey-helm/"
             assert source["chart"] == "valkey"
             assert values["persistence"]["enabled"] == (component == "sessions")
             assert values["tls"]["enabled"] and values["auth"]["enabled"]
+
+
+def _postgres_cluster(values: dict[str, Any]) -> None:
+    """Keep fresh PostgreSQL 18 installs separate from the old cluster and its owner Secret."""
+    assert values["version"]["postgresql"] == "18"
+    cluster = values["cluster"]
+    # An image catalog would take precedence over the pinned image in the cluster chart.
+    assert not values.get("imageCatalog") and not cluster.get("imageCatalogRef")
+    assert re.fullmatch(
+        r"ghcr\.io/cloudnative-pg/postgresql:18\.\d+-\d{12}-standard-trixie@sha256:[0-9a-f]{64}",
+        cluster["imageName"],
+    )
+    assert cluster["annotations"]["argocd.argoproj.io/sync-options"] == "Prune=false,Delete=false"
+    assert cluster["enableSuperuserAccess"] is False
+    assert cluster["postgresql"]["pg_hba"] == ["hostnossl huron huron all reject"]
+    init = cluster["initdb"]
+    assert init["database"] == init["owner"] == "huron"
+    assert init["secret"]["name"] == "huron-postgres18-owner"
+    assert "CREATE EXTENSION IF NOT EXISTS pg_trgm" in init["postInitApplicationSQL"]
 
 
 def _trust_bundle() -> None:

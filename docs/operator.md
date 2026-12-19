@@ -8,7 +8,7 @@
   Enable the device grant and `http://127.0.0.1` loopback redirects. The loopback flow sends PKCE (S256).
   With Keycloak 26, do not set PKCE as required on this client. If you do, Keycloak requires PKCE at the device endpoint, and the device
   flow of the CLI does not send PKCE yet.
-- **PostgreSQL 16.**
+- **PostgreSQL 18** with `pg_trgm` for lexical search. [Rehearse a major upgrade](#upgrade-postgresql) before changing an existing cluster.
 
 ## Configuration
 
@@ -436,6 +436,39 @@ datalake adm grant reader huron-helio-readers --org helio     # as an Org Admin:
 
 Back up PostgreSQL, including `huron` and `huron_file_archive`. The storage owner backs up raw data separately.
 
+### Upgrade PostgreSQL
+
+Alembic changes Huron tables. A [PostgreSQL major upgrade](https://www.postgresql.org/docs/18/upgrading.html) requires a separate procedure.
+Run `SHOW server_version` on the source server.
+For offline storage, read [`PG_VERSION`](https://www.postgresql.org/docs/18/storage-file-layout.html) in the original data directory.
+Stop the rollout if the major version differs from 18 or you cannot identify it.
+Keep the original cluster, volume, configuration and credentials.
+Never attach a PostgreSQL 16 data directory to a PostgreSQL 18 server.
+
+For a fresh installation with the [official PostgreSQL 18 image](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata),
+mount a new volume at `/var/lib/postgresql`. The image stores data under `18/docker` in that volume.
+If you expect existing catalogs and find an empty database, stop before migrations or application startup.
+
+Before upgrading an existing site, rehearse migration, restore and rollback on an isolated copy.
+Keep the copy disconnected from production storage and clients.
+
+1. Record the source catalog IDs, row counts, grants, audit history and `huron.alembic_version`.
+   Record database roles and object owners. Include each extension's owner and version.
+2. Prepare a separate PostgreSQL 18 cluster with `pg_trgm` available. Include `pgvector` if the site uses hybrid search.
+   Follow the [logical backup and restore procedure](https://www.postgresql.org/docs/18/backup-dump.html).
+   Restore roles before the database. A single `pg_dump` omits roles and tablespaces.
+3. Compare the restored records, permissions, owners and revisions with the source before applying pending Huron migrations.
+   Check the target server and extension versions.
+4. Reconnect the API and workers to the copy. Check `/readyz` and the ID of a known catalog.
+   Test lexical search and any enabled semantic search separately. Write a test record.
+   Restart the API and check that only the target contains the new record.
+5. Rehearse restoring the previous configuration and reconnecting to the original version on the isolated copy.
+   Check that the original catalog IDs and grants still match.
+
+For the live change, stop all writers before the final backup. Repeat the migration and checks before reopening traffic.
+If a check fails before any new writes, restore the previous application and connection settings against the retained cluster.
+If the target accepted writes, keep both clusters offline to clients. Reconcile those writes before switching back.
+
 ### Upgrade from the file catalog
 
 Stop older writers and back up the database before running `alembic upgrade head`.
@@ -503,8 +536,8 @@ search:
   timeout_seconds: 0.25
 ```
 
-These are the defaults. Use PostgreSQL 16 with pg_trgm for the persistent store.
-Apply Alembic migrations before routing traffic. Migration 0006 installs pg_trgm and builds the search projection.
+These are the defaults. Use PostgreSQL 18 with `pg_trgm` for the persistent store.
+Apply Alembic migrations before routing traffic. Migration 0006 installs `pg_trgm` and builds the search projection.
 Migration 0007 adds indexes for namespace and collection lists.
 Allow space for indexes, temporary files and write-ahead logs. Rehearse the upgrade on a separate copy.
 Schedule a maintenance window for the backfill and index creation. Readiness requires the projection and queue tables.

@@ -23,6 +23,7 @@ help: ## List available commands.
 # The two stacks share their ports, so each start stops the other one first, and `make down` stops
 # both; none of these deletes data (only `make app-reset` does).
 up: ## Stop the Docker application (data kept), start PostgreSQL and Keycloak, then probe them.
+	./scripts/postgres-volume.sh prepare $(DEV)
 	$(APP) down
 	$(DEV) up -d --wait postgres keycloak
 	./scripts/check-stack.sh
@@ -39,6 +40,7 @@ api: ## Run the API on the host with autoreload, also when huron.dev.yaml change
 
 app: ## Stop the `make up` stack (data kept), then build and start the whole application in Docker, or apply an edited huron.dev.yaml; the web is http://localhost:3000.
 	@test -f $(DEV_CONFIG) || { echo "app: $(DEV_CONFIG) is missing" >&2; exit 1; }
+	./scripts/postgres-volume.sh prepare $(APP)
 	$(DEV) down
 	HURON_DEV_CONFIG=$(abspath $(DEV_CONFIG)) HURON_DEV_CONFIG_SHA256=$(DEV_CONFIG_SHA256) $(APP) up -d --build --wait
 	@echo "web: http://localhost:3000   API: http://127.0.0.1:8080   Keycloak: http://127.0.0.1:8081/realms/company"
@@ -49,8 +51,9 @@ app-down: ## Stop only the Docker application; its data stays.
 app-logs: ## Follow the logs of the Docker application.
 	$(APP) logs -f
 
-app-reset: ## Stop the Docker application and delete its data.
-	$(APP) down -v
+app-reset: ## Stop the Docker application and delete its PostgreSQL 18 demo database.
+	$(APP) down
+	./scripts/postgres-volume.sh reset $(APP)
 
 # NOAA_RAW=<dir> loads an existing examples/noaa/fetch.py download; NOAA_REFRESH=1 fetches again.
 demo-noaa: ## Load the NOAA Planetary K-index demo (catalog planetary in org noaa) into a running `make app`; safe to re-run.

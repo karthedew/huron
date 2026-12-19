@@ -90,8 +90,8 @@ uv run --offline --no-sync python -m scripts.performance plan
 uv run --offline --no-sync pytest tests/unit/test_perf*.py
 ```
 
-1. Reserve a disposable PostgreSQL 16 server. Start it with `-c cluster_name=huron-perf-disposable`.
-   Use an account that can create databases. Make pg_trgm available.
+1. Reserve a disposable PostgreSQL 18 server. Start it with `-c cluster_name=huron-perf-disposable`.
+   Use an account that can create databases. Make `pg_trgm` available.
    The runner verifies the cluster marker before it creates a database.
    Set `HURON_PERF_DATABASE_URL` to its maintenance URL, such as `postgresql://bench@127.0.0.1:36727/postgres`.
    Never use an application server. The runner rejects the configured application host and port when they match.

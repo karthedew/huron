@@ -17,7 +17,7 @@ The CLI runs on user workstations. The Web and API run as services.
 | Component | Minimal | Standard | Full |
 | --- | --- | --- | --- |
 | Huron API | Required | Required | Required |
-| PostgreSQL 16 | Separate | Separate | Separate |
+| PostgreSQL 18 | Separate | Separate | Separate |
 | Existing OIDC provider | Required | Required | Required |
 | Huron Web | Optional, on in example | On | On |
 | Datalake CLI | Yes | Yes | Yes |
@@ -222,7 +222,8 @@ uuidgen
 4. Register the [OIDC clients](../operator.md#prerequisites). Set the issuer, audience and allowed client IDs.
    Set `config.groups_pointer` to the claim in the verified ID token, such as `/groups` or `/realm_access/roles`.
    Verify that an administrator belongs to `config.platform_admin_group`.
-5. Provision PostgreSQL 16. Enable `pg_trgm` if the migration role cannot create it.
+5. Provision PostgreSQL 18. Enable `pg_trgm` if the migration role cannot create it.
+   For an older cluster, follow the [database upgrade procedure](../operator.md#upgrade-postgresql) first.
    Create the database and web [Secrets](configuration.md#secret-keys). Back up existing data before an upgrade.
 6. Prepare the monitoring services and credentials for your preset. Leave unrelated features at their existing values.
 

@@ -193,9 +193,9 @@ For the example web origin, register both addresses with the provider.
 
 ## PostgreSQL and migrations
 
-Provision PostgreSQL 16 independently. The lexical search migration requires `pg_trgm`.
+Provision PostgreSQL 18 independently. The lexical search migration requires `pg_trgm`.
 Prepare the extension first if the migration role cannot create it.
-Back up the database before an upgrade.
+Back up the database before an upgrade. [Rehearse a major upgrade](../operator.md#upgrade-postgresql) on an isolated copy.
 
 | Field | Type and default | Purpose and limits |
 | --- | --- | --- |

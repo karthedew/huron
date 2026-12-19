@@ -76,8 +76,8 @@ GET /api/v1/search?org=helio&q=solar+wind&type=collection&label=instrument%3DSWE
 
 | Component | Purpose | Planned use |
 | --- | --- | --- |
-| [PostgreSQL full-text search](https://www.postgresql.org/docs/16/textsearch-controls.html) | Match words and rank results | Index exact paths, name prefixes and searchable terms. Apply current visibility rules before selecting a page. |
-| [pg_trgm](https://www.postgresql.org/docs/16/pgtrgm.html) | Match similar spellings | Offer corrections from visible vocabulary. |
+| [PostgreSQL full-text search](https://www.postgresql.org/docs/18/textsearch-controls.html) | Match words and rank results | Index exact paths, name prefixes and searchable terms. Apply current visibility rules before selecting a page. |
+| [pg_trgm](https://www.postgresql.org/docs/18/pgtrgm.html) | Match similar spellings | Offer corrections from visible vocabulary. |
 | [pgvector](https://github.com/pgvector/pgvector#hybrid-search) | Find collections by meaning | Combine semantic and lexical results for full search. Keep exact identifiers first and structured filters mandatory. |
 | [Valkey](https://valkey.io/) | Share data across replicas | Keep disposable API and search caches separate from web sessions. |
 | [Apache Ossie](https://ossie.apache.org/) (incubating) | Exchanges semantic models describing datasets, fields, dimensions, metrics and relationships | Optional source of reviewed vocabulary. Huron still needs a search engine to retrieve results. |

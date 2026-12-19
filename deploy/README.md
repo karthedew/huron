@@ -23,7 +23,9 @@ The API and web use the display name **Datalake** until you change `config.datal
 
 ## Prepare an installation
 
-1. Provision PostgreSQL 16 and an OIDC provider. For one web process you can start without Valkey.
+1. Provision PostgreSQL 18 with `pg_trgm` and an OIDC provider.
+   For an older cluster, follow the [database upgrade procedure](../docs/operator.md#upgrade-postgresql) first.
+   For one web process you can start without Valkey.
    Use independent services for durable sessions and the disposable API cache when enabled.
    You can use existing services or the [optional upstream charts](argocd/README.md).
    Huron ships no database or cache images. Application upgrades never install or upgrade those services.

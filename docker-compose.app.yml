@@ -25,13 +25,13 @@ services:
       - "127.0.0.1:5432:5432" # PostgreSQL
 
   postgres:
-    image: postgres:16
+    image: postgres:18
     network_mode: service:net
     environment:
       POSTGRES_DB: huron
       POSTGRES_USER: huron
       POSTGRES_PASSWORD: huron
-    volumes: [postgres-data:/var/lib/postgresql/data]
+    volumes: [postgres18-demo:/var/lib/postgresql]
     healthcheck:
       # Over TCP: on the first start the socket already answers while the image initializes.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U huron -d huron"]
@@ -174,4 +174,7 @@ services:
       start_interval: 1s
 
 volumes:
-  postgres-data:
+  # Make prepares this volume after checking for a PostgreSQL 16 installation.
+  postgres18-demo:
+    name: ${COMPOSE_PROJECT_NAME}_postgres18-demo
+    external: true

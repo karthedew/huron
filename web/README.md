@@ -173,7 +173,7 @@ HURON_SEED_API_URL=http://127.0.0.1:8080 HURON_SEED_ISSUER=http://127.0.0.1:8081
   HURON_SEED_CLIENT_ID=huron-cli HURON_SEED_FIXTURE_DIR=web/e2e/support node docker/seed/run.mjs
 ```
 
-The data stays in the volume `huron_postgres-data`, and running the seed again changes nothing.
+The data stays in [`huron_postgres18-data`](../README.md#development-database-volumes). Running the seed again changes nothing.
 
 A `make up` Keycloak whose volume predates the `huron-web` client answers the sign-in with "Client
 not found"; recreate only its volume, as the root README's

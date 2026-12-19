@@ -1,7 +1,9 @@
 # Run the application on Podman or Docker Swarm
 
 Use the same [site values](../huron.example.yaml) and images as [the Helm release](../README.md).
-Prepare PostgreSQL 16, OIDC and any Valkey services separately. An update changes only the application services.
+Prepare PostgreSQL 18 with `pg_trgm`, OIDC and any Valkey services separately.
+For an older cluster, follow the [database upgrade procedure](../../docs/operator.md#upgrade-postgresql) first.
+An update changes only the application services.
 The migration step can change the database schema. Back up the database before an upgrade.
 
 ## Render on a workstation

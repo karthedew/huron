@@ -133,6 +133,10 @@ test.describe('on a phone', () => {
 
 test('keyboard suggestions and full discovery share visible matches', async ({ page }) => {
 	await signIn(page, 'dave', { returnTo: '/orgs/helio' });
+	// The shell writes the organization cookie after the page installs its keyboard handlers.
+	await expect
+		.poll(async () => (await webCookie(page.context(), COOKIES.organization))?.value)
+		.toBe('helio');
 	const box = siteSearch(page);
 	await page.keyboard.press('Control+k');
 	await expect(box.field).toBeFocused();
