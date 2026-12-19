@@ -22,6 +22,8 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncGenerator
 
+    from huron.core.security.rbac import Scope
+
 __all__ = ["MemoryStore", "MemoryTransaction"]
 
 
@@ -40,6 +42,12 @@ class MemoryTransaction:
         self.audit = MemoryAudit(state)
         self.grants = MemoryGrants(state)
         self.keys = MemoryKeys(state)
+
+    async def lock_authority(self, scope: Scope, *, exclusive: bool = False) -> None:
+        """The transaction already excludes all concurrent grant changes and writes."""
+
+    async def lock_organization(self, organization_id: uuid.UUID) -> None:
+        """The transaction already excludes concurrent organization changes."""
 
     async def lock_catalog(self, catalog_id: uuid.UUID) -> None:
         """Transactions are already serialized; nothing to do."""

@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
-from huron.core.lake.lookups import find_collection, find_organization
+from huron.core.lake.lookups import find_collection, locked_organization, protect
 from huron.core.lake.storage.models import Directory
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Invalid, NotFound
@@ -34,9 +34,7 @@ class Storage:
     ) -> Directory:
         """Bind an empty organization once. Never import existing paths implicitly."""
         async with self._uow.transaction() as tx:
-            await tx.lock_bootstrap()
-            authz = Authorizer(tx.grants)
-            org = await find_organization(tx, authz, actor, name)
+            org, authz = await locked_organization(tx, actor, name)
             await authz.require(actor, Privilege.ORGANIZATION_CREATE, PLATFORM)
             profile = self._profiles.get(profile_name)
             if not profile:
@@ -60,10 +58,16 @@ class Storage:
     async def status(self, actor: Actor, resource: uuid.UUID, *, retry: bool = False) -> Directory:
         """Authorize a status read or retry at the resource's own scope."""
         async with self._uow.transaction() as tx:
-            row = await tx.directories.get(resource, lock=retry)
+            row = await tx.directories.get(resource)
             if not row:
                 raise NotFound("directory operation not found")
+            current: Directory | None = row
+            if retry:
+                await protect(tx, row.organization_id, row.catalog_id)
+                current = await tx.directories.get(resource, lock=True)
             await _access(tx, actor, row, retry)
+            if current != row:
+                raise Conflict("the directory operation changed")
             self.profile(row)
             if retry:
                 if row.state != "blocked":
@@ -86,6 +90,7 @@ class Storage:
             row = await tx.directories.get(collection_id)
             if not row or row.kind != "collection":
                 raise NotFound("collection files not found")
+            await protect(tx, row.organization_id, row.catalog_id)
             await _access(tx, actor, row, False)
             self.profile(row)
             if row.state != "ready":

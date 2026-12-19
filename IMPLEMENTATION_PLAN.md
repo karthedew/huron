@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M12.2](#m122-order-grant-changes-and-protected-mutations) on `develop`.** This is an existing application.
+**Continue with [M12.3](#m123-keep-stale-replicas-from-restoring-grants) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -812,7 +812,25 @@ New test files named below are deliverables. Run their commands after adding the
   Preserve exact group replacement and 409 on a stale prior list. Check for deadlocks and unrelated organization blocking.
 - Verification: Add `tests/integration/test_authorization_order.py`. Use barriers and observed lock waits instead of sleeps.
   Run `uv run pytest tests/integration/test_authorization_order.py tests/contract/test_postgres_races.py tests/unit/api/test_user_grants.py tests/unit/api/test_management.py`.
-- Status: pending
+- Status: complete
+- Execution on `develop` at `d63d6582` included M12.1 in the working tree, Linux, Python 3.12.4 and disposable PostgreSQL 18.6 containers.
+  - [Write authorization and lock order](docs/architecture.md#write-authorization-and-lock-order) lists the writers, lock order and commit rules.
+    Before the change, group delegation and metadata edits ignored a concurrent change of authority.
+    A key rotation could succeed after revocation.
+  - All 70 verification tests passed. The API cases held the first request at its audit insert.
+    PostgreSQL reported the second waiting on the first request's advisory lock.
+    Both orders passed for catalog deletion and delegation with group and direct grants in each supported mode.
+  - A prior revocation gave 404 or 403 without a success audit. An independent grant still permitted the operation.
+    When the write committed first, its audit entry preceded revocation.
+    Competing group replacements left one exact set and returned 409 to the stale editor.
+    An unrelated organization could still change its grants during the wait.
+  - `make test-contract` passed 107 tests. The optional semantic search test skipped because the image lacks `pgvector`.
+    `make test-integration` passed all 39 tests.
+  - `make gate` passed 1,126 tests with 97.72% coverage overall and 100% on the changed source files.
+    The schema comparison and downgrade passed. Both radon checks were silent.
+    Documentation, writing and whitespace checks passed.
+- Independent review on 2026-12-18 confirmed the lock order, both API commit orders, the gate results and full coverage of the changed source files.
+  The reviewer also simulated 39 revocations and demotions in memory and checked two directory retries during a concurrent state change.
 
 #### M12.3 Keep stale replicas from restoring grants
 

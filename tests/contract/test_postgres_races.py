@@ -17,7 +17,8 @@ from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.metastore.collections.postgres import PostgresCollections
 from huron.core.metastore.postgres import PostgresStore, PostgresTransaction
-from huron.pkg.errors import NotFound
+from huron.core.security.rbac import Role, Scope
+from huron.pkg.errors import Conflict, NotFound
 from huron.schema.validator import Validator
 from tests.support.clock import frozen
 from tests.support.lake import (
@@ -299,7 +300,7 @@ async def test_waiting_writers_cannot_follow_a_reused_organization_name(
     owner = before.organization
     replacement = replace(owner, id=uuid.uuid4())
     async with uow.transaction() as tx:
-        await tx.lock_bootstrap()
+        await tx.lock_organization(owner.id)
         pending: asyncio.Task[object]
         if action == "delete":
             pending = asyncio.create_task(lake.organizations.delete(PLATFORM_ADMIN, owner.name))
@@ -397,6 +398,71 @@ async def test_two_waiting_assignments_chain_the_actual_prior_schemas(
         (str(first.id), str(second.id)),
         (str(before.schema_id), str(first.id)),
     ]
+
+
+async def test_a_waiting_metadata_edit_cannot_use_a_revoked_catalog_grant(
+    lake: Lake, uow: PostgresStore
+) -> None:
+    cid = await active_collection(lake)
+    before = await lake.collections.get(CONTRIBUTOR, cid)
+    scope = Scope.catalog(before.collection.catalog_id)
+    async with uow.transaction() as tx:
+        await tx.lock_authority(scope, exclusive=True)
+        pending = asyncio.create_task(
+            lake.collections.update(CONTRIBUTOR, cid, 2, Update(metadata_patch={"note": "late"}))
+        )
+        await _wait_for_writers(tx)
+        await tx.grants.replace(scope, Role.CONTRIBUTOR, [], PLATFORM_ADMIN.subject)
+    with pytest.raises(NotFound):
+        await pending
+    assert await lake.collections.get(PLATFORM_ADMIN, cid) == before
+
+
+async def test_a_waiting_delegation_loses_inherited_authority_before_it_can_write(
+    lake: Lake, uow: PostgresStore
+) -> None:
+    org = (await lake.organizations.get(PLATFORM_ADMIN, "helio")).organization
+    scope = Scope.organization(org.id)
+    name = "heliophysics"
+    before = await lake.audit.for_catalog(PLATFORM_ADMIN, name)
+    async with uow.transaction() as tx:
+        await tx.lock_authority(scope, exclusive=True)
+        pending = asyncio.create_task(
+            lake.grants.set_catalog_role(ORG_ADMIN, name, Role.READER, ["late"])
+        )
+        await _wait_for_writers(tx)
+        await tx.grants.replace(scope, Role.ORG_ADMIN, [], PLATFORM_ADMIN.subject)
+    with pytest.raises(NotFound):
+        await pending
+    assert (await lake.grants.catalog_groups(PLATFORM_ADMIN, name)).reader == ("helio-readers",)
+    assert await lake.audit.for_catalog(PLATFORM_ADMIN, name) == before
+
+
+async def test_group_replacements_are_exact_and_do_not_block_another_organization(
+    lake: Lake, uow: PostgresStore
+) -> None:
+    await lake.organizations.create(PLATFORM_ADMIN, "geo")
+    name = "heliophysics"
+    catalog = (await lake.catalogs.get(ORG_ADMIN, name)).catalog
+    async with uow.transaction() as tx:
+        await tx.lock_authority(Scope.catalog(catalog.id), exclusive=True)
+        pending = [
+            asyncio.create_task(
+                lake.grants.set_catalog_role(
+                    ORG_ADMIN, name, Role.READER, [group], previous=["helio-readers"]
+                )
+            )
+            for group in ("first", "second")
+        ]
+        await _wait_for_writers(tx, 2)
+        async with asyncio.timeout(5):
+            await lake.grants.set_organization_role(PLATFORM_ADMIN, "geo", Role.READER, ["other"])
+    results = await asyncio.gather(*pending, return_exceptions=True)
+    assert sum(isinstance(r, Conflict) for r in results) == 1
+    assert (await lake.grants.catalog_groups(PLATFORM_ADMIN, name)).reader in {
+        ("first",),
+        ("second",),
+    }
 
 
 async def _wait_for_writers(tx: PostgresTransaction, count: int = 1) -> None:

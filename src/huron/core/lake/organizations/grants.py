@@ -5,7 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
-from huron.core.lake.lookups import find_catalog, find_organization
+from huron.core.lake.lookups import (
+    find_catalog,
+    find_organization,
+    locked_catalog,
+    locked_organization,
+    protect,
+)
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.models import OrganizationGroups
 from huron.core.security.rbac import (
@@ -93,6 +99,7 @@ class GrantAdministration:
         """Replace the Platform Admin groups; the configured group always stays."""
         wanted = sorted(set(groups))
         async with self._uow.transaction() as tx:
+            await protect(tx, exclusive=True)
             await Authorizer(tx.grants).require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
             if self._platform_group and self._platform_group not in wanted:
                 raise GrantInvalid(
@@ -142,8 +149,7 @@ class GrantAdministration:
         if role not in ORGANIZATION_ROLES:
             raise GrantInvalid(f"{role} is not an organization role", {"role": str(role)})
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_organization(tx, authz, actor, organization)
+            found, authz = await locked_organization(tx, actor, organization, exclusive=True)
             scope = Scope.organization(found.id)
             if role is Role.ORG_ADMIN:
                 await authz.require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
@@ -218,9 +224,7 @@ class GrantAdministration:
                 "this role does not apply at this scope", {"role": role, "scope": kind}
             )
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            scope = await _named_scope(tx, authz, actor, kind, name)
-            await authz.require(actor, _grant_privilege(kind, role), scope)
+            scope = await _user_change_scope(tx, actor, kind, name, role)
             if kind is ScopeType.PLATFORM and user_id == self._platform_user:
                 raise GrantInvalid("the service configuration sets this Platform Admin", {})
             if not await tx.grants.user_exists(user_id):
@@ -254,16 +258,11 @@ class GrantAdministration:
         """
         if role not in CATALOG_ROLES:
             raise GrantInvalid(f"{role} is not a catalog role", {"role": str(role)})
-        privilege = (
-            Privilege.CATALOG_GRANT_ADMIN
-            if role is Role.CATALOG_ADMIN
-            else Privilege.CATALOG_GRANT_MEMBER
-        )
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
+            found = await locked_catalog(
+                tx, actor, catalog, _grant_privilege(ScopeType.CATALOG, role)
+            )
             scope = Scope.catalog(found.id)
-            await authz.require(actor, privilege, scope)
             return await self._replace(
                 tx, actor, scope, role, sorted(set(groups)), ObjectType.CATALOG, found.id, previous
             )
@@ -280,7 +279,6 @@ class GrantAdministration:
         previous: list[str] | None = None,
     ) -> GrantChange:
         _check_mode(actor, scope.type, role, user=False)
-        await tx.lock_bootstrap()
         if previous is not None:
             granted = await tx.grants.groups_for_scope(scope)
             if set(previous) != set(granted.get(role, ())):
@@ -349,6 +347,24 @@ async def _named_scope(
     if kind is ScopeType.CATALOG:
         return Scope.catalog((await find_catalog(tx, authz, actor, name)).id)
     return PLATFORM
+
+
+async def _user_change_scope(
+    tx: Transaction, actor: Actor, kind: ScopeType, name: str, role: Role
+) -> Scope:
+    privilege = _grant_privilege(kind, role)
+    if kind is ScopeType.CATALOG:
+        catalog = await locked_catalog(tx, actor, name, privilege)
+        return Scope.catalog(catalog.id)
+    if kind is ScopeType.ORGANIZATION:
+        org, authz = await locked_organization(tx, actor, name, exclusive=True)
+        scope = Scope.organization(org.id)
+    else:
+        await protect(tx, exclusive=True)
+        authz = Authorizer(tx.grants)
+        scope = PLATFORM
+    await authz.require(actor, privilege, scope)
+    return scope
 
 
 def _grant_privilege(kind: ScopeType, role: Role) -> Privilege:

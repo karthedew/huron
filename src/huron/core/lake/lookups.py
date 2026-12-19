@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import VersionConflict
-from huron.core.security.rbac import Authorizer, Privilege, Scope
+from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import NotFound
 from huron.pkg.paging import CursorValue, Page, decode_cursor, encode_cursor
 
@@ -33,6 +33,7 @@ __all__ = [
     "locked_namespace",
     "locked_organization",
     "page_of",
+    "protect",
     "visible_organization_id",
 ]
 
@@ -74,12 +75,31 @@ async def find_namespace(tx: Transaction, catalog: Catalog, path: str) -> Namesp
     return namespace
 
 
+async def protect(
+    tx: Transaction,
+    organization_id: uuid.UUID | None = None,
+    catalog_id: uuid.UUID | None = None,
+    *,
+    exclusive: bool = False,
+) -> None:
+    """Hold the grant scopes through commit. Only the scope being changed is exclusive."""
+    assert catalog_id is None or organization_id is not None
+    await tx.lock_authority(PLATFORM, exclusive=exclusive and organization_id is None)
+    if organization_id is not None:
+        await tx.lock_authority(
+            Scope.organization(organization_id), exclusive=exclusive and catalog_id is None
+        )
+    if catalog_id is not None:
+        await tx.lock_authority(Scope.catalog(catalog_id), exclusive=exclusive)
+
+
 async def locked_organization(
-    tx: Transaction, actor: Actor, name: str, *, tagged: bool = False
+    tx: Transaction, actor: Actor, name: str, *, tagged: bool = False, exclusive: bool = False
 ) -> tuple[Organization, Authorizer]:
-    """Return the original organization and a fresh authorizer under the bootstrap lock."""
+    """Lock the original organization and return a fresh authorizer for its grant scopes."""
     original = await find_organization(tx, Authorizer(tx.grants), actor, name)
-    await tx.lock_bootstrap()
+    await tx.lock_organization(original.id)
+    await protect(tx, original.id, exclusive=exclusive)
     authz = Authorizer(tx.grants)
     current = await find_organization(tx, authz, actor, name)
     if current.id != original.id:
@@ -94,7 +114,7 @@ async def locked_catalog(
 ) -> Catalog:
     """Lock the original catalog and authorize the operation against its current state."""
     original = await find_catalog(tx, Authorizer(tx.grants), actor, name)
-    current, authz = await _lock_and_read(tx, actor, original)
+    current, authz = await _lock_and_read(tx, actor, original, privilege)
     if current.id != original.id or current.organization_id != original.organization_id:
         if tagged:
             raise VersionConflict(current.version)
@@ -117,7 +137,7 @@ async def locked_namespace(
     original = await find_catalog(tx, authz, actor, name)
     await authz.require(actor, privilege, Scope.catalog(original.id))
     before = await find_namespace(tx, original, path)
-    catalog, fresh = await _lock_and_read(tx, actor, original)
+    catalog, fresh = await _lock_and_read(tx, actor, original, privilege)
     current = await find_namespace(tx, catalog, path)
     if (
         catalog.id != original.id
@@ -190,9 +210,17 @@ def page_of[T](rows: Sequence[T], limit: int, key: Callable[[T], CursorValue]) -
 
 
 async def _lock_and_read(
-    tx: Transaction, actor: Actor, original: Catalog
+    tx: Transaction, actor: Actor, original: Catalog, privilege: Privilege
 ) -> tuple[Catalog, Authorizer]:
-    await tx.lock_catalog(original.id)
+    grant = privilege in {Privilege.CATALOG_GRANT_ADMIN, Privilege.CATALOG_GRANT_MEMBER}
+    if not grant:
+        await tx.lock_catalog(original.id)
+    await protect(
+        tx,
+        original.organization_id,
+        original.id,
+        exclusive=grant or privilege is Privilege.CATALOG_DELETE,
+    )
     authz = Authorizer(tx.grants)
     return await find_catalog(tx, authz, actor, original.name), authz
 

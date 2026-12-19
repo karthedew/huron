@@ -30,6 +30,7 @@ from huron.core.lake.lookups import (
     find_namespace,
     locked_namespace,
     page_of,
+    protect,
 )
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
@@ -262,10 +263,7 @@ class Collections:
     ) -> None:
         """Delete the catalog record, or check the permission and version for a dry run."""
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            collection, catalog = await find_collection(
-                tx, authz, actor, collection_id=collection_id, lock=True
-            )
+            collection, catalog, authz = await self._locked(tx, actor, collection_id)
             await self._require_delete(authz, actor, collection, catalog)
             check_version(collection.version, expected_version)
             await check_storage(tx, collection.id, deleting=True)
@@ -316,12 +314,22 @@ class Collections:
     async def _writable(
         self, tx: Transaction, actor: Actor, collection_id: uuid.UUID, privilege: Privilege
     ) -> tuple[Collection, Catalog]:
+        collection, catalog, authz = await self._locked(tx, actor, collection_id)
+        await authz.require(actor, privilege, Scope.catalog(catalog.id))
+        return collection, catalog
+
+    async def _locked(
+        self, tx: Transaction, actor: Actor, collection_id: uuid.UUID
+    ) -> tuple[Collection, Catalog, Authorizer]:
+        _, original = await find_collection(
+            tx, Authorizer(tx.grants), actor, collection_id=collection_id
+        )
+        await protect(tx, original.organization_id, original.id)
         authz = Authorizer(tx.grants)
         collection, catalog = await find_collection(
             tx, authz, actor, collection_id=collection_id, lock=True
         )
-        await authz.require(actor, privilege, Scope.catalog(catalog.id))
-        return collection, catalog
+        return collection, catalog, authz
 
     async def _require_delete(
         self, authz: Authorizer, actor: Actor, collection: Collection, catalog: Catalog

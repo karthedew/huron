@@ -104,6 +104,18 @@ class Transaction(Protocol):
         """The keys store."""
         ...
 
+    async def lock_authority(self, scope: Scope, *, exclusive: bool = False) -> None:
+        """Lock exactly one grant scope until the transaction ends.
+
+        Use a shared lock for protected writes and an exclusive lock for grant changes.
+        Callers acquire any necessary ancestor scopes first.
+        """
+        ...
+
+    async def lock_organization(self, organization_id: uuid.UUID) -> None:
+        """Serialize changes to one organization independently of its grants."""
+        ...
+
     async def lock_catalog(self, catalog_id: uuid.UUID) -> None:
         """Serialize catalog-wide changes until the transaction ends."""
         ...

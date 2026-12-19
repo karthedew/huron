@@ -7,7 +7,7 @@ from huron.core.lake.collections.models import Search, State, Update
 from huron.core.lake.discovery import Query
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.schemas.errors import SchemaScope
-from huron.pkg.errors import Forbidden
+from huron.pkg.errors import Forbidden, NotFound
 from tests.support.lake import (
     CATALOG_ADMIN,
     CONTRIBUTOR,
@@ -24,6 +24,17 @@ STRICT = {
     "properties": {"sensor": {"type": "string"}},
     "required": ["sensor"],
 }
+
+
+async def test_assignment_rejects_a_broken_local_schema_chain(seeded: World) -> None:
+    lake = seeded.lake
+    await lake.schemas.publish(ORG_ADMIN, "helio", "huron-base", None, MINIMAL)
+    parent = await lake.schemas.publish(ORG_ADMIN, "helio", "observations", None, MINIMAL)
+    child = await lake.schemas.publish(ORG_ADMIN, "helio", "runs", parent.id, STRICT)
+    del seeded.store.state.schemas[parent.id]
+    with pytest.raises(NotFound) as missing:
+        await lake.catalogs.assign_schema(ORG_ADMIN, "heliophysics", child.id)
+    assert missing.value.context == {"schema": str(parent.id)}
 
 
 async def test_independent_base_supports_empty_metadata_and_explicit_adoption(

@@ -116,6 +116,33 @@ The service reloads the key ring at most every `key_cache_seconds` (60 by defaul
 rotation reaches every replica within that time. [Who has access](user-guide.md#who-has-access)
 describes the roles from the view of a user.
 
+### Write authorization and lock order
+
+Each write takes effect at commit. PostgreSQL holds all the locks below until commit or rollback.
+The memory store serializes whole transactions. Lookups before a wait identify the original target and parents.
+They cannot authorize the write. After waiting, the service checks the IDs, current grants and preconditions again.
+
+1. Take the resource lock if the operation needs one. Startup takes the bootstrap lock.
+   Organization edits, deletion, grants, catalog creation, storage binding and organization schema publication use the organization ID.
+   Catalog edits, deletion, schema assignment, namespace changes and collection creation use the catalog ID.
+2. Lock the applicable grant scopes in order from platform to organization to catalog.
+   Each scope has a separate advisory key even when it has no grant rows.
+   Ordinary writes take shared locks. Grant changes and scope deletions take an exclusive lock on the target and share its ancestors.
+   Both group replacement and direct account changes follow this rule. Catalog grants need only the grant locks.
+   Startup takes exclusive platform access for reconciliation. It needs no organization or catalog locks.
+3. Take collection or directory row locks where needed. Check the current policy and revision before changing the record.
+   Keep the change and its audit entries in the same transaction.
+
+The first transaction to lock the conflicting grant scope decides the order.
+If a revocation commits first, the waiting request must still have sufficient authority from another grant.
+Otherwise the service returns 404 for a hidden target or 403 for insufficient privileges. It records no successful change.
+If the write succeeds first, its audit entry precedes the revocation. Group replacement also checks the previous direct group set under the lock.
+
+Organization creation, platform schema publication and signing key rotation share the platform grant lock.
+Collection edits, activation, deletion and schema review use the collection's catalog and its ancestors.
+Directory retries and file access audits use the recorded owner scopes. Filesystem work runs outside the database transaction.
+The owner processes previously authorized reservations. Token exchange records the verified account without assigning roles.
+
 ## The CLI
 
 The CLI (`src/huron/applications/cli/`) is a synchronous Typer application. It talks to the API

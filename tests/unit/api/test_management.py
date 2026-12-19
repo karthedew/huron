@@ -32,6 +32,7 @@ async def test_group_mode_reads_a_verified_nested_claim_and_ignores_user_roles()
         enabled = (await api.client.get("/api/v1/capabilities", headers=auth)).json()
         assert enabled["group_assignments"] and not enabled["user_assignments"]
         user = identity.json()["user_id"]
+        assert (await api.client.get("/api/v1/platform/user-grants", headers=auth)).json() == []
         refused = await api.client.put(
             f"/api/v1/platform/user-grants/platform_admin/{user}", headers=auth
         )
@@ -63,6 +64,19 @@ async def test_internal_mode_ignores_groups_and_uses_direct_assignments() -> Non
     ) as api:
         actual = await api.headers("alice")
         viewer = await api.headers("erin")
+        assert (await api.client.get("/api/v1/platform/grants", headers=actual)).json()[
+            "ldap_groups"
+        ] == []
+        platform = "/api/v1/platform/user-grants"
+        assert (await api.client.get(platform, headers=actual)).json() == [
+            {"scope": "platform", "role": "platform_admin", "user_id": str(admin)}
+        ]
+        protected = await api.client.delete(f"{platform}/platform_admin/{admin}", headers=actual)
+        assert protected.status_code == 422
+        wrong_scope = await api.client.put(
+            f"/api/v1/catalogs/solar/user-grants/reader/{admin}", headers=actual
+        )
+        assert wrong_scope.status_code == 422
         enabled = (await api.client.get("/api/v1/capabilities", headers=viewer)).json()
         assert enabled["user_assignments"] and not enabled["group_assignments"]
         url = "/api/v1/auth/whoami"

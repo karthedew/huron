@@ -163,6 +163,16 @@ async def test_the_bootstrap_lock_can_be_taken_twice_in_one_transaction(uow: Uni
         await tx.lock_bootstrap()
 
 
+async def test_authority_and_organization_locks_are_reentrant(uow: UnitOfWork) -> None:
+    """One transaction can revisit a protected scope without blocking itself."""
+    owner = new_id()
+    async with uow.transaction() as tx:
+        for _ in range(2):
+            await tx.lock_authority(PLATFORM)
+            await tx.lock_authority(Scope.organization(owner), exclusive=True)
+            await tx.lock_organization(owner)
+
+
 async def test_catalogs(uow: UnitOfWork) -> None:
     org, cat, _ = await tree(uow)
     other_org = organization("geo")

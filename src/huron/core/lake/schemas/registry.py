@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Any
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.errors import NameTaken, VersionConflict
-from huron.core.lake.lookups import check_version, find_organization, page_of
+from huron.core.lake.lookups import (
+    check_version,
+    find_organization,
+    locked_organization,
+    page_of,
+    protect,
+)
 from huron.core.lake.schemas.changes import Comparison, SchemaPreview, compare
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry, SchemaIdentity
@@ -139,11 +145,8 @@ class SchemaRegistry:
     ) -> SchemaEntry:
         """Publish only after the reviewed version. Zero starts a new series."""
         async with self._uow.transaction() as tx:
-            if organization is not None and expected_version == 0:
-                # Existing versions already prevent deletion of their organization.
-                await tx.lock_bootstrap()
             organization_id, _ = await self._prepare(
-                tx, actor, organization, name, extends_id, document
+                tx, actor, organization, name, extends_id, document, publishing=True
             )
             latest = await _reviewed_latest(tx.schemas, organization_id, name, expected_version)
             entry = SchemaEntry(
@@ -304,13 +307,20 @@ class SchemaRegistry:
         name: str,
         extends_id: uuid.UUID | None,
         document: dict[str, Any],
+        *,
+        publishing: bool = False,
     ) -> tuple[uuid.UUID | None, dict[str, Any]]:
-        authz = Authorizer(tx.grants)
         organization_id = None
         if organization is None:
-            await authz.require(actor, Privilege.PLATFORM_SCHEMA_PUBLISH, PLATFORM)
+            if publishing:
+                await protect(tx)
+            await Authorizer(tx.grants).require(actor, Privilege.PLATFORM_SCHEMA_PUBLISH, PLATFORM)
         else:
-            found = await find_organization(tx, authz, actor, organization)
+            if publishing:
+                found, authz = await locked_organization(tx, actor, organization)
+            else:
+                authz = Authorizer(tx.grants)
+                found = await find_organization(tx, authz, actor, organization)
             await authz.require(actor, Privilege.SCHEMA_PUBLISH, Scope.organization(found.id))
             organization_id = found.id
         if name != BASE_SCHEMA_NAME:

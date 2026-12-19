@@ -12,6 +12,7 @@ from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
 from huron.core.lake.discovery import Discovery
 from huron.core.lake.keys import SigningKeys
+from huron.core.lake.lookups import protect
 from huron.core.lake.namespaces.operations import Namespaces
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.grants import GrantAdministration
@@ -111,6 +112,7 @@ async def bootstrap(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Bo
     """
     async with uow.transaction() as tx:
         await tx.lock_bootstrap()
+        await protect(tx, exclusive=True)
         storage = Storage(uow, clock, settings.profiles)
         for binding in await tx.directories.bindings():
             storage.profile(binding)

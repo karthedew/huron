@@ -31,12 +31,13 @@ if TYPE_CHECKING:
     from asyncpg.pool import PoolConnectionProxy
 
     from huron.core.metastore.rows import Db
+    from huron.core.security.rbac import Scope
     from huron.pkg.metrics import Metrics
 
 __all__ = ["BOOTSTRAP_LOCK", "PostgresStore", "PostgresTransaction", "lock_key"]
 
 
-def lock_key(namespace: str, value: uuid.UUID) -> int:
+def lock_key(namespace: str, value: uuid.UUID | None) -> int:
     """A signed 64-bit advisory-lock key for ``value`` within a lock namespace."""
     digest = uuid.uuid5(uuid.NAMESPACE_URL, f"huron:{namespace}:{value}")
     return int.from_bytes(digest.bytes[:8], "big", signed=True)
@@ -61,6 +62,22 @@ class PostgresTransaction:
         self.audit = PostgresAudit(connection)
         self.grants = PostgresGrants(connection)
         self.keys = PostgresKeys(connection)
+
+    async def lock_authority(self, scope: Scope, *, exclusive: bool = False) -> None:
+        """Share a scope with other protected writes or reserve it for a grant change."""
+        key = lock_key(f"authority:{scope.type}", scope.id)
+        statement = (
+            "select pg_advisory_xact_lock($1)"
+            if exclusive
+            else "select pg_advisory_xact_lock_shared($1)"
+        )
+        await self.connection.execute(statement, key)
+
+    async def lock_organization(self, organization_id: uuid.UUID) -> None:
+        """Take the organization's transaction-scoped advisory lock."""
+        await self.connection.execute(
+            "select pg_advisory_xact_lock($1)", lock_key("organization", organization_id)
+        )
 
     async def lock_catalog(self, catalog_id: uuid.UUID) -> None:
         """Take the catalog's transaction-scoped advisory lock."""

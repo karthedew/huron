@@ -1,10 +1,12 @@
 """The PostgreSQL unit of work's lifecycle."""
 
+import asyncio
 import uuid
 
 import pytest
 
-from huron.core.metastore.postgres import PostgresStore, lock_key
+from huron.core.metastore.postgres import PostgresStore, PostgresTransaction, lock_key
+from huron.core.security.rbac import PLATFORM, Scope
 from huron.pkg.errors import Conflict, Unavailable
 from huron.pkg.metrics import Metrics
 from tests.support.catalog import catalog, collection, namespace, organization, tree
@@ -75,6 +77,63 @@ def test_lock_keys_are_stable_signed_64_bit_integers() -> None:
     assert -(2**63) <= lock_key("catalog", value) < 2**63
 
 
+@pytest.mark.parametrize(
+    "scope", [PLATFORM, Scope.organization(uuid.UUID(int=1)), Scope.catalog(uuid.UUID(int=1))]
+)
+@pytest.mark.parametrize(("held", "requested"), [(False, True), (True, False), (True, True)])
+async def test_exclusive_authority_conflicts_until_the_transaction_ends(
+    uow: PostgresStore, scope: Scope, held: bool, requested: bool
+) -> None:
+    """A grant change must wait for a protected write, and vice versa."""
+    async with (
+        asyncio.timeout(5),
+        uow.transaction() as contender,
+        asyncio.TaskGroup() as tasks,
+        uow.transaction() as holder,
+    ):
+        await holder.lock_authority(scope, exclusive=held)
+        locks = await holder.connection.fetchval(
+            "select count(*) from pg_locks where pid = pg_backend_pid() and locktype = 'advisory'"
+        )
+        assert locks == 1
+        tasks.create_task(contender.lock_authority(scope, exclusive=requested))
+        await _wait_for_lock(holder, contender)
+
+
+async def test_shared_authority_and_unrelated_grant_changes_can_overlap(
+    uow: PostgresStore,
+) -> None:
+    """Different IDs and scope types have independent keys, even for the same UUID."""
+    a, b = uuid.uuid4(), uuid.uuid4()
+    async with asyncio.timeout(5), uow.transaction() as first, uow.transaction() as second:
+        for scope in (PLATFORM, Scope.organization(a), Scope.catalog(a)):
+            await first.lock_authority(scope)
+            await second.lock_authority(scope)
+        await first.lock_authority(Scope.organization(b), exclusive=True)
+        await second.lock_authority(Scope.catalog(b), exclusive=True)
+        await first.lock_catalog(b)
+        await second.lock_organization(b)
+
+
+async def test_only_the_same_organization_mutex_blocks_a_resource_edit(
+    uow: PostgresStore,
+) -> None:
+    """The organization mutex is independent of grant and catalog locks."""
+    owner = uuid.uuid4()
+    async with (
+        asyncio.timeout(5),
+        uow.transaction() as contender,
+        asyncio.TaskGroup() as tasks,
+        uow.transaction() as holder,
+    ):
+        await holder.lock_organization(owner)
+        await contender.lock_authority(Scope.organization(owner), exclusive=True)
+        await contender.lock_catalog(owner)
+        await contender.lock_organization(uuid.uuid4())
+        tasks.create_task(contender.lock_organization(owner))
+        await _wait_for_lock(holder, contender)
+
+
 async def test_metrics_observe_the_pool_and_queue_without_sql_text(database_url: str) -> None:
     metrics = Metrics()
     store = PostgresStore(database_url, 2, metrics=metrics, statement_cache_size=0)
@@ -94,3 +153,15 @@ async def test_metrics_observe_the_pool_and_queue_without_sql_text(database_url:
         assert b"secret text" not in body
     finally:
         await store.close()
+
+
+async def _wait_for_lock(holder: PostgresTransaction, contender: PostgresTransaction) -> None:
+    """Observe a real wait between these connections on the same advisory key."""
+    query = """
+        select count(*) from pg_locks held join pg_locks waiting
+        using (locktype, database, classid, objid, objsubid)
+        where held.pid = pg_backend_pid() and waiting.pid = $1
+          and held.locktype = 'advisory' and held.granted and not waiting.granted
+    """
+    while not await holder.connection.fetchval(query, contender.connection.get_server_pid()):
+        pass

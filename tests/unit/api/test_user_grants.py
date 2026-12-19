@@ -57,6 +57,7 @@ async def test_scopes_delegation_and_group_grants_remain_independent(seeded_api:
     carol = await seeded_api.headers("carol")
     erin = await seeded_api.headers("erin")
     account = (await c.get(WHOAMI, headers=erin)).json()["user_id"]
+    assert (await c.put(f"{CAT}/user-grants/org_admin/{account}", headers=alice)).status_code == 422
     assert (await c.put(f"{HELIO}/user-grants/org_admin/{account}", headers=bob)).status_code == 403
     assert (await c.put(f"{HELIO}/user-grants/reader/{account}", headers=carol)).status_code == 403
     assert (

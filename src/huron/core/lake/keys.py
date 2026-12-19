@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
+from huron.core.lake.lookups import protect
 from huron.core.security.broker.keys import KeyRing, SigningKey, generate_key
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege
 
@@ -50,6 +51,7 @@ class SigningKeys:
     async def rotate(self, actor: Actor) -> SigningKey:
         """Add a new current key and retire the previous ones."""
         async with self._uow.transaction() as tx:
+            await protect(tx)
             await Authorizer(tx.grants).require(actor, Privilege.SIGNING_KEY_ROTATE, PLATFORM)
             now = self._clock.now()
             retired = [key.kid for key in await tx.keys.list_keys() if key.retired_at is None]
