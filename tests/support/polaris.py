@@ -8,6 +8,7 @@ import os
 import secrets
 import subprocess
 from contextlib import asynccontextmanager, contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -30,6 +31,18 @@ IMAGES = {
     SERVER: "3618400cc31287dd12528836c598979cfff07a382601338e3db19c9ec8f35670",
     ADMIN: "5e0278173a3655f3b203e6be84156017f79f2a238255503a06a8522281b8dc72",
 }
+
+
+MANAGEMENT = "/api/management/v1"
+
+
+@dataclass(frozen=True)
+class PolarisLogin:
+    """One disposable client and its requested role in the test realm."""
+
+    role: str
+    client_id: str
+    client_secret: str = field(repr=False)
 
 
 class PolarisStack:
@@ -116,8 +129,10 @@ class PolarisStack:
         return "http://" + self.compose("port", "polaris", "8181")
 
     @contextmanager
-    def client(self) -> Iterator[httpx.Client]:
+    def client(self, login: PolarisLogin | None = None) -> Iterator[httpx.Client]:
         """Connect to the temporary service after obtaining fresh fixture credentials."""
+        if login is None:
+            login = PolarisLogin("ALL", "fixture", self._secret["root"])
         with httpx.Client(
             base_url=self.endpoint, headers={"Polaris-Realm": "HURON"}, trust_env=False, timeout=15
         ) as client:
@@ -125,9 +140,9 @@ class PolarisStack:
                 "/api/catalog/v1/oauth/tokens",
                 data={
                     "grant_type": "client_credentials",
-                    "scope": "PRINCIPAL_ROLE:ALL",
-                    "client_id": "fixture",
-                    "client_secret": self._secret["root"],
+                    "scope": f"PRINCIPAL_ROLE:{login.role}",
+                    "client_id": login.client_id,
+                    "client_secret": login.client_secret,
                 },
             )
             response.raise_for_status()
@@ -278,3 +293,44 @@ def polaris_stack() -> Iterator[PolarisStack]:
             yield stack
         finally:
             stack.compose("down", "--volumes", "--timeout", "8")
+
+
+def create_native_catalog(root: httpx.Client, name: str) -> None:
+    """Give the test catalog a new directory on the disposable volume."""
+    base = f"file:///home/polaris/{name}"
+    catalog = {
+        "name": name,
+        "type": "INTERNAL",
+        "properties": {"default-base-location": base},
+        "storageConfigInfo": {"storageType": "FILE", "allowedLocations": [base]},
+    }
+    root.post(f"{MANAGEMENT}/catalogs", json={"catalog": catalog}).raise_for_status()
+
+
+def create_principal(root: httpx.Client, name: str) -> PolarisLogin:
+    """Create a client with one empty principal role."""
+    path = f"{MANAGEMENT}/principals"
+    created = root.post(path, json={"principal": {"name": name}}).raise_for_status()
+    credentials = created.json()["credentials"]
+    assign_principal_role(root, name, name)
+    return PolarisLogin(name, credentials["clientId"], credentials["clientSecret"])
+
+
+def assign_principal_role(root: httpx.Client, principal: str, name: str) -> None:
+    """Give an existing principal a new role it can select independently."""
+    role = {"principalRole": {"name": name}}
+    root.post(f"{MANAGEMENT}/principal-roles", json=role).raise_for_status()
+    root.put(f"{MANAGEMENT}/principals/{principal}/principal-roles", json=role).raise_for_status()
+
+
+def grant_native_access(
+    root: httpx.Client, principal: PolarisLogin, catalog: str, grants: list[dict[str, object]]
+) -> None:
+    """Add a catalog role to the principal with only the requested grants."""
+    path = f"{MANAGEMENT}/catalogs/{catalog}/catalog-roles"
+    assignment = f"{MANAGEMENT}/principal-roles/{principal.role}/catalog-roles/{catalog}"
+    role = {"catalogRole": {"name": principal.role}}
+    root.post(path, json=role).raise_for_status()
+    root.put(assignment, json=role).raise_for_status()
+    for grant in grants:
+        root.put(f"{path}/{principal.role}/grants", json={"grant": grant}).raise_for_status()

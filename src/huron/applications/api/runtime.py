@@ -14,6 +14,7 @@ from opentelemetry import trace
 from huron import __version__
 from huron.applications.api.settings import Settings
 from huron.core.lake.bootstrap import BootstrapResult, Lake, LakeSettings, bootstrap, build_lake
+from huron.core.lake.native.operations import NativeMetadata
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.transaction import UnitOfWork
 from huron.core.metastore.postgres import PostgresStore
@@ -53,6 +54,8 @@ class Runtime:
     """The service's shared objects."""
 
     settings: Settings
+    native: NativeMetadata
+    polaris_http: httpx.AsyncClient | None
     store: ClosableStore
     clock: Clock
     lake: Lake
@@ -118,6 +121,8 @@ class Runtime:
 
     async def close(self) -> None:
         """Release the store and the HTTP client the runtime created."""
+        if self.polaris_http:
+            await self.polaris_http.aclose()
         await self.cache.close()
         await self.store.close()
         if self.owns_http:
@@ -168,8 +173,11 @@ async def build_runtime(
     store = await _start_store(settings, store, metrics, tracer, clock, lake_settings, cache)
     owns_http = http is None
     client = http or httpx.AsyncClient(timeout=httpx.Timeout(10.0))
+    native, polaris_http = _metadata(settings, store, clock)
     return Runtime(
         settings=settings,
+        native=native,
+        polaris_http=polaris_http,
         store=store,
         clock=clock,
         lake=build_lake(
@@ -198,6 +206,19 @@ async def build_runtime(
         owns_http=owns_http,
         declarations=declarations,
     )
+
+
+def _metadata(
+    settings: Settings, store: ClosableStore, clock: Clock
+) -> tuple[NativeMetadata, httpx.AsyncClient | None]:
+    profiles = settings.polaris_readers if settings.polaris_enabled else ()
+    polaris_http = httpx.AsyncClient(trust_env=False) if profiles else None
+    readers = tuple(
+        reader
+        for profile in profiles
+        if polaris_http and (reader := profile.reader(polaris_http)) is not None
+    )
+    return NativeMetadata(store, clock, settings.polaris_enabled, readers), polaris_http
 
 
 async def _start_store(

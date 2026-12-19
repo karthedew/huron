@@ -305,6 +305,14 @@
         "title": "BindingOut",
         "type": "object"
       },
+      "BrowseKind": {
+        "enum": [
+          "namespace",
+          "iceberg",
+          "icechunk"
+        ],
+        "type": "string"
+      },
       "CapabilitiesOut": {
         "description": "Non-secret deployment features. Roles and resource policy still control each action.",
         "properties": {
@@ -1629,12 +1637,95 @@
         "title": "NativeAssetIn",
         "type": "object"
       },
+      "NativeDetailOut": {
+        "description": "Reviewed native fields. Long integer identifiers use decimal strings.",
+        "properties": {
+          "current_schema_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Schema Id"
+          },
+          "current_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Snapshot Id"
+          },
+          "format_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Format Version"
+          },
+          "last_updated_ms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Updated Ms"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "table_uuid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Table Uuid"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NativeDetailOut",
+        "type": "object"
+      },
       "NativeKind": {
         "enum": [
           "icechunk",
           "iceberg"
         ],
         "type": "string"
+      },
+      "NativeName": {
+        "description": "One visible direct child.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "NativeName",
+        "type": "object"
       },
       "OperationOut": {
         "description": "An operation reference and safe instructions for the current user.",
@@ -1919,6 +2010,33 @@
           "items"
         ],
         "title": "Page[NamespaceOut]",
+        "type": "object"
+      },
+      "Page_NativeName_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NativeName"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[NativeName]",
         "type": "object"
       },
       "Page_OrganizationOut_": {
@@ -4377,6 +4495,175 @@
         "summary": "Create Collection",
         "tags": [
           "collections"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/native": {
+      "get": {
+        "description": "List approved namespace children, Iceberg tables or Icechunk repositories.",
+        "operationId": "listing_api_v1_catalogs__catalog__native_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BrowseKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_NativeName_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listing",
+        "tags": [
+          "native metadata"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/native/detail": {
+      "get": {
+        "description": "Read metadata for one listed child under the current link and grants.",
+        "operationId": "detail_api_v1_catalogs__catalog__native_detail_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/BrowseKind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NativeDetailOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detail",
+        "tags": [
+          "native metadata"
         ]
       }
     },

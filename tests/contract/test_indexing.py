@@ -245,6 +245,44 @@ async def test_hybrid_is_permission_filtered_versioned_and_deterministic(
         await db.close()
 
 
+async def test_semantic_limit_applies_after_visibility_and_dimension_checks(
+    uow: PostgresStore,
+) -> None:
+    org, cat, ns = await tree(uow)
+    hidden = catalog(org, cat.schema_id, "ahead")
+    private = namespace(hidden, "secret")
+    reader = Actor("observer", "Observer", frozenset({"team"}))
+    async with uow.transaction() as tx:
+        if not await tx.connection.fetchval(
+            "select exists(select from pg_available_extensions where name='vector')"
+        ):
+            pytest.skip("the PostgreSQL server has no pgvector extension")
+        await tx.connection.execute("create extension if not exists vector")
+        await tx.grants.replace(Scope.catalog(cat.id), Role.READER, ["team"], "admin")
+        await tx.catalogs.insert(hidden)
+        await tx.namespaces.insert(private)
+        await tx.collections.insert(collection(hidden, private, "ahead"))
+        incompatible = collection(cat, ns, "different")
+        await tx.collections.insert(incompatible)
+        for index in reversed(range(101)):
+            await tx.collections.insert(collection(cat, ns, f"run{index:03}"))
+        await tx.connection.execute(
+            """update huron.search_jobs set model='science-v1', next_attempt=null,
+               embedding=case when id=$1 then array[1,0,0] else array[1,0] end""",
+            incompatible.id,
+        )
+    discovery = Discovery(uow, SearchOptions(embeddings=_Model((1.0, 0.0))))
+    query = Query(org.name, "outflow")
+    paths = []
+    cursor = None
+    for _ in range(4):
+        page = await discovery.search(reader, query, cursor, 25)
+        paths.extend(hit.path for hit in page.items)
+        cursor = page.next_cursor
+    assert paths == [f"{cat.name}.{ns.path}.run{index:03}" for index in range(100)]
+    assert cursor is None
+
+
 class _Model:
     def __init__(self, vector: tuple[float, ...] | None) -> None:
         self.vector = vector

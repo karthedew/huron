@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M14.2](#m142-read-icechunk-and-iceberg-metadata) on `develop`.** This is an existing application.
+**Continue with [M14.3](#m143-manage-remote-hierarchy-operations) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -489,6 +489,19 @@ Use one PostgreSQL 18 database with a schema owner and a runtime role for each s
 Install `pg_trgm` in the Huron schema under its owner. Limit database creation rights to the installation window.
 The disposable trial preserved both services through restart and restoration into a new database on the same cluster.
 Keep the existing filesystem stacks independent. Use the [companion deployment](deploy/polaris/README.md) only on a test host.
+
+### Amendment (2026-12-19) — Approved native metadata readers
+
+Select one dedicated principal per catalog. Use a separate detail role for each nested namespace. Pin the local IDs, ordered native path and registration identities independently.
+Grant reads on individual objects. Never restore an old role on a replacement. Require the original table UUID for Iceberg too.
+The companion listed siblings without detail access. Both formats lost their individual detail grants on replacement.
+Inherited detail grants still permitted access to replacements. Do not use them.
+In the same-name namespace trial the parent role still returned 200. The isolated child role returned 403.
+Use a new reviewed role and configuration after a replacement. Keep unsupported grant arrangements disabled.
+
+Intersect approved names with live listings and successful detail reads before forming a page.
+Use a bounded scan and single-use handles on the serving process. Discard the answer if local visibility or any relevant binding changes.
+See [native metadata](deploy/polaris/README.md#native-metadata) for the limits and the approval procedure.
 
 ## 4. Architecture
 
@@ -1098,7 +1111,30 @@ New test files named below are deliverables. Run their commands after adding the
   Return a clear unavailable state for the affected backend while filesystem operations still work.
 - Verification: Add and run `uv run pytest tests/integration/test_polaris_metadata.py`.
   Exercise two organizations and both formats. Demonstrate denied vending, refresh, mutation and access to unauthorized siblings.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used the working tree on `develop` at `b30ea4a8` with Python 3.12.4.
+  The pinned [companion images](deploy/polaris/README.md) ran the restricted live checks on PostgreSQL 18.6.
+  Both organizations used separate roles. Neither reader could vend, refresh, mutate, grant or read unauthorized objects.
+  The tests replaced registrations in both formats and a nested namespace. No replacement appeared in the API.
+  The API tests covered expired, consumed and changed cursors, revocation and relinking during a read.
+  The client tests covered reserved characters, large IDs, continuation through empty pages, deadlines and malformed responses.
+  - `make gate` passed 1,318 tests at 98.34% coverage. All 13 changed Python source files reached 100% line coverage.
+  - The contract suite passed 160 tests and the integration suite passed 44, including persistence and live metadata.
+    The three metadata tests passed again with the separate child roles. Schema comparison and downgrade passed.
+  - The API snapshot and generated web types matched. Web checks reported no warnings. All 1,833 web unit tests passed.
+    Chromium passed 269 tests including rolling restarts with Valkey. The optional Raw and visual checks did not run.
+    Only generated web types changed. Documentation, writing and link checks passed.
+  - [Performance measurements](scripts/performance/README.md) used PostgreSQL 18.7, `pg_trgm` 1.6, pgvector 1.0.0 and Valkey 8.1.13.
+    Image IDs were `40af0f43561f` for `pgvector/pgvector:pg18` and `9691d2ab6f43` for `valkey/valkey:8-alpine`.
+    Two series per revision each took 60 warm samples on 10,000 synthetic records with 384 dimensions.
+    Materializing distances and limiting the ranked set removed 1,690 temporary block writes with 4 MiB of work memory.
+    Administrator median times fell from 47.0–51.4 to 31.7–35.6 ms. Reader medians fell from 28.4–31.7 to 24.0–24.9 ms.
+    All visible paths matched. Sixteen concurrent reads of one cache key used one Valkey GET.
+    Median batch times fell from 0.820–0.939 to 0.130–0.134 ms. Single reads took 0.055–0.056 ms after the change.
+    These measurements apply to this local fixture. They do not establish deployment capacity.
+- Independent review on 2026-12-19 confirmed the gate, integration and web results and repeated all 79 reader and API tests.
+  The reviewer checked identifier validation, the separate role for nested namespaces and the final permission and binding checks.
+  Repeated trials confirmed that overlapping reads share one Valkey request and that pgvector preserves the authorized order.
 
 #### M14.3 Manage remote hierarchy operations
 

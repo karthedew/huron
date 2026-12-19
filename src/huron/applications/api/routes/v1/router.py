@@ -18,6 +18,7 @@ from huron.applications.api.routes.v1.endpoints import (
     explorer,
     grants,
     namespaces,
+    native,
     organizations,
     schemas,
     storage,
@@ -42,6 +43,7 @@ for module in (
     assets,
     catalogs,
     namespaces,
+    native,
     collections,
     admin,
 ):

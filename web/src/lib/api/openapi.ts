@@ -74,6 +74,8 @@ export interface BindingOut {
 	target: PolarisTarget | null;
 }
 
+export type BrowseKind = 'namespace' | 'iceberg' | 'icechunk';
+
 /** Non-secret deployment features. Roles and resource policy still control each action. */
 export interface CapabilitiesOut {
 	authorization_mode: string;
@@ -392,7 +394,22 @@ export interface NativeAssetIn {
 	revision: number;
 }
 
+/** Reviewed native fields. Long integer identifiers use decimal strings. */
+export interface NativeDetailOut {
+	current_schema_id?: number | null;
+	current_snapshot_id?: string | null;
+	format_version?: number | null;
+	last_updated_ms?: string | null;
+	name: string;
+	table_uuid?: string | null;
+}
+
 export type NativeKind = 'icechunk' | 'iceberg';
+
+/** One visible direct child. */
+export interface NativeName {
+	name: string;
+}
 
 /** An operation reference and safe instructions for the current user. */
 export interface OperationOut {

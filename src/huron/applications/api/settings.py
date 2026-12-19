@@ -34,6 +34,7 @@ from pydantic_settings import (
 )
 
 from huron.applications.api.caching import CacheSettings
+from huron.applications.api.readers import ReaderSettings
 from huron.applications.api.search import SearchSettings
 from huron.applications.storage.volume import Volume
 from huron.core.lake.organizations.declarations import Declarations, DeclaredOrganization
@@ -193,6 +194,7 @@ class Settings(BaseSettings):
     raw_profiles: dict[str, RawProfile] = {}
     filesystem_enabled: bool | None = None
     polaris_enabled: bool = False
+    polaris_readers: tuple[ReaderSettings, ...] = ()
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"
     instance_id: uuid.UUID
@@ -270,6 +272,19 @@ class Settings(BaseSettings):
         if self.pool_min_size > self.pool_size:
             raise ValueError("pool_min_size must not exceed pool_size")
         return self
+
+    @field_validator("polaris_readers")
+    @classmethod
+    def _readers(cls, readers: tuple[ReaderSettings, ...]) -> tuple[ReaderSettings, ...]:
+        for key in ("catalog_id", "client_id", "client_secret_env"):
+            if len({getattr(reader, key) for reader in readers}) != len(readers):
+                raise ValueError("select a separate Polaris principal for each catalog")
+        roles = [
+            (r.endpoint.rstrip("/").lower(), r.realm, role) for r in readers for role in r.roles
+        ]
+        if len(set(roles)) != len(roles):
+            raise ValueError("select a separate Polaris principal role for each catalog")
+        return readers
 
     @model_validator(mode="after")
     def _filesystem(self) -> Settings:

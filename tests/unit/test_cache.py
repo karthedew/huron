@@ -54,6 +54,147 @@ async def test_cache_coalesces_reads_and_does_not_cache_large_values_or_errors()
     assert calls == 6
 
 
+async def test_overlapping_hits_share_one_read_and_waiters_can_cancel() -> None:
+    backend = _SlowReads()
+    cache = Cache(backend)
+
+    async def load() -> bytes:
+        return b""
+
+    backend.ready.set()
+    assert await cache.get_or_load("item", load) == b""
+    backend.ready.clear()
+    backend.reading.clear()
+    first = asyncio.create_task(cache.get_or_load("item", load))
+    await backend.reading.wait()
+    second = asyncio.create_task(cache.get_or_load("item", load))
+    third = asyncio.create_task(cache.get_or_load("item", load))
+    await asyncio.sleep(0)
+    second.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await second
+    backend.ready.set()
+    assert await first == await third == b""
+    assert backend.reads == 2
+    assert await cache.get_or_load("item", load) == b""
+    assert backend.reads == 3
+
+
+async def test_invalidation_separates_overlapping_reads() -> None:
+    backend = _SlowReads()
+    cache = Cache(backend)
+
+    async def old() -> bytes:
+        return b"old"
+
+    async def new() -> bytes:
+        return b"new"
+
+    first = asyncio.create_task(cache.get_or_load("item", old))
+    await backend.reading.wait()
+    delete = asyncio.create_task(cache.invalidate("item"))
+    second = asyncio.create_task(cache.get_or_load("item", new))
+    await asyncio.sleep(0)
+    backend.ready.set()
+    assert await first == b"old"
+    await delete
+    assert await second == b"new"
+    assert await cache.get_or_load("item", old) == b"new"
+
+
+async def test_a_waiter_cannot_repopulate_an_invalidated_key_after_a_failed_read() -> None:
+    cache = Cache(LocalCache(1), max_bytes=3)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def oversized() -> bytes:
+        started.set()
+        await release.wait()
+        return b"oversized"
+
+    async def prior() -> bytes:
+        return b"old"
+
+    async def current() -> bytes:
+        return b"new"
+
+    first = asyncio.create_task(cache.get_or_load("key", oversized))
+    await started.wait()
+    waiting = asyncio.create_task(cache.get_or_load("key", prior))
+    delete = asyncio.create_task(cache.invalidate("key"))
+    await asyncio.sleep(0)
+    release.set()
+    assert await first == b"oversized"
+    assert await waiting == b"old"
+    await delete
+    assert await cache.get_or_load("key", current) == b"new"
+
+
+@pytest.mark.parametrize("outcome", ["cancel", "fail", "oversize"])
+async def test_waiter_retries_after_an_uncacheable_load(outcome: str) -> None:
+    backend = _SlowReads()
+    cache = Cache(backend, max_bytes=2)
+
+    async def failed() -> bytes:
+        if outcome == "fail":
+            raise RuntimeError("unavailable")
+        return b"oversized"
+
+    async def retry() -> bytes:
+        return b"ok"
+
+    first = asyncio.create_task(cache.get_or_load("item", failed))
+    await backend.reading.wait()
+    second = asyncio.create_task(cache.get_or_load("item", retry))
+    await asyncio.sleep(0)
+    if outcome == "cancel":
+        first.cancel()
+    backend.ready.set()
+    if outcome == "oversize":
+        assert await first == b"oversized"
+    else:
+        with pytest.raises(asyncio.CancelledError if outcome == "cancel" else RuntimeError):
+            await first
+    assert await second == b"ok"
+    assert await cache.get_or_load("item", failed) == b"ok"
+
+
+async def test_overlapping_distinct_keys_never_share_values() -> None:
+    backend = _SlowReads()
+    cache = Cache(backend)
+
+    async def get(index: int) -> bytes:
+        async def load() -> bytes:
+            return str(index).encode()
+
+        return await cache.get_or_load(str(index), load)
+
+    reads = asyncio.gather(*(get(index) for index in range(300)))
+    await backend.reading.wait()
+    backend.ready.set()
+    assert await reads == [str(i).encode() for i in range(300)]
+
+
+async def test_failed_writes_do_not_share_unstored_results() -> None:
+    class Unavailable(_SlowReads):
+        async def write(self, key: bytes, value: bytes, ttl: int) -> None:
+            raise OSError("offline")
+
+    backend = Unavailable()
+    cache = Cache(backend)
+    calls = 0
+
+    async def load() -> bytes:
+        nonlocal calls
+        calls += 1
+        return str(calls).encode()
+
+    reads = asyncio.gather(cache.get_or_load("item", load), cache.get_or_load("item", load))
+    await backend.reading.wait()
+    backend.ready.set()
+    assert await reads == [b"1", b"2"]
+
+
 async def test_exact_expiry_and_invalid_limits() -> None:
     cache = LocalCache(2)
     with patch("huron.pkg.cache.monotonic", side_effect=[1, 2, 3]):
@@ -126,3 +267,17 @@ def test_active_users_are_distinct_recent_and_anonymous() -> None:
         assert b"huron_active_users 2.0" in body
         assert b"huron_active_users 1.0" in metrics.render()
         assert b"huron_active_users 0.0" in metrics.render()
+
+
+class _SlowReads(LocalCache):
+    def __init__(self) -> None:
+        super().__init__(512)
+        self.reading = asyncio.Event()
+        self.ready = asyncio.Event()
+        self.reads = 0
+
+    async def read(self, key: bytes) -> bytes | None:
+        self.reads += 1
+        self.reading.set()
+        await self.ready.wait()
+        return await super().read(key)

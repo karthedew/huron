@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 from collections import OrderedDict
 from time import monotonic
@@ -86,6 +85,8 @@ class Cache:
         self._max = max_bytes
         self._metrics = metrics
         self._locks = [asyncio.Lock() for _ in range(256)] if backend else []
+        self._generation = [0] * len(self._locks)
+        self._pending: dict[int, tuple[bytes, asyncio.Future[bytes | None]]] = {}
 
     @property
     def enabled(self) -> bool:
@@ -97,25 +98,39 @@ class Cache:
         if self._backend is None:
             return await load()
         digest = self._key(key)
-        async with self._locks[digest[-1]]:
-            try:
-                result = await self._time("read", self._backend.read(digest))
-            except OSError:
-                return await load()
-            if result is not None and len(result) <= self._max:
+        slot = digest[-1]
+        pending = self._pending.get(slot)
+        if pending and pending[0] == digest:
+            generation = self._generation[slot]
+            shared = await asyncio.shield(pending[1])
+            if shared is not None:
                 self._event("hit")
-                return result
-            self._event("miss")
-            value = await load()
-            if len(value) <= self._max:
-                await self._change("write", self._backend.write(digest, value, self._ttl))
-            return value
+                return shared
+            if generation != self._generation[slot]:
+                # A pre-delete waiter must never write its old snapshot after the delete.
+                return await load()
+        # Register before queuing for the lock. Only the last read in each slot
+        # can accept waiters, and only for the same complete key.
+        result: asyncio.Future[bytes | None] = asyncio.get_running_loop().create_future()
+        entry = self._pending[slot] = (digest, result)
+        try:
+            async with self._locks[slot]:
+                return await self._read(self._backend, digest, load, result)
+        finally:
+            if self._pending.get(slot) is entry:
+                del self._pending[slot]
+            if not result.done():
+                result.set_result(None)
 
     async def invalidate(self, key: str) -> None:
         """Drop an obsolete version. Use a new key for the replacement even on failure."""
         if self._backend:
             digest = self._key(key)
-            async with self._locks[digest[-1]]:
+            slot = digest[-1]
+            # Later callers must queue behind the delete, even during a slow read.
+            self._generation[slot] += 1
+            self._pending.pop(slot, None)
+            async with self._locks[slot]:
                 await self._change("delete", self._backend.delete(digest))
 
     async def close(self) -> None:
@@ -130,9 +145,35 @@ class Cache:
         if self._metrics:
             self._metrics.count("cache_requests", operation=result)
 
-    async def _change(self, operation: str, action: Awaitable[None]) -> None:
-        with contextlib.suppress(OSError):
+    async def _read(
+        self,
+        backend: Backend,
+        digest: bytes,
+        load: Callable[[], Awaitable[bytes]],
+        result: asyncio.Future[bytes | None],
+    ) -> bytes:
+        try:
+            value = await self._time("read", backend.read(digest))
+        except OSError:
+            return await load()
+        if value is not None and len(value) <= self._max:
+            self._event("hit")
+            result.set_result(value)
+            return value
+        self._event("miss")
+        value = await load()
+        if len(value) <= self._max and await self._change(
+            "write", backend.write(digest, value, self._ttl)
+        ):
+            result.set_result(value)
+        return value
+
+    async def _change(self, operation: str, action: Awaitable[None]) -> bool:
+        try:
             await self._time(operation, action)
+        except OSError:
+            return False
+        return True
 
     async def _time[T](self, operation: str, action: Awaitable[T]) -> T:
         start = monotonic()

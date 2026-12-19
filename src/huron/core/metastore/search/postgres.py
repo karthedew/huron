@@ -313,6 +313,8 @@ _SPELL = (
 
 # Exact vector comparison after permission and model filtering. A global approximate
 # shortlist could let inaccessible neighbors displace authorized matches.
+# Materialize only the distance and tie breakers. This avoids storing a copy of
+# every embedding and lets the sort keep just 100 rows before numbering them.
 _HYBRID_MATCHES = _matching(
     f"path=$13 or {_STARTS} or (cardinality($16::text[])>0 and {_contains('body')})"
 )
@@ -326,17 +328,18 @@ _HYBRID = (
       from ({_HYBRID_MATCHES}) matching
     ), positions as (
       select id,kind,tier,row_number() over (order by tier,path,kind,id) as position from lexical
-    ), compatible as materialized (
-      select v.id,v.path,j.embedding from visible v join huron.search_jobs j on v.id=j.id
+    ), distances as materialized (
+      select v.id,v.path,j.embedding::vector <=> ($18::real[])::vector as distance
+      from visible v join huron.search_jobs j on v.id=j.id
       join huron.collections c on c.id=j.id and c.version=j.version and c.state<>'draft'
       where v.kind='collection' and j.model=$17 and j.embedding is not null
         and cardinality(j.embedding)=cardinality($18::real[])
-    ), distances as (
-      select id,path,embedding::vector <=> ($18::real[])::vector as distance from compatible
+    ), shortlist as (
+      select id,path,distance from distances where distance<=1.0-$19::double precision
+      order by distance,path,id limit 100
     ), nearest as (
       select id,'collection' as kind,row_number() over(order by distance,path,id) as position
-      from distances where distance<=1.0-$19::double precision
-      order by distance,path,id limit 100
+      from shortlist
     ), fused as (
       select id,kind,tier,
         case when tier=0 then -3000000000000::bigint else
