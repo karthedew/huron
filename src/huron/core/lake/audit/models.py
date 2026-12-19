@@ -17,6 +17,13 @@ class Action(StrEnum):
     """Every action the audit log records."""
 
     AUTHORIZATION_CHANGE = "authorization.change"
+    PROVISION_REQUEST = "provision.request"
+    PROVISION_DISPATCH = "provision.dispatch"
+    PROVISION_CANCEL = "provision.cancel"
+    PROVISION_RETRY = "provision.retry"
+    PROVISION_APPLIED = "provision.applied"
+    PROVISION_BLOCKED = "provision.blocked"
+    PROVISION_RECONCILE = "provision.reconcile"
     BINDING_LINK = "binding.link"
     BINDING_UNLINK = "binding.unlink"
     STORAGE_BIND = "storage.bind"

@@ -483,6 +483,29 @@ export interface ProblemOut {
 	rule: string;
 }
 
+/** Request one direct child. Only the operator can specify a storage location. */
+export interface ProvisionIn {
+	kind: ProvisionKind;
+	name: string;
+}
+
+export type ProvisionKind = 'namespace' | 'icechunk';
+
+export type ProvisionObservation = 'unknown' | 'missing' | 'conflict' | 'matched';
+
+/** Registration status. An engine must initialize an Icechunk repository. */
+export interface ProvisionOut {
+	/** Format: uuid. */
+	id: string;
+	kind: ProvisionKind;
+	name: string;
+	observed: ProvisionObservation;
+	revision: number;
+	state: ProvisionState;
+}
+
+export type ProvisionState = 'pending' | 'dispatched' | 'blocked' | 'applied' | 'cancelled';
+
 /** How a schema assignment moved the catalog's collections. */
 export interface RecomputeOut {
 	active: number;

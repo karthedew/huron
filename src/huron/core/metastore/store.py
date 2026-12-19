@@ -17,6 +17,7 @@ from huron.core.metastore.keys.memory import MemoryKeys
 from huron.core.metastore.memory import MemoryState
 from huron.core.metastore.namespaces.memory import MemoryNamespaces
 from huron.core.metastore.organizations.memory import MemoryOrganizations
+from huron.core.metastore.provision.store import MemoryProvision
 from huron.core.metastore.schemas.memory import MemorySchemas
 from huron.core.metastore.storage.store import MemoryDirectories
 
@@ -36,6 +37,7 @@ class MemoryTransaction:
         self.state = state
         self.assets = MemoryAssets(state)
         self.bindings = MemoryBindings(state)
+        self.provision = MemoryProvision(state)
         self.organizations = MemoryOrganizations(state)
         self.catalogs = MemoryCatalogs(state)
         self.namespaces = MemoryNamespaces(state)

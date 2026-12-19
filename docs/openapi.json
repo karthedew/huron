@@ -2165,6 +2165,89 @@
         "title": "ProblemOut",
         "type": "object"
       },
+      "ProvisionIn": {
+        "additionalProperties": false,
+        "description": "Request one direct child. Only the operator can specify a storage location.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ProvisionKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "ProvisionIn",
+        "type": "object"
+      },
+      "ProvisionKind": {
+        "enum": [
+          "namespace",
+          "icechunk"
+        ],
+        "type": "string"
+      },
+      "ProvisionObservation": {
+        "enum": [
+          "unknown",
+          "missing",
+          "conflict",
+          "matched"
+        ],
+        "type": "string"
+      },
+      "ProvisionOut": {
+        "additionalProperties": false,
+        "description": "Registration status. An engine must initialize an Icechunk repository.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ProvisionKind"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "observed": {
+            "$ref": "#/components/schemas/ProvisionObservation"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ProvisionState"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "id",
+          "revision",
+          "state",
+          "observed"
+        ],
+        "title": "ProvisionOut",
+        "type": "object"
+      },
+      "ProvisionState": {
+        "enum": [
+          "pending",
+          "dispatched",
+          "blocked",
+          "applied",
+          "cancelled"
+        ],
+        "type": "string"
+      },
       "RecomputeOut": {
         "description": "How a schema assignment moved the catalog's collections.",
         "properties": {
@@ -4495,6 +4578,300 @@
         "summary": "Create Collection",
         "tags": [
           "collections"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/namespaces/{path}/provision": {
+      "post": {
+        "description": "Request a namespace or Icechunk registration with the current binding ETag.",
+        "operationId": "request_child_api_v1_catalogs__catalog__namespaces__path__provision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProvisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Child",
+        "tags": [
+          "provisioning"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/namespaces/{path}/provision/{request_id}": {
+      "delete": {
+        "description": "Cancel a pending request before dispatch. Native data stays in place.",
+        "operationId": "cancel_api_v1_catalogs__catalog__namespaces__path__provision__request_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "provisioning"
+        ]
+      },
+      "get": {
+        "description": "Inspect a hierarchy request while the original namespace link remains current.",
+        "operationId": "status_api_v1_catalogs__catalog__namespaces__path__provision__request_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Status",
+        "tags": [
+          "provisioning"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/namespaces/{path}/provision/{request_id}/retry": {
+      "post": {
+        "description": "Request another inspection. This cannot issue another create operation.",
+        "operationId": "retry_api_v1_catalogs__catalog__namespaces__path__provision__request_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry",
+        "tags": [
+          "provisioning"
         ]
       }
     },

@@ -106,6 +106,13 @@ export type OrganizationRole = (typeof ORGANIZATION_ROLES)[number];
 /** The closed audit vocabulary of `src/huron/core/lake/audit/models.py`. */
 export const AUDIT_ACTIONS = [
 	'authorization.change',
+	'provision.request',
+	'provision.dispatch',
+	'provision.cancel',
+	'provision.retry',
+	'provision.applied',
+	'provision.blocked',
+	'provision.reconcile',
 	'binding.link',
 	'binding.unlink',
 	'storage.bind',

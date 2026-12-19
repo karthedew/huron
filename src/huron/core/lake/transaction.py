@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from huron.core.lake.namespaces.ports import NamespaceStore
     from huron.core.lake.organizations.configuration import AuthorizationConfig
     from huron.core.lake.organizations.ports import OrganizationStore
+    from huron.core.lake.provision import ProvisionStore
     from huron.core.lake.schemas.ports import SchemaStore
     from huron.core.lake.storage.models import DirectoryStore
     from huron.core.security.broker.keys import KeyStore
@@ -92,6 +93,11 @@ class Transaction(Protocol):
     @property
     def bindings(self) -> BindingStore:
         """Explicit Polaris claims for catalogs and namespaces."""
+        ...
+
+    @property
+    def provision(self) -> ProvisionStore:
+        """Durable requests for changes to the remote hierarchy."""
         ...
 
     @property

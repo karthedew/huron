@@ -135,3 +135,93 @@ Verify both formats and two organizations with the following check.
 ```sh
 HURON_TEST_POLARIS=1 uv run pytest tests/integration/test_polaris_metadata.py
 ```
+
+## Hierarchy requests
+
+Use a parent namespace set aside for this worker. Its principal needs `NAMESPACE_CREATE` and
+`NAMESPACE_READ_PROPERTIES` to create a child namespace. For Icechunk it needs `TABLE_CREATE` and `TABLE_READ_PROPERTIES`.
+Grant only the operations in use, on that parent. The table grant can cover more than one format in Polaris.
+This worker supports Icechunk registration only. Leave Iceberg creation and all engine writes to tools.
+Use a different principal for the [metadata reader](#native-metadata).
+
+Apply migration `0011_provision_requests` before starting the API or worker.
+Grant the Huron runtime `SELECT`, `INSERT` and `UPDATE (state, observed)` on `huron.provision_requests`.
+Protect the table and backups. They contain the original actor, group snapshot, native target and private receipt.
+The migration refuses a downgrade when the table has any records.
+
+### Submit and inspect a request
+
+1. As a catalog administrator, read `GET /api/v1/catalogs/{catalog}/namespaces/{path}/binding`.
+   Check the local namespace ID and the full native target against the operator inventory.
+2. Send `POST /api/v1/catalogs/{catalog}/namespaces/{path}/provision` with the binding ETag in `If-Match`.
+   Supply `{"kind":"namespace","name":"archive"}` or `{"kind":"icechunk","name":"temperature"}`.
+   Keep the returned request ID. HTTP 202 confirms only the local reservation.
+3. Have the operator verify the target and run the worker separately. Keep all worker secrets out of the API configuration.
+4. Read `GET …/provision/{id}` for the current state and observation.
+   This requires current catalog update authority and the same binding.
+   If you need to stop a pending request, use `DELETE …/provision/{id}` with the binding ETag.
+   Cancellation makes no remote call.
+
+The worker checks authority before inspection and again under the grant and catalog locks before dispatch.
+An unavailable initial inspection leaves the request pending. Resolve the outage and run the worker again.
+A revocation before dispatch cancels the request. A committed dispatch can finish after revocation.
+The worker records its result without using the former caller's permissions.
+
+| State | Next action |
+| --- | --- |
+| `pending` | Check operator approval. Run the worker or cancel the request. |
+| `dispatched` | After an interruption, run the worker with the original approval to inspect the registration. |
+| `applied` | Verify the registration independently before linking or granting reads. Check repository initialization with the engine. |
+| `blocked` | Check `observed`. For `unknown` or `missing`, send `POST …/provision/{id}/retry` with the binding ETag and run the worker again. |
+| `cancelled` | Submit another request only after checking current permissions and the binding. |
+
+A retry can only inspect the original registration. It never repeats creation.
+A `conflict` requires independent operator review. Huron cannot adopt a conflicting registration or release an uncertain reservation.
+A pending, dispatched or blocked request prevents unlinking.
+An unlink removes only the Huron association. It does not change any storage objects.
+To suspend work, stop worker launches and disable Polaris on both the API and the worker. Preserve pending requests for restart.
+
+### Run a single provisioning request
+
+Run the worker in a process separate from the API and the browser.
+Use a dedicated Polaris principal. Grant only creation and metadata reads in the approved subtree.
+No other principal may replace or change these registrations.
+Keep data delegation, storage access, grant management and deletion out of the worker role.
+
+Set `HURON_POLARIS_ENABLED=true` and supply the Huron runtime connection in `HURON_DATABASE_URL`.
+Set each worker variable with the prefix `HURON_PROVISION_`.
+
+| Suffix | Value |
+| --- | --- |
+| `REQUEST_ID` | The pending request UUID or a previously dispatched request UUID for recovery |
+| `ENDPOINT` | The Polaris HTTPS origin, or a loopback HTTP origin during a trial |
+| `CLIENT_ID`, `CLIENT_SECRET`, `ROLE` | Worker credentials and one dedicated principal role |
+| `NAMESPACE_ID` | The local UUID of the approved parent namespace |
+| `FINGERPRINT` | The current 64-digit lowercase hexadecimal binding fingerprint, without quotes |
+| `KIND`, `NAME` | The exact requested kind and child name |
+| `LOCATION` | Required only for `icechunk`. Use an approved absolute repository URI without credentials, escapes, query parameters or fragments. |
+
+For `namespace`, leave `HURON_PROVISION_LOCATION` unset.
+For `icechunk`, Polaris appends a trailing slash if needed.
+Use `file:///...` for the disposable FILE warehouse.
+The adapter accepts `s3`, `s3a`, `s3n`, `gs`, `abfs`, `abfss`, `wasb` and `wasbs` locations too.
+Only the local FILE warehouse has a live test.
+
+Run `uv run --offline --no-sync python -m huron.applications.polaris.worker`.
+Inspect the request status in Huron. A quiet exit does not establish success.
+A disabled worker exits without connecting.
+An existing registration must match the worker receipt and the exact requested destination.
+Treat the receipt as evidence only where the worker controls all changes.
+Registration does not initialize an Icechunk repository.
+
+Keep the original approval through recovery. Never copy the receipt property to another registration.
+If another writer can replace a registration or copy its properties, leave provisioning disabled for that subtree.
+
+Use this check to test a lost reply and a separate credential failure after registration.
+
+```sh
+HURON_TEST_POLARIS=1 uv run pytest tests/integration/test_polaris_provisioning.py
+```
+
+The credential failure uses a separate identity and a loopback endpoint with STS disabled.
+It exercises failed vending after registration. Successful cloud credential issuance requires a separate provider trial.

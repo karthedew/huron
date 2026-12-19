@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Iterator
 
 COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "polaris" / "compose.yaml"
+MANAGEMENT = "/api/management/v1"
 SERVER = "lakehouse/polaris:generic-table"
 ADMIN = "lakehouse/polaris-admin-tool:generic-table"
 IMAGES = {
@@ -31,9 +32,6 @@ IMAGES = {
     SERVER: "3618400cc31287dd12528836c598979cfff07a382601338e3db19c9ec8f35670",
     ADMIN: "5e0278173a3655f3b203e6be84156017f79f2a238255503a06a8522281b8dc72",
 }
-
-
-MANAGEMENT = "/api/management/v1"
 
 
 @dataclass(frozen=True)
@@ -48,7 +46,12 @@ class PolarisLogin:
 class PolarisStack:
     """A disposable PostgreSQL server and one local Polaris realm."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, *, vending_failure: bool = False) -> None:
+        self._override = (
+            ("--file", str(Path(__file__).with_name("polaris-vending.yaml")))
+            if vending_failure
+            else ()
+        )
         self._directory = directory
         self._address = ""
         self._project = "huron-polaris-" + secrets.token_hex(8)
@@ -88,6 +91,7 @@ class PolarisStack:
                 "/dev/null",
                 "--file",
                 str(COMPOSE),
+                *self._override,
                 *args,
             ],
             capture_output=True,
@@ -241,6 +245,8 @@ class PolarisStack:
             await db.execute("""
                 grant usage on schema huron to huron_runtime;
                 grant usage on all sequences in schema huron to huron_runtime;
+                grant select,insert,update(state,observed) on huron.provision_requests
+                    to huron_runtime;
                 grant select,insert on huron.schemas,huron.users,huron.audit,huron.assets,
                     huron.concept_maps,huron.relationships to huron_runtime;
                 grant select,insert,update on huron.authorization_config,huron.backend_bindings,
@@ -267,7 +273,7 @@ class PolarisStack:
 
 
 @contextmanager
-def polaris_stack() -> Iterator[PolarisStack]:
+def polaris_stack(*, vending_failure: bool = False) -> Iterator[PolarisStack]:
     """Start both installations and remove all project volumes and secrets on exit."""
     endpoint = subprocess.check_output(
         ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
@@ -285,7 +291,7 @@ def polaris_stack() -> Iterator[PolarisStack]:
         if actual != "sha256:" + image_id:
             raise RuntimeError(f"Unexpected image for {image}")
     with TemporaryDirectory(prefix="huron-polaris-") as private:
-        stack = PolarisStack(Path(private))
+        stack = PolarisStack(Path(private), vending_failure=vending_failure)
         try:
             stack.compose("up", "--detach", "--wait", "--wait-timeout", "60", "db")
             stack.initialize()

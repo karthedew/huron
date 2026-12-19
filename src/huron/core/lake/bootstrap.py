@@ -22,6 +22,7 @@ from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.grants import GrantAdministration
 from huron.core.lake.organizations.operations import Organizations
 from huron.core.lake.organizations.reconcile import Reconciler, Reconciliation
+from huron.core.lake.provision import Provisioning
 from huron.core.lake.schemas.completeness import Completeness
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.lake.schemas.registry import SchemaRegistry, SchemaResolver
@@ -104,6 +105,7 @@ class Lake:
     discovery: Discovery
     assets: Assets
     bindings: Bindings
+    provision: Provisioning
     storage: Storage
     namespaces: Namespaces
     collections: Collections
@@ -134,6 +136,7 @@ def build_lake(
         discovery=Discovery(uow, search),
         assets=Assets(uow, clock, resolver),
         bindings=Bindings(uow, clock, backends),
+        provision=Provisioning(uow, clock, backends),
         storage=Storage(uow, clock, backends),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness, backends),

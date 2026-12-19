@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.lake.organizations.configuration import AuthorizationConfig
     from huron.core.lake.organizations.models import Organization
+    from huron.core.lake.provision import Intent
     from huron.core.lake.schemas.models import SchemaEntry
     from huron.core.lake.storage.models import Directory
     from huron.core.security.broker.keys import SigningKey
@@ -32,6 +33,7 @@ class MemoryState:
     assets: dict[uuid.UUID, Asset] = field(default_factory=dict)
     relationships: dict[uuid.UUID, Relationship] = field(default_factory=dict)
     bindings: dict[uuid.UUID, Binding] = field(default_factory=dict)
+    provision: dict[uuid.UUID, Intent] = field(default_factory=dict)
     directories: dict[uuid.UUID, Directory] = field(default_factory=dict)
     organizations: dict[uuid.UUID, Organization] = field(default_factory=dict)
     catalogs: dict[uuid.UUID, Catalog] = field(default_factory=dict)
@@ -53,6 +55,7 @@ class MemoryState:
             assets=dict(self.assets),
             relationships=dict(self.relationships),
             bindings=dict(self.bindings),
+            provision=dict(self.provision),
             directories=dict(self.directories),
             organizations=dict(self.organizations),
             catalogs=dict(self.catalogs),

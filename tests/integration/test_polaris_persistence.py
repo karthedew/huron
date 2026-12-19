@@ -84,6 +84,8 @@ async def _isolation(stack: PolarisStack, database: str) -> None:
                             "delete from huron.relationships where false",
                             "delete from huron.audit where false",
                             "delete from huron.backend_bindings where false",
+                            "delete from huron.provision_requests where false",
+                            "update huron.provision_requests set receipt=receipt where false",
                             "delete from huron.authorization_config where false",
                             "update huron.alembic_version set version_num='test' where false",
                         ]

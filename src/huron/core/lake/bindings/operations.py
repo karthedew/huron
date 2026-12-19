@@ -101,6 +101,8 @@ async def _validate(
     if target is None:
         if current.target is None:
             raise Conflict("the resource has no Polaris link")
+        if current.namespace_id and await tx.provision.outstanding(current.namespace_id):
+            raise Conflict("resolve the outstanding Polaris requests first")
         if await tx.bindings.has_children(current):
             raise Conflict("remove the child links first")
         return

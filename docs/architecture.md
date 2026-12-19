@@ -55,6 +55,21 @@ The directory owner is the only backend service that needs write access to NFS.
 For a download, the API checks access and calls a private reader with a read-only mount.
 [Direct file copies](user-guide.md#files-on-managed-storage) use the contributor's NFS permissions.
 
+## Polaris metadata and registration
+
+The API checks the caller's catalog access and the local link before contacting Polaris.
+A dedicated metadata principal lists candidates. The API checks individual grants and identities before showing a name.
+It checks current catalog access and the binding revision again before returning the result.
+No PostgreSQL transaction stays open during a Polaris request.
+An unavailable reader affects only that backend. A collection in the same catalog can still serve files.
+
+A separate worker processes one approved hierarchy request at a time.
+It can create a namespace or register an Icechunk repository under a linked namespace.
+The worker commits its dispatch decision under the same locks as grant changes.
+After a lost reply, it checks the original registration without repeating the create operation.
+Neither process can issue storage credentials. Tools initialize repositories and write data separately.
+See the [operator procedure](operator.md#optional-nfs-directories-and-downloads) for the independent switches and service identities.
+
 ## The service
 
 `huron-api` is a FastAPI application (`src/huron/applications/api/`). Uvicorn starts it as
@@ -340,6 +355,8 @@ The API and worker use the same model version and vector dimensions.
    It releases the database connection during that lookup. It checks grants again in a fresh snapshot before ranking results.
 
 Only current, compatible vectors from visible collections contribute to the ranking. Exact paths still rank first.
+PostgreSQL retains distances for the closest 100 qualifying matches before assigning ranks.
+The query breaks distance ties by path and ID.
 If the embedding service fails or PostgreSQL lacks `vector`, the API uses text ranking.
 See [How search works](concepts/search.md) for examples and [Indexed discovery](proposals/indexed-search.md) for setup and recovery.
 
@@ -349,6 +366,8 @@ The API cache defaults to `disabled`. Choose `local` for one cache per process o
 The API checks permissions before it reads a cached, immutable schema version.
 For query vectors, the cache key includes the endpoint, model, dimensions and a digest of the input.
 The cache excludes tokens, access decisions, suggestions and result pages.
+Overlapping reads of the same immutable key can share a single Valkey request within one API process.
+Invalidation separates later readers from an earlier read in progress.
 If the cache times out, the API computes the value again.
 
 ## Configuration

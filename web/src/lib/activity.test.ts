@@ -42,6 +42,13 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		'Changed authorization settings',
 		'From revision 1 to 3'
 	],
+	['provision.request', 'namespace', {}, 'Requested a Polaris registration', ''],
+	['provision.dispatch', 'namespace', {}, 'Authorized a Polaris registration', ''],
+	['provision.cancel', 'namespace', {}, 'Cancelled a Polaris request', ''],
+	['provision.retry', 'namespace', {}, 'Requested a Polaris inspection', ''],
+	['provision.applied', 'namespace', {}, 'Registered a Polaris resource', ''],
+	['provision.blocked', 'namespace', {}, 'Blocked a Polaris request', ''],
+	['provision.reconcile', 'namespace', {}, 'Verified a Polaris registration', ''],
 	['binding.link', 'catalog', { revision: 1 }, 'Linked a Polaris resource', ''],
 	['binding.unlink', 'namespace', { revision: 2 }, 'Removed a Polaris link', ''],
 	['storage.bind', 'organization', {}, 'Bound storage', ''],

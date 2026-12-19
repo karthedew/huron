@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M14.3](#m143-manage-remote-hierarchy-operations) on `develop`.** This is an existing application.
+**Continue with [M15.1](#m151-authorize-direct-tool-access) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -502,6 +502,20 @@ Use a new reviewed role and configuration after a replacement. Keep unsupported 
 Intersect approved names with live listings and successful detail reads before forming a page.
 Use a bounded scan and single-use handles on the serving process. Discard the answer if local visibility or any relevant binding changes.
 See [native metadata](deploy/polaris/README.md#native-metadata) for the limits and the approval procedure.
+
+### Amendment (2026-12-19) — Restricted hierarchy requests
+
+Accept namespace creation and Icechunk registration directly under an explicitly linked namespace.
+Require current catalog update authority and the binding tag. Allow cancellation only before dispatch.
+Require a separate operator approval for each exact parent ID, binding fingerprint, kind, child name and any storage location.
+Use a private provisioner scoped to that parent. The live trial denied vending, refresh, deletion and changes to properties.
+
+Use only an exclusive subtree where other clients cannot create, change, replace or delete registrations.
+Keep adoption separate through explicit binding and independent reader approval.
+Leave Iceberg creation, Icechunk initialization and data access to tools. Unlinking never deletes remote data.
+Create with a random receipt. Check the receipt and exact target through the published interface.
+In the failure trial the service reported a vending error after registration. Reconcile the original request without repeating creation.
+A retry permits inspection only. Block ambiguous results and keep the parent reserved until resolution.
 
 ## 4. Architecture
 
@@ -1150,7 +1164,38 @@ New test files named below are deliverables. Run their commands after adding the
 - Verification: Add and run `uv run pytest tests/integration/test_polaris_provisioning.py` with a restricted principal.
   Use a separate fixture identity to reproduce successful creation followed by failed vending.
   Assert no duplicate, accidental adoption or destructive retry.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used the working tree on `develop` at `b30ea4a8` and Python 3.12.4.
+  Migration `0011_provision_requests` preserves the requesting actor, original link, private receipt and observation.
+  PostgreSQL restricts runtime updates to state and observation. Downgrade refuses to discard any request.
+  - `make gate` passed 1,412 tests at 98.41% coverage. All 32 changed Python source files reached 100% line coverage.
+  - The contract suite passed 217 tests on PostgreSQL 18.7 with `pg_trgm` 1.6 and pgvector 1.0.0.
+    The integration suite passed all 47 tests with the [pinned companion](deploy/polaris/README.md) on PostgreSQL 18.6.
+    The performance service images matched M14.2. The schema comparison and empty downgrade passed.
+  - Memory and PostgreSQL tests covered competing workers, interruption before and after creation, stale links and revocation.
+    A preliminary outage left the request pending. A revocation during inspection prevented creation.
+    A conflict blocked adoption even with a matching marker. Inspection after dispatch could never repeat creation.
+    The worker recorded a successful result once after revocation. The former caller lost access to it.
+  - The live fixture denied delegation, refresh, deletion, grants and changes to siblings.
+    A disabled worker preserved the request. A separate process created the approved child namespace.
+    A lost Icechunk response and failed inspection required recovery after restart. Polaris received one create request.
+    After relinking, a new request could not adopt the same registration. The original data stayed in place.
+    A separate fixture identity received HTTP 400 for vending after a successful registration on a loopback S3 endpoint.
+    The FILE warehouse had live tests. This trial did not issue cloud credentials or initialize an engine repository.
+  - The API snapshot and generated types matched. All 65 previous paths and 73 schemas remained unchanged.
+    The API added five paths. A combined deployment test read files despite a 503 from the metadata path.
+    Both Compose checks, deployment rendering and documentation checks passed.
+  - Web checks reported no errors or warnings. All 1,840 web unit tests passed.
+    Chromium passed 269 tests including the Valkey restart scenario. Of these, 267 passed on the first run.
+    The catalog schema and sign-in tests passed on retry after `net::ERR_NETWORK_CHANGED` errors.
+    All affected browser tests passed again in a serial run without retries.
+    The run skipped the optional Raw and visual checks. The separate Raw check passed.
+    The Activity review inspected 13 captures at 390, 816 and 1440 pixels, including light, dark and forced colors.
+    Long subjects and IDs wrapped. The current tab, focus ring and last row remained visible.
+    The offline Svelte autofixer was unavailable. No Svelte component changed.
+- Independent review on 2026-12-19 confirmed the final gate, coverage, schema comparison, downgrade and browser results.
+  The reviewer repeated 97 provisioning tests, including three with the restricted Polaris service.
+  A retry could not adopt an existing registration. A delayed match could not override conflicting evidence.
 
 ### Milestone 15 — Tools, clients and discovery
 
@@ -2283,7 +2328,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | M13.2 | Link cardinality, namespace adoption and identity proof | [Explicit Polaris claims](#amendment-2026-12-19--explicit-polaris-claims) require a linked parent and independent proof before remote use. |
 | M13.3 and M14.2 | Descriptive schemas and metadata visibility | [Local descriptive records](#amendment-2026-12-19--local-descriptive-records) use explicit profiles. Require separate proof for native reads. |
 | M14.1 | Realm and database topology | [Isolated companion services](#amendment-2026-12-19--isolated-companion-services) use one realm and database with separate schema owners and runtimes. |
-| M14.3 | Provisioning authority | Define which namespaces and registrations the controller may create, adopt or detach. Keep native initialization and data writes with tools. |
+| M14.3 | Provisioning authority | [Restricted hierarchy requests](#amendment-2026-12-19--restricted-hierarchy-requests) require an exclusive parent and explicit approval. Keep initialization and writes with tools. |
 | M15.1 | Direct identities and revocation delay | Specify the identity mapping, read and write privileges, and maximum time from Huron revocation to loss of storage access. Measure the whole path. |
 | M15.2 | Display terminology | Decide whether to display “File Collections” to users. Keep current labels and identifiers until then. |
 

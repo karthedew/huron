@@ -1,0 +1,6 @@
+# Only the provisioning test enables S3. Its catalog uses loopback with STS disabled.
+services:
+  polaris:
+    environment:
+      AWS_EC2_METADATA_DISABLED: "true"
+      polaris.features."SUPPORTED_CATALOG_STORAGE_TYPES": '["FILE","S3"]'

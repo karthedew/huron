@@ -71,7 +71,7 @@ async def test_owner_retries_and_reader_only_downloads_verified_published_files(
     volume = temporary_volume(raw)
     secret = "a" * 48
     monkeypatch.setenv(raw.reader_secret_env, secret)
-    async with service(raw_profiles={"helio": raw}) as api:
+    async with service(raw_profiles={"helio": raw}, polaris_enabled=True) as api:
         client = api.client
         lake = api.runtime.lake
         admin = await api.headers("alice")
@@ -202,6 +202,25 @@ async def test_owner_retries_and_reader_only_downloads_verified_published_files(
                     monkeypatch.setenv(raw.reader_secret_env, "c" * 48)
                     assert (await client.get(url + "/files", headers=reader)).status_code == 503
                     monkeypatch.setenv(raw.reader_secret_env, secret)
+                    # A linked Polaris catalog without a working reader still serves Raw files.
+                    catalog = "/api/v1/catalogs/sun"
+                    binding = await client.get(catalog + "/binding", headers=admin)
+                    linked = await client.put(
+                        catalog + "/binding",
+                        headers={**admin, "If-Match": binding.headers["etag"]},
+                        json={
+                            "deployment": "lab",
+                            "realm": "HURON",
+                            "catalog": "sun",
+                            "namespace": [],
+                            "identity": "sun-1",
+                        },
+                    )
+                    assert linked.status_code == 200
+                    unavailable = await client.get(
+                        catalog + "/native?kind=namespace", headers=reader
+                    )
+                    assert unavailable.status_code == 503
                     page = await client.get(
                         url + "/files", params={"path": "directory"}, headers=reader
                     )

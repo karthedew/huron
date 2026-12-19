@@ -23,6 +23,7 @@ from huron.core.metastore.grants.postgres import PostgresGrants
 from huron.core.metastore.keys.postgres import PostgresKeys
 from huron.core.metastore.namespaces.postgres import PostgresNamespaces
 from huron.core.metastore.organizations.postgres import PostgresOrganizations
+from huron.core.metastore.provision.store import PostgresProvision
 from huron.core.metastore.schemas.postgres import PostgresSchemas
 from huron.core.metastore.storage.store import PostgresDirectories
 from huron.pkg.errors import Unavailable
@@ -56,6 +57,7 @@ class PostgresTransaction:
         self.connection = connection
         self.assets = PostgresAssets(connection)
         self.bindings = PostgresBindings(connection)
+        self.provision = PostgresProvision(connection)
         self.organizations = PostgresOrganizations(connection)
         self.catalogs = PostgresCatalogs(connection)
         self.namespaces = PostgresNamespaces(connection)

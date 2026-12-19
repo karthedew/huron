@@ -118,6 +118,10 @@ Use `filesystem_enabled` and `polaris_enabled` independently. Their environment 
 Omit the filesystem setting to keep the existing behavior. Setting it to `true` requires at least one Raw profile.
 Polaris defaults to `false`. Enabling it permits local hierarchy creation for Polaris. It creates no native link or remote object.
 
+For native reads, configure [approved metadata principals](../deploy/polaris/README.md#native-metadata).
+For creation, review the [worker prerequisites and recovery procedure](../deploy/polaris/README.md#hierarchy-requests).
+Keep the worker identity out of the API and web processes. Disabling Polaris preserves existing links and requests.
+
 The optional `backend` field on catalog and namespace creation applies to that request.
 
 | Value | Directory behavior |
