@@ -152,8 +152,6 @@ async def build_runtime(
     clock = clock or SystemClock()
     metrics = metrics or Metrics()
     cache = settings.cache.build(str(settings.instance_id), settings.cache_url, metrics)
-    if store is None:
-        store = await _store(settings, metrics, tracer)
     declarations = settings.declarations
     lake_settings = LakeSettings(
         settings.platform_admin_group,
@@ -161,8 +159,11 @@ async def build_runtime(
         declarations,
         settings.platform_admin_user_id,
         tuple(v.identity(k) for k, v in settings.raw_profiles.items()),
+        authorization_revision=settings.authorization_revision,
+        authorization_mode=settings.authorization_mode,
+        policy=settings.policy,
     )
-    _report(await bootstrap(store, clock, lake_settings))
+    store = await _start_store(settings, store, metrics, tracer, clock, lake_settings, cache)
     owns_http = http is None
     client = http or httpx.AsyncClient(timeout=httpx.Timeout(10.0))
     return Runtime(
@@ -195,6 +196,26 @@ async def build_runtime(
         owns_http=owns_http,
         declarations=declarations,
     )
+
+
+async def _start_store(
+    settings: Settings,
+    supplied: ClosableStore | None,
+    metrics: Metrics,
+    tracer: trace.Tracer | None,
+    clock: Clock,
+    lake_settings: LakeSettings,
+    cache: Cache,
+) -> ClosableStore:
+    store = supplied if supplied is not None else await _store(settings, metrics, tracer)
+    try:
+        _report(await bootstrap(store, clock, lake_settings))
+    except BaseException:
+        await cache.close()
+        if supplied is None:
+            await store.close()
+        raise
+    return store
 
 
 def _report(result: BootstrapResult) -> None:

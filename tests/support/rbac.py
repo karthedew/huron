@@ -28,7 +28,7 @@ class FakeGrantReader:
         return found
 
     async def assignments(
-        self, groups: Iterable[str], user_id: uuid.UUID | None
+        self, groups: Iterable[str], user_id: uuid.UUID | None, *, policy: str | None = None
     ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
         """Read direct and group roles with the owning organization of each catalog."""
         roles = set(await self.roles_for_groups(groups))

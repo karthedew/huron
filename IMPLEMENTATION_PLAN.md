@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M12.3](#m123-keep-stale-replicas-from-restoring-grants) on `develop`.** This is an existing application.
+**Continue with [M13.1](#m131-deployment-capabilities-and-directory-dispatch) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -432,6 +432,17 @@ Require an explicit fresh installation if only the old volume exists. Preserve t
 Name the new Argo CD Application and CloudNativePG cluster `huron-postgres18` and its owner Secret `huron-postgres18-owner`.
 These names keep the fresh deployment separate from an existing `huron-postgres` cluster. Keep the Huron database and schema names.
 
+### Amendment (2026-12-18) — Authorization revisions
+
+Use one durable `authorization_revision` for the configured platform administrators, identity policy and declared organizations.
+Use integers from 1 to 9007199254740991 so deployment tools preserve each revision exactly. The default is 1.
+Under the bootstrap and platform locks, accept only a newer revision or an identical replay of the active settings.
+Apply a new revision, its grants and its audit entries in one transaction. A replay writes nothing.
+Keep independent grants and reconcile only the active organization roles under D-28.
+Read the current administrator and check the identity policy with each grant lookup, including on older running replicas.
+For a rollback, deploy the earlier settings with a higher revision.
+Follow the [upgrade and rotation steps](docs/operator.md#authorization-revisions) before replacing an existing administrator.
+
 ## 4. Architecture
 
 ### 4.1 Components
@@ -842,7 +853,29 @@ New test files named below are deliverables. Run their commands after adding the
   Explicit rollback follows a new authorized change and leaves an audit trail. Preserve undeclared organizations and inactive grants.
 - Verification: Extend and run `uv run pytest tests/contract/test_postgres_bootstrap.py tests/unit/api/test_managed_organizations.py tests/unit/api/test_settings.py`.
   Include simultaneous startups and failed reconciliation.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-18 used `develop` at `d63d6582` with M12.1 and M12.2 in the working tree.
+  Tests used Linux, Python 3.12.4 and disposable PostgreSQL 18.6 containers.
+  - Before the fix, an older running replica accepted organization creation after rotation of either administrator source.
+    Migration `0008_authorization_config` and [authorization revisions](docs/operator.md#authorization-revisions) make the database the authority for each replica.
+  - All 67 verification tests passed. The repeated revision issued only reads. Older and conflicting revisions failed startup.
+    Concurrent starts kept the higher revision. A failed reconciliation preserved the prior grants, revision and audit trail.
+    Restoring the original settings as revision 3 recorded the changes from 1 to 2 and 2 to 3.
+  - Existing tokens on an older replica lost the retired administrator grant. Independent grants kept working.
+    A change of identity policy denied the previous replica access. Undeclared organizations and inactive assignments survived.
+    Populated upgrades preserved independent groups and direct grants. An active revision prevented database downgrade.
+  - Review also found an outdated organization edit tag after a declaration was removed.
+    The old tag now gives 412 and the current one gives 200. The context endpoint still uses at most three queries.
+  - `make test-contract` passed 117 tests. The optional semantic search test skipped because the image lacks `pgvector`.
+    `make test-integration` passed all 39 tests.
+  - `make gate` passed 1,152 tests with 97.80% coverage overall and 100% on all 40 changed source files.
+    Both radon checks were silent. The schema comparison and downgrade on a fresh database passed.
+  - Both Compose configurations, deployment rendering and configuration checks passed. No live cluster rollout was attempted.
+    Documentation, writing, links and whitespace checks passed.
+- Independent review on 2026-12-18 confirmed the gate results and full coverage of the changed source files.
+  The reviewer simulated 192 administrator rotations and four policy changes in memory.
+  Across 60 checks, replicas agreed on organization visibility, catalog counts, paging and edit tags.
+  After a declaration was removed, the older replica rejected the stale tag and accepted the current tag.
 
 ### Milestone 13 — One catalog and explicit backend bindings
 

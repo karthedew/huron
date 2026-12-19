@@ -30,9 +30,9 @@ class GrantReader(Protocol):
         ...
 
     async def assignments(
-        self, groups: Iterable[str], user_id: uuid.UUID | None
+        self, groups: Iterable[str], user_id: uuid.UUID | None, *, policy: str | None = None
     ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
-        """Read direct and group roles with the owning organization of each catalog."""
+        """Return current roles for the active token policy, including the configured account."""
         ...
 
     async def enclosing(self, scope: Scope) -> Sequence[Scope]:

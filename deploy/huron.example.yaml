@@ -24,6 +24,8 @@ config:
   # Both clients must receive this audience in their ID tokens.
   company_audience: huron-cli
   company_client_ids: [huron-web, huron-cli]
+  # Increase for identity policy, administrator or organization changes, including rollbacks.
+  authorization_revision: 1
   authorization_mode: oidc_groups
   # JSON Pointer in the verified ID token, for example /realm_access/roles.
   groups_pointer: /groups

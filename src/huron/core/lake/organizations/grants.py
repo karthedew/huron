@@ -12,6 +12,7 @@ from huron.core.lake.lookups import (
     locked_organization,
     protect,
 )
+from huron.core.lake.organizations.configuration import current_declarations
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.models import OrganizationGroups
 from huron.core.security.rbac import (
@@ -74,15 +75,11 @@ class GrantAdministration:
         self,
         uow: UnitOfWork,
         clock: Clock,
-        platform_admin_group: str,
         declarations: Declarations = UNMANAGED,
-        platform_admin_user_id: uuid.UUID | None = None,
     ) -> None:
         self._uow = uow
         self._clock = clock
-        self._platform_group = platform_admin_group
         self._declarations = declarations
-        self._platform_user = platform_admin_user_id
 
     async def platform_admins(self, actor: Actor) -> list[str]:
         """Groups holding Platform Admin; needs ``ORGANIZATION_GRANT``."""
@@ -101,11 +98,13 @@ class GrantAdministration:
         async with self._uow.transaction() as tx:
             await protect(tx, exclusive=True)
             await Authorizer(tx.grants).require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
-            if self._platform_group and self._platform_group not in wanted:
+            config = await tx.grants.configuration()
+            group = config.platform_admin_group if config else ""
+            if group and group not in wanted:
                 raise GrantInvalid(
                     "you cannot revoke the Platform Admin role from the configured"
                     " platform admin group",
-                    {"ldap_group": self._platform_group},
+                    {"ldap_group": group},
                 )
             return await self._replace(
                 tx,
@@ -155,7 +154,8 @@ class GrantAdministration:
                 await authz.require(actor, Privilege.ORGANIZATION_GRANT, PLATFORM)
             else:
                 await authz.require(actor, Privilege.CATALOG_GRANT_ADMIN, scope)
-            self._declarations.require_undeclared(
+            declarations = await current_declarations(tx, self._declarations)
+            declarations.require_undeclared(
                 organization,
                 f"The service configuration sets the {role} groups of this organization in "
                 f"`groups.{role}`",
@@ -201,8 +201,9 @@ class GrantAdministration:
                 for source in await tx.grants.enclosing(scope)
                 for role, user in await tx.grants.users_at(source)
             }
-            if self._platform_user is not None:
-                grants.add((PLATFORM, Role.PLATFORM_ADMIN, self._platform_user))
+            admin = await _configured_user(tx)
+            if admin is not None:
+                grants.add((PLATFORM, Role.PLATFORM_ADMIN, admin))
             if actor.authorization_mode == "oidc_groups":
                 return []
             if actor.authorization_mode == "internal":
@@ -225,7 +226,7 @@ class GrantAdministration:
             )
         async with self._uow.transaction() as tx:
             scope = await _user_change_scope(tx, actor, kind, name, role)
-            if kind is ScopeType.PLATFORM and user_id == self._platform_user:
+            if kind is ScopeType.PLATFORM and user_id == await _configured_user(tx):
                 raise GrantInvalid("the service configuration sets this Platform Admin", {})
             if not await tx.grants.user_exists(user_id):
                 raise NotFound("the user has not signed in", {"user_id": str(user_id)})
@@ -347,6 +348,11 @@ async def _named_scope(
     if kind is ScopeType.CATALOG:
         return Scope.catalog((await find_catalog(tx, authz, actor, name)).id)
     return PLATFORM
+
+
+async def _configured_user(tx: Transaction) -> uuid.UUID | None:
+    config = await tx.grants.configuration()
+    return config.platform_admin_user_id if config else None
 
 
 async def _user_change_scope(

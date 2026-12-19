@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.collections.models import Collection
     from huron.core.lake.namespaces.models import Namespace
+    from huron.core.lake.organizations.configuration import AuthorizationConfig
     from huron.core.lake.organizations.models import Organization
     from huron.core.lake.schemas.models import SchemaEntry
     from huron.core.lake.storage.models import Directory
@@ -32,6 +33,7 @@ class MemoryState:
     collections: dict[uuid.UUID, Collection] = field(default_factory=dict)
     schemas: dict[uuid.UUID, SchemaEntry] = field(default_factory=dict)
     grants: dict[tuple[Scope, Role, str], str] = field(default_factory=dict)
+    authorization_config: AuthorizationConfig | None = None
     users: dict[uuid.UUID, tuple[str, str]] = field(default_factory=dict)
     user_grants: set[tuple[Scope, Role, uuid.UUID]] = field(default_factory=set)
     audit: list[AuditEntry] = field(default_factory=list)

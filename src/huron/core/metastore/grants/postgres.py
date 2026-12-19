@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from huron.core.lake.organizations.configuration import AuthorizationConfig
 from huron.core.security.rbac import PLATFORM, Role, Scope, ScopeType
+from huron.pkg.errors import Conflict
 
 if TYPE_CHECKING:
     import uuid
@@ -44,8 +46,58 @@ class PostgresGrants:
             found.setdefault(Role(row["role"]), []).append(row["ldap_group"])
         return found
 
+    async def configuration(self) -> AuthorizationConfig | None:
+        """Read the active authorization configuration, if bootstrap has run."""
+        row = await self._db.fetchrow("select * from huron.authorization_config")
+        if row is None:
+            return None
+        names = row["declared_names"]
+        return AuthorizationConfig(
+            revision=row["revision"],
+            fingerprint=row["fingerprint"],
+            platform_admin_group=row["platform_admin_group"],
+            platform_admin_user_id=row["platform_admin_user_id"],
+            policy=row["policy"],
+            declared_names=None if names is None else tuple(names),
+            owns_group=row["owns_group"],
+        )
+
+    async def save_configuration(self, config: AuthorizationConfig) -> None:
+        """Install a strictly newer authorization revision."""
+        saved = await self._db.fetchval(
+            """insert into huron.authorization_config as active
+               (singleton, revision, fingerprint, platform_admin_group, platform_admin_user_id,
+                policy, declared_names, owns_group)
+               values (true, $1, $2, $3, $4, $5, $6, $7)
+               on conflict (singleton) do update set
+                 revision = excluded.revision, fingerprint = excluded.fingerprint,
+                 platform_admin_group = excluded.platform_admin_group,
+                 platform_admin_user_id = excluded.platform_admin_user_id,
+                 policy = excluded.policy, declared_names = excluded.declared_names,
+                 owns_group = excluded.owns_group
+               where active.revision < excluded.revision returning revision""",
+            config.revision,
+            config.fingerprint,
+            config.platform_admin_group,
+            config.platform_admin_user_id,
+            config.policy,
+            config.declared_names,
+            config.owns_group,
+        )
+        if saved is None:
+            raise Conflict("the authorization revision must increase")
+
+    async def platform_group_creator(self, group: str) -> str | None:
+        """Return the actor who granted the platform role to this group."""
+        creator: str | None = await self._db.fetchval(
+            "select created_by from huron.grants where scope_type = 'platform'"
+            " and role = 'platform_admin' and ldap_group = $1",
+            group,
+        )
+        return creator
+
     async def assignments(
-        self, groups: Iterable[str], user_id: uuid.UUID | None
+        self, groups: Iterable[str], user_id: uuid.UUID | None, *, policy: str | None = None
     ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
         """Read direct and group roles with the owning organization of each catalog."""
         rows = await self._db.fetch(
@@ -55,11 +107,17 @@ class PostgresGrants:
                 select case when organization_id is not null then 'organization'
                             when catalog_id is not null then 'catalog' else 'platform' end,
                        coalesce(organization_id,catalog_id),role
-                from huron.user_grants where user_id=$2)
+                from huron.user_grants where user_id=$2
+                union
+                select 'platform', null, 'platform_admin' from huron.authorization_config
+                where platform_admin_user_id=$2)
             select a.*, c.organization_id from assignments a
-            left join huron.catalogs c on a.scope_type='catalog' and c.id=a.scope_id""",
+            left join huron.catalogs c on a.scope_type='catalog' and c.id=a.scope_id
+            where not exists (select 1 from huron.authorization_config
+                              where policy is distinct from $3::text)""",
             list(groups),
             user_id,
+            policy,
         )
         return [
             (_scope(row["scope_type"], row["scope_id"]), Role(row["role"]), row["organization_id"])

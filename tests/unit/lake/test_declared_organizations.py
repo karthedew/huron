@@ -6,6 +6,7 @@ import pytest
 
 from huron.core.lake.audit import Action
 from huron.core.lake.bootstrap import BOOTSTRAP_ACTOR, LakeSettings, bootstrap, build_lake
+from huron.core.lake.organizations.configuration import current_declarations
 from huron.core.lake.organizations.declarations import (
     UNMANAGED,
     Declarations,
@@ -23,8 +24,9 @@ from huron.core.lake.organizations.reconcile import (
     Reconciliation,
     UndeclaredOrganization,
 )
+from huron.core.metastore.store import MemoryStore
 from huron.core.security.rbac import Role, Scope
-from huron.pkg.errors import Forbidden
+from huron.pkg.errors import Forbidden, Invalid
 from huron.schema.naming import NamingError
 from tests.support.lake import ORG_ADMIN, PLATFORM_ADMIN, SETTINGS, World, actor, make_world
 
@@ -43,8 +45,10 @@ FULL = OrganizationGroups(
 )
 
 
-def managed(*entries: DeclaredOrganization) -> LakeSettings:
-    return replace(SETTINGS, organizations=Declarations.of(entries))
+def managed(*entries: DeclaredOrganization, revision: int = 1) -> LakeSettings:
+    return replace(
+        SETTINGS, organizations=Declarations.of(entries), authorization_revision=revision
+    )
 
 
 async def org_groups(world: World, name: str, role: Role = Role.ORG_ADMIN) -> list[str]:
@@ -133,6 +137,42 @@ def test_the_guards_refuse_only_in_managed_mode_and_for_declared_names() -> None
 # The reconcile at bootstrap
 
 
+def test_revision_and_fingerprint_follow_the_effective_declarations() -> None:
+    for revision in (0, True, 9007199254740992):
+        with pytest.raises(Invalid):
+            replace(SETTINGS, authorization_revision=revision)
+    assert managed(HELIO, GEO).fingerprint() == managed(GEO, HELIO, revision=2).fingerprint()
+    assert SETTINGS.fingerprint() != managed().fingerprint()
+    assert managed(HELIO).fingerprint() != managed(replace(HELIO, groups=FULL)).fingerprint()
+
+
+async def test_a_replica_uses_active_declarations_as_soon_as_they_exist() -> None:
+    async with MemoryStore().transaction() as tx:
+        local = managed(HELIO).organizations
+        assert await current_declarations(tx, local) == local
+    world = await make_world()
+    await bootstrap(world.store, world.clock, managed(HELIO, revision=2))
+    with pytest.raises(OrganizationsManaged):
+        await world.lake.organizations.create(PLATFORM_ADMIN, "other")
+    with pytest.raises(OrganizationDeclared):
+        await world.lake.organizations.delete(PLATFORM_ADMIN, "helio")
+    with pytest.raises(OrganizationDeclared):
+        await world.lake.grants.set_organization_role(PLATFORM_ADMIN, "helio", Role.READER, ["r"])
+    await bootstrap(world.store, world.clock, replace(SETTINGS, authorization_revision=3))
+    await world.lake.organizations.delete(PLATFORM_ADMIN, "helio")
+
+
+async def test_an_independent_group_grant_survives_its_time_as_configured_admin() -> None:
+    world = await make_world()
+    group = SETTINGS.platform_admin_group
+    await world.lake.grants.set_platform_admins(PLATFORM_ADMIN, [group, "other"])
+    other = replace(SETTINGS, platform_admin_group="other", authorization_revision=2)
+    await bootstrap(world.store, world.clock, other)
+    await bootstrap(world.store, world.clock, replace(other, authorization_revision=3))
+    await bootstrap(world.store, world.clock, replace(SETTINGS, authorization_revision=4))
+    assert await world.lake.grants.platform_admins(actor("ops", "other")) == [group, "other"]
+
+
 async def test_bootstrap_creates_declared_organizations_with_their_admins() -> None:
     world = await make_world(managed(HELIO, GEO))
     view = await world.lake.organizations.get(PLATFORM_ADMIN, "helio")
@@ -167,7 +207,7 @@ async def test_a_second_bootstrap_writes_nothing() -> None:
 async def test_bootstrap_updates_changed_text_and_bumps_the_version() -> None:
     world = await make_world(managed(HELIO))
     changed = replace(HELIO, display_name="Helio", description="")
-    result = await bootstrap(world.store, world.clock, managed(changed))
+    result = await bootstrap(world.store, world.clock, managed(changed, revision=2))
     assert result.organizations.updated == ("helio",)
     assert result.organizations.created == () == result.organizations.regranted
     organization = (await world.lake.organizations.get(PLATFORM_ADMIN, "helio")).organization
@@ -185,7 +225,7 @@ async def test_bootstrap_updates_changed_text_and_bumps_the_version() -> None:
 async def test_bootstrap_makes_the_declared_admin_groups_the_exact_set() -> None:
     world = await make_world(managed(HELIO))
     renewed = OrganizationGroups(org_admin=("new-a", "new-b"))
-    await bootstrap(world.store, world.clock, managed(replace(HELIO, groups=renewed)))
+    await bootstrap(world.store, world.clock, managed(replace(HELIO, groups=renewed), revision=2))
     assert await org_groups(world, "helio") == ["new-a", "new-b"]
     tail = [(e.action, e.detail["ldap_group"]) for e in world.store.state.audit[-3:]]
     assert tail == [
@@ -194,7 +234,7 @@ async def test_bootstrap_makes_the_declared_admin_groups_the_exact_set() -> None
         (Action.ORGANIZATION_REVOKE, "helio-org-admins"),
     ]
     emptied = replace(HELIO, groups=OrganizationGroups())
-    result = await bootstrap(world.store, world.clock, managed(emptied))
+    result = await bootstrap(world.store, world.clock, managed(emptied, revision=3))
     assert result.organizations.regranted == ("helio",)
     assert await org_groups(world, "helio") == []
 
@@ -210,12 +250,16 @@ async def test_bootstrap_sets_every_organization_role_exactly() -> None:
     again = await bootstrap(world.store, world.clock, managed(replace(HELIO, groups=FULL)))
     assert not again.organizations.changed and world.store.state.audit == before
     narrowed = replace(FULL, contributor=(), reader=("helio-everyone",))
-    result = await bootstrap(world.store, world.clock, managed(replace(HELIO, groups=narrowed)))
+    result = await bootstrap(
+        world.store, world.clock, managed(replace(HELIO, groups=narrowed), revision=2)
+    )
     assert result.organizations.regranted == ("helio",)
     assert await org_groups(world, "helio", Role.CONTRIBUTOR) == []
     assert await org_groups(world, "helio", Role.READER) == ["helio-everyone"]
     assert await org_groups(world, "helio", Role.ORG_ADMIN) == ["helio-org-admins"]
-    tail = [(e.action, e.detail) for e in world.store.state.audit[len(before) :]]
+    events = world.store.state.audit[len(before) :]
+    assert events[0].action == Action.AUTHORIZATION_CHANGE
+    tail = [(e.action, e.detail) for e in events[1:]]
     assert tail == [
         (Action.ORGANIZATION_REVOKE, {"role": "contributor", "ldap_group": "helio-contributors"}),
         (Action.ORGANIZATION_GRANT, {"role": "reader", "ldap_group": "helio-everyone"}),
@@ -249,7 +293,7 @@ async def test_bootstrap_adopts_an_existing_organization_by_name() -> None:
     await world.lake.grants.set_organization_role(
         PLATFORM_ADMIN, "helio", Role.ORG_ADMIN, ["old-admins"]
     )
-    result = await bootstrap(world.store, world.clock, managed(HELIO))
+    result = await bootstrap(world.store, world.clock, managed(HELIO, revision=2))
     assert result.organizations == Reconciliation(regranted=("helio",))
     assert await org_groups(world, "helio") == ["helio-org-admins"]
 
@@ -261,7 +305,7 @@ async def test_undeclared_organizations_are_reported_and_kept() -> None:
         PLATFORM_ADMIN, "old", Role.ORG_ADMIN, ["helio-org-admins"]
     )
     await world.lake.catalogs.create(ORG_ADMIN, "old", "oldcat")
-    result = await bootstrap(world.store, world.clock, managed(HELIO))
+    result = await bootstrap(world.store, world.clock, managed(HELIO, revision=2))
     assert result.organizations.undeclared == (UndeclaredOrganization("old", 1),)
     assert result.organizations.created == ("helio",)
     assert (await world.lake.organizations.get(PLATFORM_ADMIN, "old")).catalog_count == 1
@@ -322,7 +366,7 @@ async def test_undeclared_organizations_stay_editable_and_deletable_when_empty()
         PLATFORM_ADMIN, "busy", Role.ORG_ADMIN, ["helio-org-admins"]
     )
     await world.lake.catalogs.create(ORG_ADMIN, "busy", "busycat")
-    settings = managed(HELIO)
+    settings = managed(HELIO, revision=2)
     await bootstrap(world.store, world.clock, settings)
     lake = build_lake(world.store, world.clock, settings)
     change = await lake.grants.set_organization_role(

@@ -65,6 +65,15 @@ class MemoryOrganizations:
         ]
         return rows[:limit]
 
+    async def visible_page(
+        self, visible: Visibility, after: str | None, limit: int
+    ) -> Sequence[tuple[Organization, int]]:
+        """List visible organizations and their visible catalog counts, in name order."""
+        ids = None if visible.everything else visible.organization_ids
+        rows = await self.list(ids, after, limit)
+        counts = await self.visible_catalog_counts([org.id for org in rows], visible)
+        return [(org, counts.get(org.id, 0)) for org in rows]
+
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
         if self._state.organizations.pop(organization_id, None) is None:

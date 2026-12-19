@@ -222,6 +222,8 @@ uuidgen
 4. Register the [OIDC clients](../operator.md#prerequisites). Set the issuer, audience and allowed client IDs.
    Set `config.groups_pointer` to the claim in the verified ID token, such as `/groups` or `/realm_access/roles`.
    Verify that an administrator belongs to `config.platform_admin_group`.
+   Start a new site with `config.authorization_revision: 1`.
+   For upgrades and rollbacks, follow the [authorization revision procedure](../operator.md#authorization-revisions).
 5. Provision PostgreSQL 18. Enable `pg_trgm` if the migration role cannot create it.
    For an older cluster, follow the [database upgrade procedure](../operator.md#upgrade-postgresql) first.
    Create the database and web [Secrets](configuration.md#secret-keys). Back up existing data before an upgrade.
@@ -253,6 +255,7 @@ config:
   company_issuer: https://login.example.org/realms/company
   company_audience: huron-cli
   company_client_ids: [huron-web, huron-cli]
+  authorization_revision: 1
   authorization_mode: oidc_groups
   groups_pointer: /groups
   platform_admin_group: datalake-admins
@@ -372,6 +375,7 @@ Keep PostgreSQL backups and audit retention independent of telemetry retention.
 | --- | --- | --- |
 | Helm rejects export settings | Endpoint, scheme, log format | Supply a valid HTTP origin. Use JSON for log export and HTTPS for headers. |
 | Pod cannot start | Referenced Secret, key or ConfigMap | Create the missing resource or remove the reference. Repeat the rollout. |
+| API rejects an authorization revision | Site file and environment overrides | Restore the current configuration or approve a [higher revision](../operator.md#authorization-revisions). |
 | Sign-in fails after OIDC exchange | Token audience, authorized client and group claim | Check the ID token mapping for each client. Use an array of group names. |
 | API ready, no telemetry | Receiver access, TLS trust, Collector queue and storage | Check `huron_telemetry_dropped_total` and the Collector logs. |
 | Collector waits for a volume or credential | Storage class, group permissions and projections | Review the queue claim and all three scrape jobs. |

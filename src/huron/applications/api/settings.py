@@ -205,6 +205,7 @@ class Settings(BaseSettings):
     company_client_ids: tuple[str, ...] = ()
     group_directory_url: str = ""
     authorization_mode: Literal["directory", "internal", "oidc_groups"] = "directory"
+    authorization_revision: int = Field(1, ge=1, le=9007199254740991)
     groups_pointer: str | None = None
     platform_admin_group: str = ""
     platform_admin_user_id: uuid.UUID | None = None
@@ -239,6 +240,15 @@ class Settings(BaseSettings):
         if path:
             sources.append(StrictYamlSource(settings_cls, Path(path)))
         return tuple(sources)
+
+    @field_validator("authorization_revision", mode="before")
+    @classmethod
+    def _revision(cls, value: object) -> int:
+        if isinstance(value, str) and re.fullmatch(r"[0-9]+", value):
+            return int(value)
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("use a positive integer for authorization_revision")
+        return value
 
     @field_validator("datalake_name")
     @classmethod

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.audit.log import AuditLog
 from huron.core.lake.browse import Explorer
 from huron.core.lake.catalogs.operations import Catalogs
@@ -14,6 +15,7 @@ from huron.core.lake.discovery import Discovery
 from huron.core.lake.keys import SigningKeys
 from huron.core.lake.lookups import protect
 from huron.core.lake.namespaces.operations import Namespaces
+from huron.core.lake.organizations.configuration import AuthorizationConfig
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.grants import GrantAdministration
 from huron.core.lake.organizations.operations import Organizations
@@ -23,6 +25,8 @@ from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.lake.schemas.registry import SchemaRegistry, SchemaResolver
 from huron.core.lake.storage.operations import Storage
 from huron.core.security.rbac import PLATFORM, Role
+from huron.pkg.canonical import document_sha256
+from huron.pkg.errors import Conflict, Invalid
 from huron.pkg.identifiers import new_id
 from huron.schema.loader import load_document
 
@@ -48,6 +52,34 @@ class LakeSettings:
     organizations: Declarations = UNMANAGED
     platform_admin_user_id: uuid.UUID | None = None
     profiles: tuple[Profile, ...] = ()
+    authorization_revision: int = 1
+    authorization_mode: str = "directory"
+    policy: str | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            type(self.authorization_revision) is not int
+            or not 1 <= self.authorization_revision <= 9007199254740991
+        ):
+            raise Invalid("use an authorization revision from 1 to 9007199254740991")
+
+    def fingerprint(self) -> str:
+        """Identify the reconciled settings independently of declaration order."""
+        entries = [
+            (org.name, org.title, org.description, org.groups.as_dict())
+            for org in sorted(self.organizations, key=lambda org: org.name)
+        ]
+        return document_sha256(
+            {
+                "organizations": entries if self.organizations.managed else None,
+                "group": self.platform_admin_group,
+                "account": str(self.platform_admin_user_id)
+                if self.platform_admin_user_id
+                else None,
+                "mode": self.authorization_mode,
+                "policy": self.policy,
+            }
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,13 +117,7 @@ def build_lake(
     completeness = Completeness(resolver, clock)
     return Lake(
         organizations=Organizations(uow, clock, settings.organizations),
-        grants=GrantAdministration(
-            uow,
-            clock,
-            settings.platform_admin_group,
-            settings.organizations,
-            settings.platform_admin_user_id,
-        ),
+        grants=GrantAdministration(uow, clock, settings.organizations),
         discovery=Discovery(uow, search),
         storage=Storage(uow, clock, settings.profiles),
         schemas=SchemaRegistry(uow, clock, resolver),
@@ -116,10 +142,19 @@ async def bootstrap(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Bo
         storage = Storage(uow, clock, settings.profiles)
         for binding in await tx.directories.bindings():
             storage.profile(binding)
+        previous = await tx.grants.configuration()
+        reconciler = Reconciler(clock, BOOTSTRAP_ACTOR, settings.authorization_mode)
+        if previous and settings.authorization_revision <= previous.revision:
+            if settings.authorization_revision < previous.revision:
+                raise Conflict("the authorization revision is older than the active revision")
+            if settings.fingerprint() != previous.fingerprint:
+                raise Conflict("increase the authorization revision for changed settings")
+            report = await reconciler.report(tx, settings.organizations)
+            return BootstrapResult(False, False, False, report)
         base_created = await _ensure_base_schema(tx, clock)
-        grant_created = await _ensure_platform_grant(tx, settings.platform_admin_group)
+        grant_created = await _apply_configuration(tx, clock, settings, previous)
         key = await SigningKeys(uow, clock, settings.key_overlap).ensure_current(tx)
-        reconciled = await Reconciler(clock, BOOTSTRAP_ACTOR).run(tx, settings.organizations)
+        reconciled = await reconciler.run(tx, settings.organizations)
         return BootstrapResult(base_created, grant_created, key is not None, reconciled)
 
 
@@ -141,10 +176,56 @@ async def _ensure_base_schema(tx: Transaction, clock: Clock) -> bool:
     return True
 
 
-async def _ensure_platform_grant(tx: Transaction, group: str) -> bool:
+async def _apply_configuration(
+    tx: Transaction, clock: Clock, settings: LakeSettings, previous: AuthorizationConfig | None
+) -> bool:
+    group = settings.platform_admin_group
     granted = await tx.grants.groups_for_scope(PLATFORM)
-    current = list(granted.get(Role.PLATFORM_ADMIN, []))
-    if not group or group in current:
+    current = set(granted.get(Role.PLATFORM_ADMIN, []))
+    wanted = current.copy()
+    if previous and previous.owns_group:
+        wanted.discard(previous.platform_admin_group)
+    if group:
+        wanted.add(group)
+    if wanted != current:
+        await tx.grants.replace(PLATFORM, Role.PLATFORM_ADMIN, sorted(wanted), BOOTSTRAP_ACTOR)
+    names = tuple(sorted(org.name for org in settings.organizations))
+    config = AuthorizationConfig(
+        revision=settings.authorization_revision,
+        fingerprint=settings.fingerprint(),
+        platform_admin_group=group,
+        platform_admin_user_id=settings.platform_admin_user_id,
+        policy=settings.policy,
+        declared_names=names if settings.organizations.managed else None,
+        owns_group=await _owns_group(tx, group, current, previous),
+    )
+    await tx.grants.save_configuration(config)
+    if previous:
+        await AuditWriter(tx.audit, clock).record(
+            BOOTSTRAP_ACTOR,
+            Action.AUTHORIZATION_CHANGE,
+            ObjectType.PLATFORM,
+            None,
+            detail={
+                "previous_revision": previous.revision,
+                "revision": config.revision,
+                "previous_group": previous.platform_admin_group,
+                "group": group,
+                "previous_account": str(previous.platform_admin_user_id or ""),
+                "account": str(config.platform_admin_user_id or ""),
+            },
+        )
+    return bool(wanted - current)
+
+
+async def _owns_group(
+    tx: Transaction, group: str, current: set[str], previous: AuthorizationConfig | None
+) -> bool:
+    if not group:
         return False
-    await tx.grants.replace(PLATFORM, Role.PLATFORM_ADMIN, [*current, group], BOOTSTRAP_ACTOR)
-    return True
+    if group not in current:
+        return True
+    if previous is None:
+        # Adopt the original bootstrap grant on the first revision after upgrade.
+        return await tx.grants.platform_group_creator(group) == BOOTSTRAP_ACTOR
+    return group == previous.platform_admin_group and previous.owns_group

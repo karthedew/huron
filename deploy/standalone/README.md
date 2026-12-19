@@ -97,6 +97,8 @@ and a [Swarm config](https://docs.docker.com/engine/swarm/configs/) named by its
 Check the API and web at their public `/readyz` URLs. Sign in with a Platform Admin account.
 Check the display name and assignments on Account. Repeat with a user who has no groups.
 
+Before the first upgrade to [authorization revisions](../../docs/operator.md#authorization-revisions), stop all older API replicas.
+Keep the existing administrator group for that release. To restore previous authorization settings, increase `config.authorization_revision` before rendering.
 Render a new bundle for each release. Use the same project name for every upgrade.
 The default is `huron-site`. Pass a different name with `sh apply.sh my-site`.
 Run one release at a time. The script submits the application update after the migration succeeds.

@@ -9,7 +9,7 @@
 # startup. The URLs are 127.0.0.1 for both stacks: the containers of `make app` share one network.
 #
 # `organizations` present (even `[]`) is managed mode: the API creates and updates these
-# organizations at startup, sets each one's organization-wide role groups to exactly `groups`,
+# organizations on each new revision, sets each one's organization-wide role groups to exactly `groups`,
 # refuses `datalake create org`, and never deletes an organization that disappears from the list.
 # Remove the whole key for unmanaged mode. `groups` maps the four organization-wide roles to LDAP
 # groups, each optional: org_admin, and catalog_admin, contributor and reader, which every catalog
@@ -28,6 +28,8 @@ audience: huron
 company_issuer: http://127.0.0.1:8081/realms/company
 company_audience: huron-cli
 group_directory_url: http://127.0.0.1:8082
+# Increase for identity policy, administrator or organization changes, including rollbacks.
+authorization_revision: 1
 platform_admin_group: huron-platform-admins
 
 organizations:

@@ -74,7 +74,7 @@ database:
 # HURON_CONFIG_FILE. Top-level keys are the API's settings (src/huron/applications/api/settings.py)
 # plus `organizations`; the API refuses to start on an unknown key, and HURON_* variables in
 # extraEnv win over this file. Never put database_url here: it comes from database.existingSecret.
-# Changing it rolls the API pods (checksum/config annotation), which reconcile the organizations.
+# Changing it rolls the API pods (checksum/config annotation).
 config:
   # Public display name for the API and web. Keep it between 1 and 80 characters.
   datalake_name: Datalake
@@ -86,6 +86,8 @@ config:
   # company_issuer: https://login.example.org/realms/company
   # company_audience: huron-cli
   # company_client_ids: [huron-web, huron-cli]
+  # Increase for identity policy, administrator or organization changes, including rollbacks.
+  authorization_revision: 1
   # For group assignments from the verified OIDC ID token, set these three fields.
   # authorization_mode: oidc_groups
   # groups_pointer: /groups  # Use /company/groups for a nested claim.
@@ -106,11 +108,11 @@ config:
   # log_format: json  # The API uses console output by default.
   #
   # The declared organizations. With this key present (even as []) the service is in managed
-  # mode: it creates and updates these organizations at startup, sets their organization-wide
-  # role groups to exactly `groups`, and refuses to create others. It never deletes one removed
-  # from the list. `groups` keys are org_admin, catalog_admin, contributor and reader, each
-  # optional; the three catalog roles hold in every catalog of the organization, and a grant on
-  # one catalog adds to them (docs/operator.md, "LDAP groups and roles"). Names must be unique
+  # mode. Each new revision creates or updates these organizations and their active role groups.
+  # The API refuses to create others and keeps organizations that leave the list.
+  # The optional `groups` keys are org_admin, catalog_admin, contributor and reader.
+  # Directory mode supports all four roles. In oidc_groups, grant catalog_admin per catalog.
+  # Internal mode keeps group grants inactive. See docs/operator.md. Names must be unique
   # (the API checks; the schema cannot). Direct user grants are independent of these groups.
   # organizations:
   #   - name: helio

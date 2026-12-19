@@ -45,6 +45,12 @@ class OrganizationStore(Protocol):
         """Organizations sorted by name after ``after``; ``ids`` limits them unless ``None``."""
         ...
 
+    async def visible_page(
+        self, visible: Visibility, after: str | None, limit: int
+    ) -> Sequence[tuple[Organization, int]]:
+        """List visible organizations and their visible catalog counts, in name order."""
+        ...
+
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Delete one organization. Raise ``NotFound`` if the original ID no longer exists."""
         ...

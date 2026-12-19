@@ -5,11 +5,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from huron.core.security.rbac import PLATFORM, Role, Scope, ScopeType
+from huron.pkg.errors import Conflict
 
 if TYPE_CHECKING:
     import uuid
     from collections.abc import Iterable, Mapping, Sequence
 
+    from huron.core.lake.organizations.configuration import AuthorizationConfig
     from huron.core.metastore.memory import MemoryState
 
 __all__ = ["MemoryGrants"]
@@ -36,13 +38,33 @@ class MemoryGrants:
                 found.setdefault(role, []).append(group)
         return found
 
+    async def configuration(self) -> AuthorizationConfig | None:
+        """Read the active authorization configuration, if bootstrap has run."""
+        return self._state.authorization_config
+
+    async def save_configuration(self, config: AuthorizationConfig) -> None:
+        """Install a strictly newer authorization revision."""
+        current = self._state.authorization_config
+        if current and current.revision >= config.revision:
+            raise Conflict("the authorization revision must increase")
+        self._state.authorization_config = config
+
+    async def platform_group_creator(self, group: str) -> str | None:
+        """Return the actor who granted the platform role to this group."""
+        return self._state.grants.get((PLATFORM, Role.PLATFORM_ADMIN, group))
+
     async def assignments(
-        self, groups: Iterable[str], user_id: uuid.UUID | None
+        self, groups: Iterable[str], user_id: uuid.UUID | None, *, policy: str | None = None
     ) -> Sequence[tuple[Scope, Role, uuid.UUID | None]]:
         """Read direct and group roles with the owning organization of each catalog."""
+        active = self._state.authorization_config
+        if active and active.policy != policy:
+            return []
         roles = set(await self.roles_for_groups(groups))
         if user_id:
             roles.update(await self.roles_for_user(user_id))
+            if active and user_id == active.platform_admin_user_id:
+                roles.add((PLATFORM, Role.PLATFORM_ADMIN))
         return [
             (
                 scope,

@@ -158,6 +158,9 @@ kubectl -n huron get pods,services
 ```
 
 Check both public `/readyz` endpoints and test sign-in.
+Before the first sync with [authorization revisions](../../docs/operator.md#authorization-revisions), stop all older API replicas.
+Keep the existing administrator group for that sync. To restore previous authorization settings, commit them with a higher `config.authorization_revision`.
+
 Argo CD [maps the migration hook to PreSync](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/#helm-hooks).
 Each full sync runs `alembic upgrade head` against the existing database, including a web-only update.
 Use full syncs so the Job runs before the new pods start. Review migration failures before retrying.

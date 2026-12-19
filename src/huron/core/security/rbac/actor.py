@@ -19,5 +19,5 @@ class Actor:
     display_name: str
     groups: frozenset[str]
     user_id: uuid.UUID | None = None
-    configured_admin: bool = False
     authorization_mode: str = "directory"
+    policy: str | None = None

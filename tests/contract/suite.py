@@ -16,6 +16,7 @@ from huron.core.lake.collections.models import Search, State
 from huron.core.lake.discovery import Discovery, Query
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
+from huron.core.lake.organizations.configuration import AuthorizationConfig
 from huron.core.lake.schemas.models import SchemaIdentity, SchemaUsage
 from huron.core.lake.storage.models import Directory, Profile
 from huron.core.lake.storage.operations import check_storage, reserve
@@ -65,6 +66,12 @@ async def test_ordered_views_include_exact_pins_counts_and_storage(uow: UnitOfWo
         assert await tx.organizations.visible_catalog_counts([org.id], visible) == {org.id: 1}
         full = replace(visible, managed_organization_ids=frozenset({org.id}))
         assert await tx.organizations.visible_catalog_counts([org.id], full) == {org.id: 2}
+        assert await tx.organizations.visible_page(visible, None, 1) == [(org, 1)]
+        assert await tx.organizations.visible_page(full, None, 1) == [(org, 2)]
+        assert not await tx.organizations.visible_page(full, org.name, 1)
+        assert not await tx.organizations.visible_page(
+            replace(visible, organization_ids=frozenset()), None, 1
+        )
         assert not await tx.catalogs.views([])
         assert not await tx.namespaces.views(cat, [], False)
         assert not await tx.collections.views(cat, [])
@@ -112,6 +119,54 @@ async def test_direct_grants_are_idempotent_and_independent_of_groups(uow: UnitO
             assert not await tx.grants.change_user_role(scope, role, user, False)
         assert not await tx.grants.roles_for_user(user)
         assert set(await tx.grants.roles_for_groups(["new-group"])) == set(scopes)
+
+
+async def test_platform_group_creator_tracks_only_the_original_platform_grant(
+    uow: UnitOfWork,
+) -> None:
+    """An independent group grant keeps its creator when bootstrap adds another group."""
+    org, _, _ = await tree(uow)
+    async with uow.transaction() as tx:
+        grants = tx.grants
+        await grants.replace(Scope.organization(org.id), Role.ORG_ADMIN, ["ops"], "owner")
+        assert await grants.platform_group_creator("ops") is None
+        await grants.replace(PLATFORM, Role.PLATFORM_ADMIN, ["ops"], "admin")
+        await grants.replace(PLATFORM, Role.PLATFORM_ADMIN, ["ops", "root"], "bootstrap")
+        assert await grants.platform_group_creator("ops") == "admin"
+        assert await grants.platform_group_creator("root") == "bootstrap"
+        await grants.replace(PLATFORM, Role.PLATFORM_ADMIN, ["root"], "bootstrap")
+        assert await grants.platform_group_creator("ops") is None
+
+
+async def test_only_matching_policies_and_current_accounts_grant_authority(uow: UnitOfWork) -> None:
+    """A configured account and a direct grant have independent lifetimes."""
+    user = new_id()
+    admin = (PLATFORM, Role.PLATFORM_ADMIN, None)
+    initial = AuthorizationConfig(1, SHA, "", user, "accounts", ("org",), False)
+    async with uow.transaction() as tx:
+        grants = tx.grants
+        assert await grants.configuration() is None
+        await grants.save_configuration(initial)
+        assert await grants.configuration() == initial
+        assert not await grants.assignments([], None, policy="accounts")
+        assert not await grants.assignments([], user)
+        assert await grants.assignments([], user, policy="accounts") == [admin]
+        assert await grants.users_at(PLATFORM) == []
+        await grants.remember_user(user, "idp", "u")
+        await grants.change_user_role(PLATFORM, Role.PLATFORM_ADMIN, user, True)
+        assert await grants.assignments([], user, policy="accounts") == [admin]
+        current = AuthorizationConfig(2, SHA, "ops", None, None, (), True)
+        await grants.save_configuration(current)
+        await grants.replace(PLATFORM, Role.PLATFORM_ADMIN, ["ops"], "bootstrap")
+        assert not await grants.assignments(["ops"], user, policy="accounts")
+        assert await grants.assignments([], user) == [admin]
+        assert await grants.assignments(["ops"], None) == [admin]
+    for stale in (initial, current):
+        with pytest.raises(Conflict):
+            async with uow.transaction() as tx:
+                await tx.grants.save_configuration(stale)
+    async with uow.transaction() as tx:
+        assert await tx.grants.configuration() == current
 
 
 async def test_a_failed_transaction_leaves_nothing_behind(uow: UnitOfWork) -> None:

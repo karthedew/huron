@@ -90,6 +90,9 @@ def main() -> None:
         (SITE, "config.groups_pointer=/bad~x", "groups_pointer"),
         (SITE, "config.group_directory_url=https://groups.example.org", "group_directory_url"),
         (SITE, "config.platform_admin_group=", "platform_admin_group"),
+        (SITE, "config.authorization_revision=0", "authorization_revision"),
+        (SITE, "config.authorization_revision=9007199254740992", "authorization_revision"),
+        (SITE, "config.authorization_revision=true", "authorization_revision"),
         (SITE, "config.authorization_mode=directory", "groups_pointer"),
         (SITE, "web.oidc.clientId=unlisted", "company_client_ids"),
         (SITE, "web.oidc.clientSecret=inline", "clientSecret"),
@@ -313,6 +316,7 @@ def _standalone(directory: Path) -> None:
         job = yaml.safe_load((bundle / "migrate.yaml").read_text())
         config = yaml.safe_load((bundle / "huron.yaml").read_text())
         assert config["groups_pointer"] == site["config"]["groups_pointer"]
+        assert config["authorization_revision"] == site["config"]["authorization_revision"] == 1
         assert app["services"].keys() == {"api", "web"}
         api, web = app["services"]["api"], app["services"]["web"]
         assert web["environment"]["PUBLIC_DATALAKE_NAME"] == config["datalake_name"]
@@ -333,7 +337,12 @@ def _standalone(directory: Path) -> None:
             assert mount["target"] == config_path
             assert app["configs"][mount["source"]]["file"] == "./huron.yaml"
 
-    site["config"].update(datalake_name="Ocean", cache={"provider": "valkey"}, log_format="json")
+    site["config"].update(
+        datalake_name="Ocean",
+        cache={"provider": "valkey"},
+        log_format="json",
+        authorization_revision=9007199254740991,
+    )
     site["telemetry"] = {"logs": True, "endpoint": "https://otel", "headersSecret": "otel-auth"}
     site["cacheSecret"] = "huron-cache"
     site["web"]["sessions"] = {"provider": "valkey", "existingSecret": "huron-sessions"}
@@ -344,6 +353,8 @@ def _standalone(directory: Path) -> None:
     path.write_text(yaml.safe_dump(site))
     _run(*command, "swarm", str(path), str(bundle))
     scaled = yaml.safe_load((bundle / "swarm.yaml").read_text())
+    config = yaml.safe_load((bundle / "huron.yaml").read_text())
+    assert config["authorization_revision"] == site["config"]["authorization_revision"]
     assert scaled["networks"]["default"] == {"name": "ocean", "external": True}
     assert not (bundle / "migrate.yaml").exists()
     assert scaled["configs"].keys().isdisjoint(app["configs"])
@@ -579,6 +590,7 @@ def _site(kind: str, options: list[str], name: str, pointer: str) -> None:
     output = _run("helm", "template", "huron", CHART, *options)
     objects, api = _check(output, {"api", "web"}, scaled=False)
     assert api.authorization_mode == "oidc_groups" and api.groups_pointer == pointer
+    assert api.authorization_revision == 1
     assert api.platform_admin_group == "datalake-admins"
     web = objects["Deployment", "huron-web"]["spec"]["template"]["spec"]["containers"][0]
     env = {v["name"]: v for v in web["env"]}
@@ -683,6 +695,7 @@ def _configuration(objects: dict[tuple[str, str], Any], pod: dict[str, Any]) -> 
     config_map = next(v["configMap"]["name"] for v in pod["volumes"] if v["name"] == "config")
     raw = objects["ConfigMap", config_map]["data"]["huron.yaml"]
     config = yaml.safe_load(raw)
+    assert "authorization_revision" in config
     assert not {"database_url", "metrics_token", "cache_url"}.intersection(config)
     assert {"pool_size", "pool_min_size", "pool_acquire_timeout_seconds"} <= config.keys()
     env: dict[str, str] = {}

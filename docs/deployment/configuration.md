@@ -61,11 +61,16 @@ All modes use OpenID Connect (OIDC) for sign-in. The authorization mode determin
 | `config.company_issuer` | String, required | Exact issuer in the provider's ID tokens. Use the same URL for discovery and browser sign-in. |
 | `config.company_audience` | String, required | Audience that every company ID token must include in `aud`. The example uses `huron-cli`. |
 | `config.company_client_ids` | List of nonblank strings, `[]` | Restrict the authorized party to these clients. Empty leaves the audience and authorized-party checks in effect. |
+| `config.authorization_revision` | Integer, `1` | Use 1 to 9007199254740991. Increase for administrator, identity policy, mode or organization changes. |
 | `config.authorization_mode` | String, `directory` | Choose `oidc_groups`, `internal` or `directory`. |
 | `config.groups_pointer` | String, omitted | JSON Pointer to the verified ID token's group list. Required only in `oidc_groups`. Omit in other modes. |
 | `config.platform_admin_group` | String, `""` | Exact group name for platform administration. Required in `oidc_groups`, optional in `directory`. |
-| `config.platform_admin_user_id` | UUID string, omitted | Huron account ID of the initial administrator. Required in `internal`, optional in `directory`. |
+| `config.platform_admin_user_id` | UUID string, omitted | Huron account ID of the configured administrator. Required in `internal`, optional in `directory`. |
 | `config.group_directory_url` | String, `""` | Optional group service base URL for `directory` only. The API requests `GET /users/{username}/groups` at token exchange. |
+
+Follow the [authorization revision procedure](../operator.md#authorization-revisions) for the first upgrade and administrator rotation.
+An older revision or different authorization settings at the same revision prevent startup.
+For rollback, deploy the previous settings with a higher revision.
 
 For multiple audiences, set `azp` to the requesting client's ID and include it in `aud`.
 For a single audience, Huron uses that audience when `azp` is absent.
@@ -117,7 +122,7 @@ A switch preserves inactive grants in the database. Check the initial administra
 
 Omit `config.organizations` to manage organizations through the API, CLI or web.
 A list, including `[]`, reserves organization creation for the file.
-The API reconciles names, descriptions and organization group assignments at startup.
+The API reconciles names, descriptions and organization group assignments on each new authorization revision.
 Removing a declaration leaves the organization and its data in place.
 
 ```yaml
@@ -564,6 +569,7 @@ Use letters, digits and underscores in variable names. Start with a letter or un
 API environment variables override the generated file, which overrides application defaults.
 For example, `HURON_LOG_LEVEL` overrides `config.log_level`. Use JSON for lists and objects.
 `HURON_ORGANIZATIONS` replaces the entire organization list.
+`HURON_AUTHORIZATION_REVISION` overrides the revision. Check both variables before deploying a change.
 Keep shared API and worker settings in `config` so both processes receive them.
 
 The chart checks reserved names without regard to case.

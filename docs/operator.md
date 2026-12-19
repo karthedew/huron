@@ -37,6 +37,7 @@ issuer: https://huron.apps.example.org
 company_issuer: https://login.example.org/realms/company
 company_audience: huron-cli
 group_directory_url: https://groups.example.org
+authorization_revision: 1
 platform_admin_group: huron-platform-admins
 organizations:
   - name: helio
@@ -52,6 +53,58 @@ organizations:
       org_admin: [huron-geo-admins]
       reader: [huron-geo-readers]
 ```
+
+### Authorization revisions
+
+The API stores the active revision and a fingerprint of its authorization settings in PostgreSQL.
+Use `authorization_revision` in the API file or `config.authorization_revision` in the site file.
+`HURON_AUTHORIZATION_REVISION` overrides the file. Use integers from 1 to 9007199254740991. The default is 1.
+Restrict changes to authorized deployment operators. Keep the same revision and settings on all replicas.
+
+Increase the revision in the same deployment as any of these changes.
+
+- Change the platform administrator group or account, or switch `authorization_mode`.
+- In `internal` or `oidc_groups` mode, change the company issuer, audience or allowed clients.
+- In `oidc_groups` mode, change `groups_pointer`.
+- Add or remove `organizations`, including a switch to or from an empty list.
+- Change a declared organization's name, display name, description or role groups.
+
+Replicas that start together take turns under a database lock.
+Each increase adds an `authorization.change` entry to the audit history with the previous and new revisions.
+If reconciliation fails, the transaction leaves the previous revision and grants in place.
+Restarting with the same revision and authorization settings writes nothing.
+An older revision stops startup. Reusing the current revision with different authorization settings also stops startup.
+
+Directory mode keeps its existing token format.
+Before changing the company sign-in settings or group directory in that mode, stop the previous replicas.
+Allow for the lifetime of issued tokens. They keep the group membership from sign-in.
+The API still checks current grants on each request.
+
+#### Upgrade an existing installation
+
+1. Back up the database and the current configuration. Record the platform administrator group and account.
+2. Stop all API replicas that predate authorization revisions. Disable automatic restarts of those images.
+3. Run `alembic upgrade head` with the new image, or use the deployment migration job.
+   Check that the database includes `0008_authorization_config`.
+4. Start the new API with revision 1 and the existing administrator settings.
+   Keep the original administrator group for this first rollout so the API can identify its original grant.
+5. Check `/readyz`. Sign in as the administrator and check access before rotating either setting.
+
+#### Rotate administrators or roll back
+
+Check the replacement group's membership. For account changes, ask the new administrator to run `datalake whoami`.
+Change `platform_admin_group` or `platform_admin_user_id` and increase the revision, for example from 1 to 2.
+Deploy the change. Running replicas read the active administrator from the database, even before they restart.
+The API retires the previous platform group grant only if it created that grant during startup.
+It preserves independent group and account grants. A mode switch keeps inactive assignments in the database.
+
+Request `GET /api/v1/platform/grants` as the new administrator. Expect HTTP 200.
+Repeat with the previous administrator. Expect HTTP 403 if no independent grant gives that administrator access.
+Review the returned groups and `datalake get user-grants --platform` for additional administrators.
+
+To roll back revision 2, review the settings from revision 1 and deploy them as revision 3.
+Use an authorized deployment change. Check the audit history and test access again.
+Never restart an older image that ignores revisions.
 
 ### Optional NFS directories and downloads
 
@@ -135,27 +188,24 @@ fields:
 
 `HURON_ORGANIZATIONS`, a JSON list, replaces the list in the file.
 
-At every start, the service makes the database agree with the configuration. It holds a lock, so
-replicas that start together take turns. The service then does these steps, with the usual audit
-entries:
+For each new [authorization revision](#authorization-revisions), the API reconciles the declarations and audits the changes.
 
 1. It creates the organizations that are missing.
 2. It updates the `display_name` and `description` values that changed.
-3. It sets the groups of each organization for all four organization-wide roles to exactly its
-   `groups`.
+3. It sets each active organization-wide role to its declared `groups`.
+   Directory mode applies all four roles. OIDC group mode excludes organization-wide Catalog Admin.
+   Internal mode leaves all group grants unchanged.
 
-When nothing is different, the service writes nothing.
-
-The service never deletes an organization. When you delete an organization from the configuration,
-the service logs a warning at startup, with the catalog count of the organization. The organization
-stays in the database. Its catalogs, grants and metadata stay usable through the API and the web.
+The API keeps undeclared organizations. In managed mode, it logs a warning with each undeclared organization's catalog count at startup.
+The catalogs, grants and metadata stay usable through the API and the web.
 
 To retire an organization, do these steps:
 
 1. Empty the organization while it is still declared: delete its collections, namespaces and
    catalogs.
 2. Delete its entry from the configuration.
-3. Restart the service. Run `datalake delete org <name>`.
+3. Increase `authorization_revision` and deploy the change.
+4. Run `datalake delete org <name>`.
 
 In managed mode, the API refuses these requests:
 
@@ -281,7 +331,8 @@ To bootstrap a deployment without LDAP:
 
 1. Leave `group_directory_url` and `platform_admin_group` empty.
 2. Ask the intended administrator to sign in and run `datalake whoami`.
-3. Verify the account ID with that person. Set `platform_admin_user_id` to that ID and restart the API.
+3. Verify the account ID with that person. Set `platform_admin_user_id` to that ID.
+4. Increase `authorization_revision` and restart the API.
 
 The configured administrator can now grant roles. Without this setting or an explicit grant,
 sign-in alone gives no role. Changing a declared organization's groups at startup preserves its direct grants.
@@ -297,7 +348,8 @@ without a scope flag. `datalake get user-grants --platform` lists platform assig
 
 ### Adding an organization
 
-Add an entry under `organizations`. For Helm, use `helm upgrade` with the current values.
+Add an entry under `organizations`. Increase `authorization_revision`.
+For Helm, use `helm upgrade` with the updated values.
 For Kustomize, use `oc apply -k` with the same base or overlay as the current deployment.
 The new organization and its declared groups become available when the API restarts.
 
@@ -366,12 +418,8 @@ You can also [use Argo CD](../deploy/argocd/README.md) to manage PostgreSQL and 
 - The Kustomize base is `deploy/openshift`. The configuration is in `huron.yaml`.
 
 For [managed storage](#optional-nfs-directories-and-downloads), deploy the directory owner and file reader with their NFS mounts.
-On the first start, the API does these steps:
-
-1. It seeds the `huron-base` schema.
-2. It seeds the configured Platform Admin group, if present.
-3. It seeds a signing key.
-4. It reconciles the declared organizations.
+At first startup, the API seeds the `huron-base` schema and a signing key.
+It applies the first [authorization revision](#authorization-revisions), including the platform administrator and declared organizations.
 
 ## Deploying the web
 

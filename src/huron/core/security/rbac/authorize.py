@@ -83,7 +83,7 @@ class Authorizer:
             return cached
         groups = sorted(actor.groups) if actor.authorization_mode != "internal" else []
         user_id = actor.user_id if actor.authorization_mode != "oidc_groups" else None
-        assignments = await self._grants.assignments(groups, user_id)
+        assignments = await self._grants.assignments(groups, user_id, policy=actor.policy)
         assigned = set()
         for scope, role, owner in assignments:
             if actor.authorization_mode != "directory" and scope.type != role_scope(role):
@@ -92,8 +92,6 @@ class Authorizer:
             if owner and scope.id:
                 self._owners[scope.id] = owner
                 self._enclosing[scope] = frozenset((scope, Scope.organization(owner), PLATFORM))
-        if actor.configured_admin:
-            assigned.add((PLATFORM, Role.PLATFORM_ADMIN))
         self._roles[actor] = frozenset(assigned)
         return self._roles[actor]
 

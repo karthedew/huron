@@ -21,16 +21,13 @@ async def current_actor(request: Request, runtime: RuntimeDep) -> Actor:
         raise Unauthenticated("the request has no bearer token")
     claims = (await runtime.verifier()).verify(token.strip())
     runtime.metrics.active(claims.sub)
-    configured_admin = (
-        claims.user_id is not None and claims.user_id == runtime.settings.platform_admin_user_id
-    )
     return Actor(
         claims.sub,
         claims.name,
         frozenset(claims.groups),
         claims.user_id,
-        configured_admin,
-        runtime.settings.authorization_mode,
+        authorization_mode=runtime.settings.authorization_mode,
+        policy=runtime.settings.policy,
     )
 
 

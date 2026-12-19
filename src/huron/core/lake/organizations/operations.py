@@ -14,6 +14,7 @@ from huron.core.lake.lookups import (
     page_of,
     protect,
 )
+from huron.core.lake.organizations.configuration import current_declarations
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.organizations.models import Organization, OrganizationView
@@ -54,7 +55,7 @@ class Organizations:
         async with self._uow.transaction() as tx:
             await protect(tx)
             await Authorizer(tx.grants).require(actor, Privilege.ORGANIZATION_CREATE, PLATFORM)
-            self._declarations.require_unmanaged()
+            (await current_declarations(tx, self._declarations)).require_unmanaged()
             organization = Organization(
                 id=new_id(),
                 name=name,
@@ -73,14 +74,16 @@ class Organizations:
                 organization_id=organization.id,
                 detail={"name": name},
             )
-            return self._view(organization, 0)
+            return OrganizationView(organization, 0)
 
     async def get(self, actor: Actor, name: str) -> OrganizationView:
         """An organization the actor may see."""
-        async with self._uow.transaction() as tx:
+        async with self._uow.transaction(snapshot=True) as tx:
             authz = Authorizer(tx.grants)
             organization = await find_organization(tx, authz, actor, name)
-            return self._view(organization, await _visible_count(tx, authz, actor, organization))
+            declarations = await current_declarations(tx, self._declarations)
+            count = await _visible_count(tx, authz, actor, organization)
+            return OrganizationView(organization, count, declarations.get(name))
 
     async def list(
         self, actor: Actor, cursor: str | None = None, limit: int | None = None
@@ -88,19 +91,24 @@ class Organizations:
         """Organizations the actor may see, sorted by name."""
         size = clamp_limit(limit)
         after = cursor_value(cursor)
-        async with self._uow.transaction() as tx:
+        async with self._uow.transaction(snapshot=True) as tx:
             visible = await Authorizer(tx.grants).visibility(actor)
-            return await self._page(tx, visible, size, None if after is None else str(after))
+            declarations = await current_declarations(tx, self._declarations)
+            return await _page(
+                tx, visible, declarations, size, None if after is None else str(after)
+            )
 
     async def context(
         self, actor: Actor, limit: int
-    ) -> tuple[frozenset[tuple[Scope, Role]], Page[OrganizationView]]:
-        """Read the actor's roles and the first organization page from the same snapshot."""
+    ) -> tuple[frozenset[tuple[Scope, Role]], Page[OrganizationView], bool]:
+        """Read roles, the first organization page and managed mode from one snapshot."""
         size = clamp_limit(limit)
         async with self._uow.transaction(snapshot=True) as tx:
             authz = Authorizer(tx.grants)
             roles = await authz.roles_for(actor)
-            return roles, await self._page(tx, await authz.visibility(actor), size)
+            declarations = await current_declarations(tx, self._declarations)
+            page = await _page(tx, await authz.visibility(actor), declarations, size)
+            return roles, page, declarations.managed
 
     async def update(
         self,
@@ -115,10 +123,10 @@ class Organizations:
         async with self._uow.transaction() as tx:
             org, authz = await locked_organization(tx, actor, name, tagged=True)
             await authz.require(actor, Privilege.ORGANIZATION_UPDATE, Scope.organization(org.id))
-            self._declarations.require_undeclared(
+            (await current_declarations(tx, self._declarations)).require_undeclared(
                 name, "Change the organization in the configuration"
             )
-            view = self._view(org, await _visible_count(tx, authz, actor, org))
+            view = OrganizationView(org, await _visible_count(tx, authz, actor, org))
             if view.fingerprint() != expected:
                 raise VersionConflict(org.version)
             changed = replace(
@@ -141,14 +149,16 @@ class Organizations:
                 organization_id=org.id,
                 detail={"name": name, "fields": fields},
             )
-            return self._view(updated, view.catalog_count)
+            return OrganizationView(updated, view.catalog_count)
 
     async def delete(self, actor: Actor, name: str) -> None:
         """Delete an undeclared organization without catalogs; needs ``ORGANIZATION_DELETE``."""
         async with self._uow.transaction() as tx:
             organization, authz = await locked_organization(tx, actor, name, exclusive=True)
             await authz.require(actor, Privilege.ORGANIZATION_DELETE, PLATFORM)
-            self._declarations.require_undeclared(name, "Delete the declaration first")
+            (await current_declarations(tx, self._declarations)).require_undeclared(
+                name, "Delete the declaration first"
+            )
             count = await tx.organizations.catalog_count(organization.id)
             if count:
                 raise OrganizationNotEmpty(
@@ -170,19 +180,17 @@ class Organizations:
                 detail={"name": name},
             )
 
-    async def _page(
-        self, tx: Transaction, visible: Visibility, size: int, after: str | None = None
-    ) -> Page[OrganizationView]:
-        ids = None if visible.everything else visible.organization_ids
-        rows = await tx.organizations.list(ids, after, size + 1)
-        page = page_of(rows, size, lambda org: org.name)
-        counts = await tx.organizations.visible_catalog_counts([o.id for o in page.items], visible)
-        views = tuple(self._view(o, counts.get(o.id, 0)) for o in page.items)
-        return Page(views, page.next_cursor)
 
-    def _view(self, organization: Organization, catalog_count: int) -> OrganizationView:
-        declaration = self._declarations.get(organization.name)
-        return OrganizationView(organization, catalog_count, declaration)
+async def _page(
+    tx: Transaction,
+    visible: Visibility,
+    declarations: Declarations,
+    size: int,
+    after: str | None = None,
+) -> Page[OrganizationView]:
+    rows = await tx.organizations.visible_page(visible, after, size + 1)
+    views = [OrganizationView(org, count, declarations.get(org.name)) for org, count in rows]
+    return page_of(views, size, lambda view: view.organization.name)
 
 
 async def _visible_count(

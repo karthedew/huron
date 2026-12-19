@@ -5,6 +5,7 @@ import importlib.util
 import re
 import uuid
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
@@ -12,10 +13,10 @@ from unittest.mock import AsyncMock, Mock
 import asyncpg
 import pytest
 from alembic import command
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from huron.core.lake.audit import Action
-from huron.core.lake.bootstrap import build_lake
+from huron.core.lake.bootstrap import BOOTSTRAP_ACTOR, bootstrap, build_lake
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.errors import Forbidden
@@ -113,6 +114,93 @@ def test_upgrade_refuses_to_reparent_an_inconsistent_collection(database_url: st
         with pytest.raises(IntegrityError, match="fk_collections_catalog_parent"):
             command.upgrade(alembic_config(url), "head")
         assert asyncio.run(_read_membership(url)) == original
+
+
+@pytest.mark.parametrize("creator", [BOOTSTRAP_ACTOR, "operator"])
+def test_upgrade_retires_only_the_original_seed_and_guards_the_revision(
+    database_url: str, creator: str
+) -> None:
+    """Preserve independent grants through upgrade, rotation and a rejected downgrade."""
+    with migrated_database(with_database(database_url, "postgres"), "0007_browse_indexes") as url:
+        user = asyncio.run(_legacy_admins(url, creator))
+        config = alembic_config(url)
+        command.upgrade(config, "head")
+        asyncio.run(_rotate_legacy_admin(url))
+        with pytest.raises(DBAPIError, match="cannot downgrade an active authorization revision"):
+            command.downgrade(config, "0007_browse_indexes")
+        groups = {"independent", "replacement"}
+        if creator != BOOTSTRAP_ACTOR:
+            groups.add(PLATFORM_GROUP)
+        asyncio.run(_check_active_admins(url, user, groups))
+
+
+async def test_authorization_config_holds_one_bounded_revision(uow: PostgresStore) -> None:
+    """Check the database constraints independently of API settings validation."""
+
+    async def insert(singleton: bool, revision: int) -> None:
+        async with uow.transaction() as tx:
+            await tx.connection.execute(
+                "insert into huron.authorization_config"
+                " (singleton, revision, fingerprint, platform_admin_group, owns_group)"
+                " values ($1, $2, 'settings', '', false)",
+                singleton,
+                revision,
+            )
+
+    for singleton, revision in ((False, 1), (True, 0), (True, 9007199254740992)):
+        with pytest.raises(asyncpg.CheckViolationError):
+            await insert(singleton, revision)
+    await insert(True, 9007199254740991)
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await insert(True, 1)
+
+
+async def _legacy_admins(url: str, creator: str) -> uuid.UUID:
+    db = await asyncpg.connect(url)
+    try:
+        user = uuid.uuid4()
+        await db.execute(
+            "insert into huron.grants (id, scope_type, role, ldap_group, created_at, created_by)"
+            " values (gen_random_uuid(), 'platform', 'platform_admin', $1, now(), $2),"
+            " (gen_random_uuid(), 'platform', 'platform_admin', 'independent', now(), 'operator')",
+            PLATFORM_GROUP,
+            creator,
+        )
+        await db.execute("insert into huron.users (id,issuer,subject) values ($1,'idp','a')", user)
+        await db.execute(
+            "insert into huron.user_grants (role,user_id) values ('platform_admin',$1)", user
+        )
+        return user
+    finally:
+        await db.close()
+
+
+async def _rotate_legacy_admin(url: str) -> None:
+    store = PostgresStore(url)
+    await store.connect()
+    try:
+        async with store.transaction() as tx:
+            assert await tx.grants.configuration() is None
+        assert not (await bootstrap(store, frozen(), SETTINGS)).platform_grant
+        new = replace(SETTINGS, platform_admin_group="replacement", authorization_revision=2)
+        await bootstrap(store, frozen(), new)
+    finally:
+        await store.close()
+
+
+async def _check_active_admins(url: str, user: uuid.UUID, groups: set[str]) -> None:
+    db = await asyncpg.connect(url)
+    try:
+        assert await db.fetchval("select version_num from huron.alembic_version") == (
+            "0008_authorization_config"
+        )
+        assert await db.fetchval("select revision from huron.authorization_config") == 2
+        assert await db.fetchval("select user_id from huron.user_grants") == user
+        assert {r["ldap_group"] for r in await db.fetch("select ldap_group from huron.grants")} == (
+            groups
+        )
+    finally:
+        await db.close()
 
 
 async def _cross_catalog_record(url: str) -> tuple[uuid.UUID, uuid.UUID]:

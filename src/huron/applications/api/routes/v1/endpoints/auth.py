@@ -8,6 +8,7 @@ from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import RuntimeDep
 from huron.applications.api.routes.v1.schema.auth import ExchangeIn, ExchangeOut, RoleOut, WhoAmI
 from huron.applications.api.settings import Settings
+from huron.core.lake.organizations.configuration import current_declarations
 from huron.core.security.rbac import Actor, Authorizer, Role, Scope
 
 __all__ = ["router", "whoami_view"]
@@ -35,12 +36,15 @@ async def exchange(body: ExchangeIn, runtime: RuntimeDep) -> ExchangeOut:
 @router.get("/whoami")
 async def whoami(actor: ActorDep, runtime: RuntimeDep) -> WhoAmI:
     """The caller's account, groups and current roles."""
-    async with runtime.store.transaction() as tx:
+    async with runtime.store.transaction(snapshot=True) as tx:
         roles = await Authorizer(tx.grants).roles_for(actor)
-    return whoami_view(actor, runtime.settings, roles)
+        declarations = await current_declarations(tx, runtime.declarations)
+    return whoami_view(actor, runtime.settings, roles, managed=declarations.managed)
 
 
-def whoami_view(actor: Actor, settings: Settings, roles: frozenset[tuple[Scope, Role]]) -> WhoAmI:
+def whoami_view(
+    actor: Actor, settings: Settings, roles: frozenset[tuple[Scope, Role]], *, managed: bool
+) -> WhoAmI:
     """Render the caller's current assignments and deployment settings."""
     return WhoAmI(
         user_id=actor.user_id,
@@ -48,7 +52,7 @@ def whoami_view(actor: Actor, settings: Settings, roles: frozenset[tuple[Scope, 
         name=actor.display_name,
         groups=sorted(actor.groups),
         authorization_mode=actor.authorization_mode,
-        organizations_managed=settings.declarations.managed,
+        organizations_managed=managed,
         raw_profiles=sorted(settings.raw_profiles)
         if any(role is Role.PLATFORM_ADMIN for _, role in roles)
         else [],

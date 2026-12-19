@@ -85,6 +85,32 @@ class PostgresOrganizations:
         )
         return [Organization(**row) for row in rows]
 
+    async def visible_page(
+        self, visible: Visibility, after: str | None, limit: int
+    ) -> Sequence[tuple[Organization, int]]:
+        """Count visible catalogs only for the organizations on this page."""
+        rows = await self._db.fetch(
+            f"""select page.*, (
+                   select count(*) from huron.catalogs c where c.organization_id = page.id
+                   and ($1::uuid[] is null or page.id = any($4::uuid[]) or c.id = any($5::uuid[]))
+                ) as total
+                from (select {_COLUMNS} from huron.organizations
+                      where ($1::uuid[] is null or id = any($1))
+                      and ($2::text is null or name > $2) order by name limit $3) page
+                order by page.name""",
+            None if visible.everything else list(visible.organization_ids),
+            after,
+            limit,
+            list(visible.managed_organization_ids),
+            list(visible.catalog_ids),
+        )
+        result = []
+        for row in rows:
+            values = dict(row)
+            count = values.pop("total")
+            result.append((Organization(**values), count))
+        return result
+
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
         status = await self._db.execute(

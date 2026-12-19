@@ -62,6 +62,46 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path:
     return path
 
 
+def test_authorization_revision_uses_an_exact_integer_from_the_environment_or_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert api_settings().authorization_revision == 1
+    config(tmp_path, monkeypatch, FILE + "authorization_revision: 17\n")
+    assert api_settings().authorization_revision == 17
+    monkeypatch.setenv("HURON_AUTHORIZATION_REVISION", "9007199254740991")
+    assert api_settings().authorization_revision == 9007199254740991
+
+
+@pytest.mark.parametrize("revision", [True, -1, 0, 1.0, "1.5", 2**53])
+def test_invalid_authorization_revisions_fail_startup(revision: object) -> None:
+    with pytest.raises(ValidationError):
+        api_settings(authorization_revision=revision)
+
+
+def test_invalid_configurations_cannot_select_a_different_source_or_storage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.support.volume import profile
+
+    raw = profile(tmp_path)
+    monkeypatch.delenv(raw.reader_secret_env, raising=False)
+    with pytest.raises(ValueError, match="reader credential"):
+        raw.reader_secret()
+    with pytest.raises(ValidationError, match="valid profile name"):
+        api_settings(raw_profiles={"Bad": raw})
+    with pytest.raises(ValidationError, match="distinct volume"):
+        api_settings(raw_profiles={"first": raw, "second": raw})
+    with pytest.raises(ValidationError, match="groups_pointer requires"):
+        api_settings(groups_pointer="/roles")
+    with pytest.raises(ValidationError, match="platform_admin_group"):
+        api_settings(
+            authorization_mode="oidc_groups",
+            groups_pointer="/roles",
+            group_directory_url="",
+            platform_admin_group="",
+        )
+
+
 def test_the_file_supplies_settings_and_declares_organizations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

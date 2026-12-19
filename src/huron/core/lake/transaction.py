@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from huron.core.lake.collections.ports import CollectionStore
     from huron.core.lake.discovery import DiscoveryStore
     from huron.core.lake.namespaces.ports import NamespaceStore
+    from huron.core.lake.organizations.configuration import AuthorizationConfig
     from huron.core.lake.organizations.ports import OrganizationStore
     from huron.core.lake.schemas.ports import SchemaStore
     from huron.core.lake.storage.models import DirectoryStore
@@ -27,6 +28,18 @@ __all__ = ["GrantStore", "Transaction", "UnitOfWork"]
 
 class GrantStore(GrantReader, GrantWriter, Protocol):
     """Reads and writes grants."""
+
+    async def configuration(self) -> AuthorizationConfig | None:
+        """Return the applied authorization configuration, if any."""
+        ...
+
+    async def save_configuration(self, config: AuthorizationConfig) -> None:
+        """Accept only a later revision while holding exclusive platform authority."""
+        ...
+
+    async def platform_group_creator(self, group: str) -> str | None:
+        """Identify the source of a platform group when upgrading an existing database."""
+        ...
 
     async def remember_user(self, user_id: uuid.UUID, issuer: str, subject: str) -> None:
         """Record an account after a successful token exchange."""

@@ -105,7 +105,7 @@ async def test_platform_bootstrap_without_ldap_and_declared_group_reconciliation
         identity = (await first.client.get(WHOAMI, headers=admin)).json()
         assert identity["groups"] == [] and identity["roles"] == []
     config["platform_admin_user_id"] = identity["user_id"]
-    async with service(store=store, **config) as second:
+    async with service(store=store, authorization_revision=2, **config) as second:
         admin = await second.headers("alice")
         user = await second.headers("bob")
         account = (await second.client.get(WHOAMI, headers=user)).json()["user_id"]
@@ -122,7 +122,7 @@ async def test_platform_bootstrap_without_ldap_and_declared_group_reconciliation
         ).status_code == 204
         assert (await second.client.get(platform, headers=user)).status_code == 403
     config["organizations"] = [{"name": "helio", "groups": {"reader": ["new-group"]}}]
-    async with service(store=store, **config) as restarted:
+    async with service(store=store, authorization_revision=3, **config) as restarted:
         user = await restarted.headers("bob")
         grants = await restarted.client.get(f"{HELIO}/user-grants", headers=user)
         assert {"scope": "organization", "role": "reader", "user_id": account} in grants.json()

@@ -2,8 +2,7 @@
 # and mounted at /etc/huron/huron.yaml. Top-level keys are the API's settings
 # (src/huron/applications/api/settings.py) plus `organizations`; an unknown key fails startup.
 # HURON_* variables (the Secret) win over this file. The database URL stays in the Secret.
-# Editing this file changes the ConfigMap's name suffix, so `oc apply -k` rolls the pods, which
-# reconcile the declared organizations at startup.
+# Editing this file changes the ConfigMap's name suffix, so `oc apply -k` rolls the pods.
 store: postgres
 # Use the stable UUID of this Huron service instance.
 instance_id: replace-with-the-service-instance-uuid
@@ -12,13 +11,15 @@ audience: huron
 company_issuer: https://login.example.org/realms/company
 company_audience: huron-cli
 group_directory_url: https://groups.example.org
+# Increase for identity policy, administrator or organization changes, including rollbacks.
+authorization_revision: 1
 platform_admin_group: huron-platform-admins
 pool_size: 10
 pool_min_size: 1
 pool_acquire_timeout_seconds: 8.0
 log_level: INFO
 # The declared organizations: with this key present (even as []) the service is in managed mode
-# and reconciles these organizations at startup. Remove the key for unmanaged mode.
+# and reconciles these organizations on each new revision. Remove the key for unmanaged mode.
 # `groups` gives each organization-wide role its LDAP groups, exactly (each key optional, no other
 # key allowed): org_admin, and catalog_admin, contributor and reader, which every catalog of the
 # organization inherits. A grant on one catalog adds to them. docs/operator.md, "LDAP groups and

@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.organizations.grants import record_grant_change
 from huron.core.lake.organizations.models import Organization
-from huron.core.security.rbac import Scope
+from huron.core.security.rbac import Scope, ScopeType
+from huron.core.security.rbac.roles import role_scope
 from huron.pkg.identifiers import new_id
 
 if TYPE_CHECKING:
@@ -47,16 +48,23 @@ class Reconciliation:
 class Reconciler:
     """Creates missing declared organizations, updates their text and sets their role groups.
 
-    Each of the four organization-scope roles (Org Admin and the catalog roles its catalogs
-    inherit) is set to exactly its declared groups. The organization's name is its key: a
+    Each active organization-scope role is set to exactly its declared groups.
+    Inactive assignments stay in storage. The organization's name is its key: a
     renamed declaration is a new organization, and the old one becomes undeclared. Undeclared
     organizations are reported, never deleted. A run that finds nothing to change writes
     nothing, audit entries included.
     """
 
-    def __init__(self, clock: Clock, actor: str) -> None:
+    def __init__(self, clock: Clock, actor: str, mode: str = "directory") -> None:
         self._clock = clock
         self._actor = actor
+        self._mode = mode
+
+    async def report(self, tx: Transaction, declarations: Declarations) -> Reconciliation:
+        """List undeclared organizations on a repeated revision without applying changes."""
+        if not declarations.managed:
+            return Reconciliation()
+        return Reconciliation(undeclared=await self._undeclared(tx, declarations))
 
     async def run(self, tx: Transaction, declarations: Declarations) -> Reconciliation:
         """Reconcile inside ``tx``; nothing happens in unmanaged mode."""
@@ -141,6 +149,10 @@ class Reconciler:
         granted = await tx.grants.groups_for_scope(scope)
         changed = False
         for role, wanted in declared.groups.items():
+            if self._mode == "internal" or (
+                self._mode == "oidc_groups" and role_scope(role) is not ScopeType.ORGANIZATION
+            ):
+                continue
             if set(granted.get(role, [])) == set(wanted):
                 continue
             added, removed = await tx.grants.replace(scope, role, list(wanted), self._actor)

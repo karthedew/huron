@@ -1,8 +1,11 @@
-"""The ``grants`` table: roles granted to LDAP groups."""
+"""Active authorization settings, users and role assignments."""
 
 from __future__ import annotations
 
 from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    Boolean,
     CheckConstraint,
     Column,
     DateTime,
@@ -17,7 +20,23 @@ from sqlalchemy import (
 
 from huron.core.metastore.tables import metadata
 
-__all__ = ["grants", "user_grants", "users"]
+__all__ = ["authorization_config", "grants", "user_grants", "users"]
+
+authorization_config = Table(
+    "authorization_config",
+    metadata,
+    Column("singleton", Boolean, primary_key=True),
+    Column("revision", BigInteger, nullable=False),
+    Column("fingerprint", Text, nullable=False),
+    Column("platform_admin_group", Text, nullable=False),
+    # A configured administrator can sign in for the first time after startup.
+    Column("platform_admin_user_id", Uuid),
+    Column("policy", Text),
+    Column("declared_names", ARRAY(Text)),
+    Column("owns_group", Boolean, nullable=False),
+    CheckConstraint("singleton", name="singleton"),
+    CheckConstraint("revision between 1 and 9007199254740991", name="revision"),
+)
 
 users = Table(
     "users",

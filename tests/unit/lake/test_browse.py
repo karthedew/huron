@@ -12,7 +12,8 @@ async def test_context_retains_all_roles_beyond_the_first_visible_page(seeded: W
     org = await lake.organizations.create(PLATFORM_ADMIN, "geo")
     await lake.grants.set_organization_role(PLATFORM_ADMIN, "geo", Role.READER, READER.groups)
     cat = await lake.catalogs.get(READER, "heliophysics")
-    roles, first = await lake.organizations.context(READER, limit=1)
+    roles, first, managed = await lake.organizations.context(READER, limit=1)
+    assert not managed
     assert roles == {
         (Scope.organization(org.organization.id), Role.READER),
         (Scope.catalog(cat.catalog.id), Role.READER),

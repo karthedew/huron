@@ -75,15 +75,21 @@ At startup the service builds one runtime object (`runtime.py`). The runtime con
 and runs the bootstrap. It then composes the lake operations and makes the token checker and the
 group directory client.
 
-The bootstrap (`core/lake/bootstrap.py`) runs in one transaction under an advisory lock. Thus
-replicas that start together run it one after the other. It does these steps:
+The bootstrap (`core/lake/bootstrap.py`) takes the bootstrap and platform locks in one transaction.
+Replicas that start together take turns. The API refuses an older authorization revision.
+It also refuses different authorization settings at the current revision.
+For the first revision and each increase, the API does these steps:
 
 1. It seeds the `huron-base` schema.
-2. It seeds the configured Platform Admin group, if present.
+2. It records the revision, administrators, identity policy and declared names in `huron.authorization_config`.
+   It replaces the previous startup grant and keeps independent grants.
 3. It makes sure that a current signing key exists.
 4. It reconciles the declared organizations (see [Configuration](#configuration)).
 
-A second run with the same configuration writes nothing.
+A second run with the same revision and authorization settings writes nothing.
+Each increase adds an `authorization.change` audit entry. Failed reconciliation rolls back the entire transaction.
+Running replicas resolve the configured account and check the identity policy in the same query as the grants.
+An incompatible policy gives no roles. See [Authorization revisions](operator.md#authorization-revisions) for upgrades and rollback.
 
 The service has three packages in `core`:
 
@@ -364,12 +370,12 @@ The service also refuses to start for two organizations with the same name.
 Keep `HURON_DATABASE_URL` in the environment, from a Secret. `HURON_ORGANIZATIONS`, a JSON list,
 replaces the list of the file.
 
-An `organizations` key, also an empty list, puts the service in managed mode. At each start, the
-bootstrap makes the database agree with the list:
+An `organizations` key, also an empty list, puts the service in managed mode.
+For each new authorization revision, the bootstrap makes the database agree with the list:
 
 - It creates the declared organizations that are missing.
 - It updates a changed `display_name` or `description`.
-- It sets the groups of the four organization-wide roles to exactly the declared `groups`.
+- It sets each active organization-wide role to the declared `groups`. It keeps inactive assignments.
 
 The bootstrap never deletes an organization. An organization that the list no longer declares
 stays in the database, and the service logs a warning. In managed mode, the API refuses to create
@@ -456,6 +462,7 @@ Plan a maintenance window for the search backfill and index creation.
 | `0005_raw_directories` | Reserves raw directory paths for organizations with storage bindings. |
 | `0006_indexed_discovery` | Installs `pg_trgm` and creates the search documents, revisions, triggers and job queue. It indexes existing records. |
 | `0007_browse_indexes` | Adds indexes for namespace and collection lists and for collection identifiers within a catalog. |
+| `0008_authorization_config` | Records the current authorization revision. Blocks downgrade after the first successful startup. |
 
 ### Local development
 

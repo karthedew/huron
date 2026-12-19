@@ -7,7 +7,10 @@ import structlog.testing
 
 from huron.core.lake.organizations.declarations import UNMANAGED
 from huron.core.metastore.store import MemoryStore
-from tests.support.api import Service, service
+from huron.core.security.broker import CompanyIdentity
+from huron.pkg.errors import Conflict
+from tests.fakes.issuer import ISSUER
+from tests.support.api import USERS, Service, service
 
 DECLARED = [
     {
@@ -121,9 +124,9 @@ async def test_startup_reports_the_reconcile_as_bootstrap_events() -> None:
         await first.client.post("/api/v1/organizations", json={"name": "old"}, headers=alice)
     renamed = [{**DECLARED[0], "display_name": "Helio"}, DECLARED[1]]
     with structlog.testing.capture_logs() as captured:
-        async with service(store=store, organizations=DECLARED):
+        async with service(store=store, organizations=DECLARED, authorization_revision=2):
             pass
-        async with service(store=store, organizations=renamed):
+        async with service(store=store, organizations=renamed, authorization_revision=3):
             pass
     events = [e for e in captured if e["event"].startswith("bootstrap.")]
     undeclared = {
@@ -140,3 +143,94 @@ async def test_startup_reports_the_reconcile_as_bootstrap_events() -> None:
     ]:
         assert {"event": event, "log_level": "info", "name": name} in events
     assert [e for e in events if e["log_level"] == "warning"] == [undeclared, undeclared]
+
+
+async def test_old_replica_uses_the_current_declarations_for_views_and_edit_tags() -> None:
+    store = MemoryStore()
+    path = "/api/v1/organizations/helio"
+    async with service(store=store, organizations=DECLARED) as replica:
+        alice = await replica.headers("alice")
+        client = replica.client
+        old = await client.get(path, headers=alice)
+        async with service(store=store, authorization_revision=2) as active:
+            current = await active.client.get(path, headers=alice)
+        assert current.headers["etag"] != old.headers["etag"]
+        change = {"description": "Solar science"}
+        stale = await client.patch(
+            path, headers={**alice, "If-Match": old.headers["etag"]}, json=change
+        )
+        assert stale.status_code == 412
+        assert (await client.get(path, headers=alice)).headers["etag"] == current.headers["etag"]
+        for endpoint in ("auth/whoami", "capabilities"):
+            body = (await client.get(f"/api/v1/{endpoint}", headers=alice)).json()
+            assert not body["organizations_managed"]
+        context = (await client.get("/api/v1/context", headers=alice)).json()
+        assert not context["whoami"]["organizations_managed"]
+        assert all(not org["declared"] for org in context["organizations"]["items"])
+        changed = await client.patch(
+            path, headers={**alice, "If-Match": current.headers["etag"]}, json=change
+        )
+        assert changed.status_code == 200
+        assert not changed.json()["declared"]
+
+
+@pytest.mark.parametrize("account", [False, True], ids=["group", "user"])
+async def test_existing_replica_uses_the_current_administrator(account: bool) -> None:
+    store = MemoryStore()
+    platform = "/api/v1/platform"
+    organizations = "/api/v1/organizations"
+    old = _admin("alice", account)
+    new = _admin("bob", account)
+    async with service(store=store, **old) as replica:
+        client = replica.client
+        alice = await replica.headers("alice")
+        bob = await replica.headers("bob")
+        carol = await replica.headers("carol")
+        independent = (await client.get("/api/v1/auth/whoami", headers=carol)).json()["user_id"]
+        assert (
+            await client.put(f"{platform}/user-grants/platform_admin/{independent}", headers=alice)
+        ).status_code == 204
+        assert (await client.get(platform + "/grants", headers=alice)).status_code == 200
+        async with service(store=store, authorization_revision=2, **new):
+            pass
+        denied = await client.post(organizations, json={"name": "late"}, headers=alice)
+        assert denied.status_code == 403
+        assert (await client.get("/api/v1/auth/whoami", headers=alice)).json()["roles"] == []
+        for headers in (bob, carol):
+            assert (await client.get(platform + "/grants", headers=headers)).status_code == 200
+        if account:
+            user = (await client.get("/api/v1/auth/whoami", headers=bob)).json()["user_id"]
+            refused = await client.delete(
+                f"{platform}/user-grants/platform_admin/{user}", headers=carol
+            )
+        else:
+            refused = await client.put(
+                platform + "/grants/platform_admin",
+                json={"ldap_groups": USERS["alice"]},
+                headers=carol,
+            )
+        assert refused.status_code == 422
+        before = store.state.copy()
+        async with service(store=store, authorization_revision=2, **new):
+            pass
+        with pytest.raises(Conflict):
+            async with service(store=store, **old):
+                pytest.fail("An old revision started.")
+        assert store.state == before
+        async with service(store=store, authorization_revision=3, **old):
+            pass
+        assert (await client.get(platform + "/grants", headers=alice)).status_code == 200
+        assert (await client.get(platform + "/grants", headers=bob)).status_code == 403
+        assert (await client.get(platform + "/grants", headers=carol)).status_code == 200
+
+
+def _admin(name: str, account: bool) -> dict[str, object]:
+    if account:
+        user = CompanyIdentity(f"sub-{name}", name, name.title(), ISSUER).user_id
+        return {
+            "platform_admin_group": "",
+            "platform_admin_user_id": user,
+            "group_directory_url": "",
+            "authorization_mode": "internal",
+        }
+    return {"platform_admin_group": USERS[name][0]}

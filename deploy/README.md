@@ -52,6 +52,8 @@ The API and web use the display name **Datalake** until you change `config.datal
    For tokens with multiple audiences, include the client ID in `aud` and set `azp` to that ID.
 5. Choose your group claim and bootstrap group. Create the [secrets](#secrets-and-network-access) outside the site file.
    Back up the database before upgrading. The migration step runs `alembic upgrade head` against the existing database.
+   For the first upgrade to [authorization revisions](../docs/operator.md#authorization-revisions), stop older API replicas before migration.
+   Keep the existing administrator group for that rollout.
 
 ### Select the OIDC group claim
 
@@ -64,6 +66,7 @@ config:
   company_issuer: https://login.example.org/realms/company
   company_audience: huron-cli
   company_client_ids: [huron-web, huron-cli]
+  authorization_revision: 1
   authorization_mode: oidc_groups
   groups_pointer: /realm_access/roles
   platform_admin_group: datalake-admins
@@ -90,13 +93,16 @@ plus `organizations`. `HURON_*` environment variables win over the file. The API
 when the file has an unknown key, so a typo such as `organisations:` fails the rollout and does not
 quietly switch the declaration off. Keep the database URL in the Secret, never in the file.
 
-With an `organizations` key (even `organizations: []`) the service is in **managed mode**. At each
-start it reconciles the database to the list, under a database lock so replicas starting together
-agree:
+Increase `config.authorization_revision` for changes to administrators, identity policy, authorization mode or declared organizations.
+Include text and grant changes. Use a higher revision when restoring earlier settings.
+The API rejects stale revisions and conflicting settings at the same revision.
 
-- it creates each missing organization;
-- it updates a changed `display_name` or `description`;
-- it sets the groups for each organization-wide role to the declared list.
+With an `organizations` key (even `organizations: []`) the service is in **managed mode**.
+For each new authorization revision, the API holds a database lock while it reconciles the list.
+
+- It creates each missing organization.
+- It updates a changed `display_name` or `description`.
+- It sets the groups for each active organization-wide role to the declared list.
 
 Directory mode supports all four organization-wide roles.
 With OIDC groups, assign `catalog_admin` on individual catalogs. Internal mode uses account grants.
@@ -132,7 +138,8 @@ An older API pod can return 404 to the new web during a simultaneous rollout.
 2. Wait for all API pods to update. For the example deployment, run `oc rollout status deployment/huron`.
    Check `/readyz` and make an authenticated request to `/api/v1/context` through the API Service.
 3. Apply the new chart and values or the remaining Kustomize resources. Check web login, catalog navigation and suggestions.
-   If you must roll back, restore the previous web version and probes before reverting the API.
+   Restore the previous web version and probes first if you must roll back.
+   Use an API version that enforces [authorization revisions](../docs/operator.md#authorization-revisions).
 
 ## With Helm
 

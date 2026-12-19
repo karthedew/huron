@@ -145,6 +145,7 @@
       "required": [
         "datalake_name",
         "instance_id",
+        "authorization_revision",
         "pool_size",
         "pool_min_size",
         "pool_acquire_timeout_seconds"
@@ -309,6 +310,13 @@
         "statement_cache_size": {
           "type": "integer",
           "minimum": 0
+        },
+        "authorization_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "default": 1,
+          "description": "Increase this revision for identity policy, administrator or organization changes, including rollbacks."
         },
         "authorization_mode": {
           "enum": [
