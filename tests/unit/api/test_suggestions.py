@@ -45,3 +45,25 @@ async def test_suggestions_bound_input_and_recheck_access(seeded_api: Service) -
         headers=await seeded_api.headers("carol"),
     )
     assert (await client.get(url, params=params, headers=reader)).status_code == 404
+
+
+async def test_parent_cancellation_propagates_when_the_caller_is_connected(
+    seeded_api: Service,
+) -> None:
+    waiting = asyncio.Event()
+
+    async def connected() -> Message:
+        waiting.set()
+        await asyncio.Event().wait()
+        return {"type": "http.disconnect"}
+
+    request = Request({"type": "http"}, receive=connected)
+    runtime = seeded_api.runtime
+    async with runtime.store.transaction(), asyncio.timeout(2):
+        task = asyncio.create_task(
+            suggestions(request, "helio", actor("erin", "helio-readers"), runtime.lake, "sol")
+        )
+        await waiting.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task

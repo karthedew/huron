@@ -20,6 +20,7 @@ class Query:
     labels: tuple[tuple[str, str], ...] = ()
     drafts: bool = False
     schema_id: uuid.UUID | None = None
+    facets: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +46,8 @@ class Candidate:
     description: str = ""
     state: str = ""
     keywords: str = ""
+    asset_kind: str | None = None
+    level: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +62,8 @@ class Hit:
     excerpt: str
     state: str
     reason: str
+    asset_kind: str | None = None
+    level: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,3 +74,4 @@ class Results:
     next_cursor: str | None
     suggestion: str | None
     drafts_allowed: bool
+    facets: tuple[tuple[str, int], ...] = ()

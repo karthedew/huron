@@ -11,6 +11,7 @@
 	import SchemaTable from '$design/components/SchemaTable.svelte';
 	import SchemaVersionLink from '$design/components/SchemaVersionLink.svelte';
 	import SectionNav from '$design/components/SectionNav.svelte';
+	import { resultHref, resultLabel } from '$lib/discovery';
 	import { capabilities } from '$lib/capabilities';
 	import { identifierInCatalog } from '$lib/explorer';
 	import { formatTimestamp, timestampAttribute } from '$lib/format';
@@ -158,8 +159,8 @@
 	{#if data.view === 'uses'}
 		<h2 class="m-0 border-0 p-0 text-base">Used by</h2>
 		<p class="my-3 text-sm wrap-anywhere text-app-muted">
-			Only direct assignments to {data.entry.name} v{data.entry.version} appear here. Publishing a new
-			version leaves these assignments unchanged.
+			These records use {data.entry.name} v{data.entry.version} directly or through a field mapping. Publishing
+			a new version leaves them unchanged.
 		</p>
 		{#if data.entry.organizationId === null && data.choices.length}
 			<form
@@ -188,11 +189,15 @@
 			</form>
 		{/if}
 		{#if data.uses && data.scope}
-			{#each ['catalog', 'collection'] as kind (kind)}
+			{#each ['catalog', 'collection', 'asset'] as kind (kind)}
 				{@const hits = data.uses.items.filter((h) => h.kind === kind)}
 				{#if hits.length}
 					<h3 class="mt-6 text-sm">
-						{kind === 'catalog' ? 'Catalog assignments' : 'Collection pins'}
+						{kind === 'catalog'
+							? 'Catalog assignments'
+							: kind === 'asset'
+								? 'Asset descriptions'
+								: 'Collection pins'}
 					</h3>
 					<ul class="m-0 list-none divide-y divide-app-line p-0">
 						{#each hits as hit (hit.id)}
@@ -207,8 +212,10 @@
 									{#if capabilities( data.roles, { organizationId: usageOwner?.id, catalogId: hit.id } ).administerCatalog}
 										<ManageLink task="assign" catalog={hit.catalog} label="Change assignment" />
 									{/if}
-								{:else}
-									<a
+								{:else if kind === 'asset'}<a
+										class="font-mono wrap-anywhere"
+										href={resultHref(hit, data.scope)}>{hit.path}</a
+									><span class="wrap-anywhere text-app-muted">{resultLabel(hit)}</span>{:else}<a
 										class="font-mono wrap-anywhere"
 										href={resolve(
 											'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/schema',

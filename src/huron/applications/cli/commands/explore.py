@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 
@@ -16,6 +16,7 @@ from huron.applications.cli.commands.common import (
     show_list,
     table_mode,
 )
+from huron.applications.cli.errors import CliError
 from huron.applications.cli.output import Column
 from huron.applications.cli.tree import build_tree, render_tree
 
@@ -88,15 +89,15 @@ def find(
         str, typer.Option("--org", help="Search every visible catalog in the organization.")
     ],
     kind: Annotated[
-        str | None,
-        typer.Option("--type", help="Limit to catalog, namespace, collection or schema."),
+        Literal["catalog", "namespace", "collection", "schema", "asset"] | None,
+        typer.Option("--type", help="Limit the search to one kind of resource."),
     ] = None,
     catalog: Annotated[
         str | None, typer.Option("--catalog", help="Limit the search to one catalog.")
     ] = None,
     label: Annotated[
         list[str] | None,
-        typer.Option("--label", "-l", help="Require a collection label as key=value."),
+        typer.Option("--label", "-l", help="Require a label as key=value."),
     ] = None,
     drafts: Annotated[
         bool, typer.Option("--drafts", help="Include drafts that you can edit.")
@@ -104,11 +105,14 @@ def find(
     schema_id: Annotated[
         str | None,
         typer.Option(
-            help="Find catalog assignments and explicit collection pins for this schema ID."
+            help="Find catalogs, collection pins and asset descriptions that use this schema ID."
         ),
     ] = None,
+    facets: Annotated[
+        bool, typer.Option("--facets", help="Show visible match counts by resource kind.")
+    ] = False,
 ) -> None:
-    """Find catalogs, namespaces, collections and schemas by ranked relevance."""
+    """Find catalogs, namespaces, collections, schemas and asset descriptions by relevance."""
     params: dict[str, object] = {"org": organization, "q": text, "drafts": drafts}
     if schema_id:
         params["schema_id"] = schema_id
@@ -118,10 +122,24 @@ def find(
         params["label"] = label
     if catalog:
         params["catalog"] = catalog
+    if facets:
+        page = api(ctx).get("/api/v1/search", params={**params, "facets": True, "limit": 1})
+        if not isinstance(page.get("facets"), dict):
+            raise CliError("the server did not return match counts")
+        show(ctx, page["facets"])
+        return
+    hits = list(api(ctx).pages("/api/v1/search", params))
     columns = [
         Column("KIND", lambda h: h["kind"]),
         Column("PATH", lambda h: h["path"]),
         Column("TITLE", lambda h: h["title"]),
         Column("MATCH", lambda h: h["reason"]),
     ]
-    show_list(ctx, api(ctx).pages("/api/v1/search", params), columns)
+    if any(hit["kind"] == "asset" for hit in hits):
+        columns.extend(
+            [
+                Column("ASSET KIND", lambda h: h.get("asset_kind")),
+                Column("LEVEL", lambda h: h.get("level")),
+            ]
+        )
+    show_list(ctx, hits, columns)

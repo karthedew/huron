@@ -172,7 +172,7 @@ describe('a schema version', () => {
 				suggestion: null
 			}
 		});
-		expect(screen.getByText(/Only direct assignments to space-weather v2/)).toBeVisible();
+		expect(screen.getByText(/These records use space-weather v2/)).toBeVisible();
 		expect(screen.getByRole('link', { name: 'heliophysics' })).toHaveAttribute(
 			'href',
 			'/catalogs/heliophysics/schema'
@@ -198,4 +198,21 @@ describe('a schema version', () => {
 		);
 		expect(screen.queryByRole('link', { name: 'Change assignment' })).toBeNull();
 	});
+});
+it('links immutable asset descriptions using this schema through a mapping', () => {
+	const hit = {
+		catalog: 'sun',
+		path: 'sun.fields.wind',
+		id: NEWEST,
+		kind: 'asset',
+		asset_kind: 'icechunk',
+		level: 'Raw',
+		title: '',
+		excerpt: '',
+		reason: '',
+		state: ''
+	};
+	show({ uses: { items: [hit], next_cursor: null, drafts_allowed: false, suggestion: null } });
+	expect(screen.getByRole('link', { name: hit.path })).toHaveAttribute('href', '/assets/' + NEWEST);
+	expect(screen.getByText('Icechunk · Raw')).toBeVisible();
 });

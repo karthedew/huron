@@ -1,9 +1,11 @@
-"""One durable, renewable unit of embedding work per published collection."""
+"""Recover lexical projections separately from published collection embeddings."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from huron.core.metastore.postgres import lock_key
 
 if TYPE_CHECKING:
     import uuid
@@ -46,22 +48,115 @@ class IndexQueue:
 
     async def complete(self, job: Job, model: str, vector: tuple[float, ...]) -> bool:
         """Install a compatible result once. A stale, removed or superseded job does nothing."""
-        row = await self._db.fetchrow(
-            _COMPLETE, job.id, job.version, job.lease, model, list(vector)
-        )
+        async with self._db.transaction():
+            await self._lock_catalogs("collection", [job.id])
+            row = await self._db.fetchrow(
+                _COMPLETE, job.id, job.version, job.lease, model, list(vector)
+            )
         return row is not None
 
-    async def reindex(self, batch_size: int = 500) -> int:
-        """Invalidate leases and requeue all published rows in independent small batches."""
+    async def rebuild(self, batch_size: int = 500) -> int:
+        """Reproject all current descriptions and collections, including drafts, in PostgreSQL."""
         if not 1 <= batch_size <= 10000:
             raise ValueError("choose a batch size between 1 and 10000")
-        after = None
         count = 0
-        while batch := await self._db.fetch(_REINDEX, after, batch_size):
-            count += len(batch)
-            after = batch[-1]["id"]
+        for kind in ("asset", "collection"):
+            after = None
+            while batch := await self._db.fetch(_BATCH.format(kind=kind), after, batch_size):
+                ids = [row["id"] for row in batch]
+                async with self._db.transaction():
+                    await self._lock_catalogs(kind, ids)
+                    # Order this repair with the independent source invalidator.
+                    await self._db.execute(_LOCK, kind, ids)
+                    await self._project(kind, ids)
+                count += len(ids)
+                after = ids[-1]
         return count
 
+    async def repair(self) -> bool:
+        """Repair one batch of missed lexical writes without contacting the model."""
+        for kind in ("asset", "collection"):
+            rows = await self._db.fetch(
+                "select id from huron.search_pending where kind=$1 order by id limit 500", kind
+            )
+            if rows:
+                return await self._repair(kind, [row["id"] for row in rows])
+        return False
+
+    async def reindex(self, batch_size: int = 500) -> int:
+        """Rebuild lexical rows, invalidate leases and return the number of embedding jobs."""
+        await self.rebuild(batch_size)
+        after = None
+        count = 0
+        while batch := await self._db.fetch(_PUBLISHED, after, batch_size):
+            ids = [row["id"] for row in batch]
+            async with self._db.transaction():
+                await self._lock_catalogs("collection", ids)
+                count += len(await self._db.fetch(_REINDEX, ids))
+            after = ids[-1]
+        return count
+
+    async def _lock_catalogs(self, kind: str, ids: list[uuid.UUID]) -> None:
+        # A schema edit can hold the catalog's revision while visiting the next
+        # collection. Take the same catalog locks, in UUID order, before any
+        # row locks. Include the old catalog for orphaned projections.
+        owners = await self._db.fetch(
+            f"select catalog_id from huron.{kind}s where id=any($1::uuid[]) "
+            "union select catalog_id from huron.search_documents "
+            "where kind=$2 and id=any($1::uuid[]) and catalog_id is not null order by 1",
+            ids,
+            kind,
+        )
+        await self._db.executemany(
+            "select pg_advisory_xact_lock($1)",
+            [(lock_key("catalog", row["catalog_id"]),) for row in owners],
+        )
+
+    async def _repair(self, kind: str, ids: list[uuid.UUID]) -> bool:
+        async with self._db.transaction():
+            await self._lock_catalogs(kind, ids)
+            remaining = await self._db.fetch(
+                "select id from huron.search_pending where kind=$1 and id=any($2::uuid[]) "
+                "order by id for update skip locked",
+                kind,
+                ids,
+            )
+            if remaining:
+                await self._project(kind, [row["id"] for row in remaining])
+            return bool(remaining)
+
+    async def _project(self, kind: str, ids: list[uuid.UUID]) -> None:
+        await self._db.execute(
+            "delete from huron.search_documents where kind=$1 and id=any($2::uuid[])", kind, ids
+        )
+        await self._db.execute(
+            f"insert into huron.search_documents select * from huron.{kind}_projection "
+            "where id=any($1::uuid[])",
+            ids,
+        )
+        await self._db.execute(
+            "delete from huron.search_pending where kind=$1 and id=any($2::uuid[])", kind, ids
+        )
+
+
+# Include pending deletions and orphaned rows after an offline restore. Bound each
+# arm so a small batch never sorts the full catalog.
+_BATCH = """
+    (select id from huron.{kind}s where ($1::uuid is null or id>$1)
+      order by id limit $2)
+    union
+    (select id from huron.search_pending where kind='{kind}' and ($1::uuid is null or id>$1)
+      order by id limit $2)
+    union
+    (select id from huron.search_documents where kind='{kind}' and ($1::uuid is null or id>$1)
+      order by id limit $2)
+    order by id limit $2
+"""
+_LOCK = """
+    insert into huron.search_pending(kind,id)
+    select $1,id from unnest($2::uuid[]) id order by id
+    on conflict (kind,id) do update set id=excluded.id
+"""
 
 # No document, label list, grants or arbitrary JSON leaves PostgreSQL. Even within
 # the allowlist, accept primitive strings only and bound every field before transport.
@@ -102,11 +197,15 @@ _COMPLETE = """
     returning owner
 """
 
+_PUBLISHED = """
+    select id from huron.collections where ($1::uuid is null or id>$1) and state<>'draft'
+    order by id limit $2
+"""
 _REINDEX = """
     with batch as (
       select c.id,c.catalog_id,c.version from huron.collections c
-      where ($1::uuid is null or c.id>$1) and c.state<>'draft'
-      order by c.id limit $2 for update
+      where c.id=any($1::uuid[]) and c.state<>'draft'
+      order by c.id for update
     ), queued as (
       insert into huron.search_jobs(id,version,queued_at,next_attempt)
       select id,version,now(),now() from batch

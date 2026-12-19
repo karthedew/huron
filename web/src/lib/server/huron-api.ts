@@ -3,7 +3,7 @@ import type { ExchangeOut } from '$api/openapi';
 import { ORGANIZATION_LIMIT } from '$lib/organizations';
 import { exactJson } from '$lib/json';
 import type { BrowseSort } from '$lib/browse-sort';
-import { ROLES, ROLE_SCOPES } from '$api/types';
+import { DISCOVERY_KINDS, ROLES, ROLE_SCOPES } from '$api/types';
 import type {
 	BrowseKind,
 	CollectionAssetIn,
@@ -52,6 +52,7 @@ import {
 	DecodeError,
 	JsonFields,
 	asArray,
+	asNullable,
 	asObject,
 	asOneOf,
 	isJsonObject,
@@ -375,6 +376,7 @@ export class HuronApi {
 			kind = '',
 			catalog = '',
 			drafts = false,
+			facets = false,
 			schemaId = '',
 			labels = [],
 			...page
@@ -382,6 +384,7 @@ export class HuronApi {
 			kind?: string;
 			catalog?: string;
 			schemaId?: string;
+			facets?: boolean;
 			drafts?: boolean;
 			labels?: string[];
 		} = {},
@@ -396,6 +399,7 @@ export class HuronApi {
 		if (catalog) query.push(['catalog', catalog]);
 		if (drafts) query.push(['drafts', 'true']);
 		for (const label of labels) query.push(['label', label]);
+		if (facets) query.push(['facets', 'true']);
 		return this.#get(['search'], [...query, ...pageQuery(page)], discovery, options);
 	}
 
@@ -1277,7 +1281,12 @@ const match: Decoder<DiscoveryHit> = (value, path) => {
 	return {
 		id: f.string('id'),
 		catalog: f.string('catalog'),
-		kind: f.get('kind', asOneOf(['catalog', 'namespace', 'collection', 'schema'] as const)),
+		kind: f.get('kind', asOneOf(DISCOVERY_KINDS)),
+		asset_kind: f.get(
+			'asset_kind',
+			asNullable(asOneOf(['collection', 'icechunk', 'iceberg'] as const))
+		),
+		level: f.nullableString('level'),
 		path: f.string('path'),
 		title: f.string('title'),
 		excerpt: f.string('excerpt'),
@@ -1285,13 +1294,24 @@ const match: Decoder<DiscoveryHit> = (value, path) => {
 		state: f.string('state')
 	};
 };
+// Only API-defined counts cross the page boundary. Hidden and absent kinds stay absent.
+const visibleCounts: Decoder<Record<string, number>> = (value, path) => {
+	const f = new JsonFields(value, path);
+	const counts: Record<string, number> = {};
+	for (const key of DISCOVERY_KINDS) {
+		const count = f.nullableInteger(key);
+		if (count !== null && count > 0) counts[key] = count;
+	}
+	return counts;
+};
 const discovery: Decoder<Discovery> = (value, path) => {
 	const f = new JsonFields(value, path);
 	return {
 		items: f.get('items', asArray(match)),
 		suggestion: f.nullableString('suggestion'),
 		next_cursor: f.nullableString('next_cursor'),
-		drafts_allowed: f.boolean('drafts_allowed')
+		drafts_allowed: f.boolean('drafts_allowed'),
+		facets: f.get('facets', asNullable(visibleCounts))
 	};
 };
 const deployment: Decoder<Deployment> = (value, path) => {

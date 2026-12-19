@@ -32,13 +32,14 @@ async def search(
     label: Annotated[list[str] | None, Query(max_length=10)] = None,
     drafts: bool = False,
     schema_id: UUID | None = None,
+    facets: bool = False,
     cursor: Cursor = None,
     limit: Annotated[int, Query(ge=1, le=25)] = 25,
 ) -> DiscoveryOut:
-    """Find visible catalogs, namespaces, collections and schema versions in one organization."""
-    query = DiscoveryQuery(org, q, catalog, kind, _labels(label or []), drafts, schema_id)
+    """Find visible records in one organization. Optionally count matches by kind."""
+    query = DiscoveryQuery(org, q, catalog, kind, _labels(label or []), drafts, schema_id, facets)
     page = await lake.discovery.search(actor, query, cursor, limit)
-    return _response(page)
+    return _response(page, facets)
 
 
 @router.get("/search/suggestions")
@@ -70,12 +71,13 @@ async def suggestions(
         await asyncio.gather(watch, return_exceptions=True)
 
 
-def _response(page: Results) -> DiscoveryOut:
+def _response(page: Results, facets: bool = False) -> DiscoveryOut:
     return DiscoveryOut(
         items=[MatchOut.model_validate(hit, from_attributes=True) for hit in page.items],
         suggestion=page.suggestion,
         next_cursor=page.next_cursor,
         drafts_allowed=page.drafts_allowed,
+        facets=dict(page.facets) if facets else None,
     )
 
 

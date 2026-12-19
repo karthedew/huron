@@ -276,6 +276,9 @@ class PolarisStack:
                     huron.directories,huron.search_revisions,huron.signing_keys to huron_runtime;
                 grant select,insert,delete on huron.grants,huron.user_grants,
                     huron.search_documents to huron_runtime;
+                grant select on huron.asset_search,huron.collection_search,
+                    huron.asset_projection,huron.collection_projection to huron_runtime;
+                grant select,insert,update,delete on huron.search_pending to huron_runtime;
                 grant select,insert,update,delete on huron.organizations,huron.catalogs,
                     huron.namespaces,huron.collections,huron.search_jobs to huron_runtime;
 

@@ -4,7 +4,9 @@
 	import CatalogSearch from '$design/components/CatalogSearch.svelte';
 	import OrganizationSearch from '$design/components/OrganizationSearch.svelte';
 	import NoOrganizations from '$design/components/NoOrganizations.svelte';
-	import { resultHref } from '$lib/discovery';
+	import { DISCOVERY_KINDS } from '$api/types';
+	import { formatCount } from '$lib/format';
+	import { resultHref, resultLabel } from '$lib/discovery';
 	import SearchForm from '$design/components/SearchForm.svelte';
 	import Highlighted from '$design/components/Highlighted.svelte';
 	import ObjectIcon from '$design/components/ObjectIcon.svelte';
@@ -15,11 +17,18 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	function href(search: Search) {
+	const labels = {
+		catalog: 'Catalogs',
+		namespace: 'Namespaces',
+		collection: 'Collections',
+		schema: 'Schemas',
+		asset: 'Assets'
+	};
+	function href(search: Search, kind?: string) {
 		const params = searchParams(search);
 		if (data.ranked) {
 			params.set('organization', data.ranked.scope.organization);
-			params.set('type', data.ranked.type);
+			params.set('type', kind ?? data.ranked.type);
 			if (data.ranked.scope.catalog) params.set('catalog', data.ranked.scope.catalog);
 			if (data.ranked.drafts) params.set('drafts', '1');
 		}
@@ -69,6 +78,25 @@
 								>{ranked.search.q ? 'Sorted by relevance' : 'Sorted by path'}</span
 							>
 						</div>
+						{#if ranked.results.facets && Object.keys(ranked.results.facets).length}
+							<nav aria-label="Result types" class="mb-4 flex flex-wrap gap-2 text-sm">
+								{#if ranked.type !== 'all'}<a
+										class="action"
+										href={href({ ...ranked.search, cursor: null }, 'all')}>All types</a
+									>{/if}
+								{#each DISCOVERY_KINDS as kind (kind)}
+									{@const count = ranked.results.facets[kind]}
+									{#if count > 0}
+										<a
+											class={['action', kind === ranked.type && 'action-primary']}
+											aria-current={ranked.type === kind ? 'true' : undefined}
+											href={href({ ...ranked.search, cursor: null }, kind)}
+											>{labels[kind]} <span class="tabular-nums">{formatCount(count)}</span></a
+										>
+									{/if}
+								{/each}
+							</nav>
+						{/if}
 						{#if !ranked.results.items.length}
 							<p>No matching objects in this organization.</p>
 							{#if ranked.results.suggestion}<p>
@@ -94,8 +122,10 @@
 													><Highlighted text={hit.title || hit.path} q={ranked.search.q} /></a
 												>
 												<span
-													class="rounded-md bg-app-sidebar px-2 py-0.5 text-xs text-app-muted capitalize"
-													>{hit.kind}{hit.state ? ' · ' + hit.state : ''}</span
+													class={[
+														'min-w-0 wrap-anywhere rounded-md bg-app-sidebar px-2 py-0.5 text-xs text-app-muted',
+														hit.kind !== 'asset' && 'capitalize'
+													]}>{resultLabel(hit)}</span
 												>
 												<span class="ml-auto text-xs text-app-muted">{hit.reason}</span>
 											</div>

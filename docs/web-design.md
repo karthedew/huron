@@ -115,6 +115,13 @@ Both use the same API search. Include at most five quick matches. Discard supers
 Keep the search field usable without scripts. Construct local links from the result type and identifier.
 Limit result titles to 200 characters and excerpts to 300. Keep draft access specific to each catalog.
 
+**Accepted amendment (2026-12-19, asset search).** Include asset descriptions in ranked search and quick matches.
+Show the asset kind and processing level. Link to the description by UUID.
+The schema page also lists visible descriptions that use a mapping for that schema version.
+Use `facets=true` on the ranked results page. Show positive counts by result type across all pages of the filtered search.
+When the type changes, preserve the other filters and start on the first page.
+Keep exact collection search and its links unchanged.
+
 ## 3. Architecture
 
 Backend-for-frontend: the browser talks only to the SvelteKit server; the SvelteKit server holds

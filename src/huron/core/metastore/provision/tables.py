@@ -61,6 +61,7 @@ provision_requests = Table(
         "state in ('pending','dispatched','blocked','applied','cancelled')", name="state"
     ),
     CheckConstraint("observed in ('unknown','missing','conflict','matched')", name="observed"),
+    Index(None, "namespace_id", "id"),
     Index(
         "uq_provision_requests_target",
         "namespace_id",

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { DISCOVERY_KINDS } from '$api/types';
 	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -59,8 +60,7 @@
 			const params = searchParams(keptSearch);
 			params.set('organization', organization.name);
 			const type = page.url.searchParams.get('type') || 'all';
-			if (type && ['all', 'namespace', 'catalog', 'collection', 'schema'].includes(type))
-				params.set('type', type);
+			if (type && ['all', ...DISCOVERY_KINDS].includes(type)) params.set('type', type);
 			if (page.url.searchParams.get('drafts') === '1') params.set('drafts', '1');
 			if (type === 'collection' && page.url.searchParams.get('match') === 'exact')
 				params.set('match', 'exact');

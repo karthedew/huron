@@ -6,9 +6,14 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from huron.core.lake.discovery import Query
 from huron.core.security.broker.company import CompanyIdentity
+from huron.pkg.errors import Invalid
+from huron.pkg.paging import encode_cursor
 from tests.fakes.issuer import ISSUER
 from tests.support.api import PLATFORM_GROUP, Service, service, settings
+from tests.support.discovery import survey, withdraw
+from tests.support.lake import PLATFORM_ADMIN
 from tests.support.volume import profile
 
 GROUP_MODE = {
@@ -292,3 +297,70 @@ async def test_only_platform_publishers_can_preview_platform_versions(seeded_api
     assert preview["catalogs"] == 1
     assert (await api.post(path, headers=admin, json=proposal)).status_code == 201
     assert (await api.post(path, headers=admin, json=proposal)).status_code == 412
+
+
+async def test_discovery_rechecks_both_catalogs_drafts_facets_and_suggestions() -> None:
+    async with service(polaris_enabled=True) as api:
+        await api.headers("alice")
+        reader = await api.headers("erin")
+        lake = api.runtime.lake
+        data = await survey(lake)
+        url = "/api/v1/search?org=earth&facets=true&drafts=true&q=flight&limit=2"
+        first = (await api.client.get(url, headers=reader)).json()
+        assert first["facets"] == {"asset": 4, "collection": 2}
+        token = first["next_cursor"]
+        edge = f"/api/v1/relationships/{data.edge}"
+        assert (await api.client.get(edge, headers=reader)).status_code == 200
+        suggest = "/api/v1/search/suggestions?org=earth&q=aard"
+        assert (await api.client.get(suggest, headers=reader)).json()["items"][0]["id"] == str(
+            data.summary.id
+        )
+        await withdraw(lake)
+        assert (await api.client.get(edge, headers=reader)).status_code == 404
+        assert (await api.client.get(url + "&cursor=" + token, headers=reader)).status_code == 400
+        assert not (await api.client.get(suggest, headers=reader)).json()["items"]
+        fresh = (await api.client.get(url, headers=reader)).json()
+        assert len(fresh["items"]) == 2 and fresh["facets"] == {"asset": 3, "collection": 1}
+        assert (
+            await api.client.get(url + "&type=asset&label=site=missing", headers=reader)
+        ).json()["items"] == []
+        assets = (await api.client.get(url + "&type=asset&label=site=loft", headers=reader)).json()
+        assert assets["facets"] == {"asset": 2}
+        assert {(row["asset_kind"], row["level"]) for row in assets["items"]} == {
+            ("icechunk", "original"),
+            ("icechunk", "calibrated"),
+        }
+        fields = "/api/v1/search?org=earth&type=asset&q=infrared"
+        assert len((await api.client.get(fields, headers=reader)).json()["items"]) == 3
+        unrelated = await api.client.get(f"{fields}&schema_id={uuid.uuid4()}", headers=reader)
+        assert unrelated.status_code == 200 and not unrelated.json()["items"]
+        link = await lake.bindings.get(PLATFORM_ADMIN, "north", "lab")
+        await lake.bindings.unlink(PLATFORM_ADMIN, "north", link.fingerprint(), "lab")
+        only = (await api.client.get(fields, headers=reader)).json()
+        assert [row["id"] for row in only["items"]] == [str(data.original.id)]
+        await lake.collections.delete(
+            PLATFORM_ADMIN, uuid.UUID(data.original.reference), data.original.revision
+        )
+        assert not (await api.client.get(fields, headers=reader)).json()["items"]
+
+
+async def test_discovery_rejects_malformed_and_cross_organization_filters(
+    seeded_api: Service,
+) -> None:
+    lake = seeded_api.runtime.lake
+    for query in [Query("helio", "invalid\0value"), Query("helio", "w" * 201)]:
+        with pytest.raises(Invalid):
+            await lake.discovery.search(PLATFORM_ADMIN, query)
+    await lake.organizations.create(PLATFORM_ADMIN, "elsewhere")
+    with pytest.raises(Invalid):
+        await lake.discovery.search(PLATFORM_ADMIN, Query("elsewhere", catalog="heliophysics"))
+    admin = await seeded_api.headers("alice")
+    path = "/api/v1/search?org=helio"
+    broken = encode_cursor(["wrong", False, "x", "collection", "id"])
+    assert (
+        await seeded_api.client.get(path + "&cursor=" + broken, headers=admin)
+    ).status_code == 400
+    for param in ("q=!!!", "schema_id=" + str(uuid.uuid4())):
+        assert (await seeded_api.client.get(path + "&" + param, headers=admin)).json()[
+            "items"
+        ] == []

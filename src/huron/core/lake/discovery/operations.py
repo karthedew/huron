@@ -57,8 +57,8 @@ def _validate(query: Query, limit: int) -> None:
     if any("\0" in t for t in (query.organization, query.text, query.catalog or "")):
         raise Invalid("remove null characters from the search")
     _validate_labels(query)
-    if query.kind not in {None, "catalog", "namespace", "collection", "schema"}:
-        raise Invalid("choose catalog, namespace, collection or schema")
+    if query.kind not in {None, "catalog", "namespace", "collection", "schema", "asset"}:
+        raise Invalid("choose catalog, namespace, collection, schema or asset")
 
 
 def _validate_labels(query: Query) -> None:

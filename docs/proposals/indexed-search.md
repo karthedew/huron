@@ -11,8 +11,16 @@ The API resolves the caller's current grants and searches the index in one read-
 The scope includes an organization, permitted catalog IDs and the subset where the caller can see drafts.
 Organization-wide and platform roles can cover all catalogs in the selected organization.
 SQL applies these restrictions, object type, schema usage and exact label filters before ranking or spelling correction.
-A label filter selects collections. A catalog filter excludes schema records.
-A schema usage filter finds objects that reference that schema version.
+A label filter selects collections and local asset descriptions. A catalog filter excludes schema records.
+A schema usage filter includes descriptions whose mapping uses that version.
+Use `type=asset` to select descriptions. Each hit includes the asset ID, `asset_kind` and `level`.
+The search includes top-level text fields, keyword strings, label values and the local reference.
+A collection description requires a current settled source. Native descriptions require the original namespace binding revision.
+Relationship reads check both endpoints separately.
+
+Use `facets=true` for counts by kind across the entire filtered result, before paging.
+The server omits kinds without visible matches. Counting adds a query in the same database snapshot.
+Changing a grant or reverting a matching field can invalidate an earlier cursor.
 
 ### Matching and pages
 
@@ -63,13 +71,25 @@ The API caches neither result pages nor permissions.
 3. Make `pg_trgm` available in the database. Revision `0006_indexed_discovery` creates the extension if necessary.
    A database administrator can install it first if the migration role lacks that permission.
 4. Stop writers and apply the normal Alembic upgrade.
-   The migration installs triggers before it copies existing records in one transaction.
-   It holds write locks through index creation and analysis. A failure rolls the transaction back.
+   Revision `0006_indexed_discovery` installs triggers before it copies existing records.
+   Revision `0012_asset_search` locks the source tables against writes and copies existing records before it installs the new triggers.
+   A failure rolls the transaction back.
 5. Check that the projection counts by kind match the source tables.
+   Compare asset documents with `huron.asset_projection` after migration or rebuild.
+   The `huron.assets` table can retain historical records after parent deletion.
    Check that each active or incomplete collection has one job with the same version.
    Start the API and verify a path, a label, a denied catalog and a draft as different users.
 
-Keep triggers active on all writes. Use the application for updates.
+Revision `0012_asset_search` adds the asset and collection projections.
+Grant the runtime and indexer read access to `huron.asset_search`, `huron.collection_search`, `huron.asset_projection` and `huron.collection_projection`.
+The indexer also needs `SELECT` on `huron.assets` to identify the catalogs to lock.
+Permit reads, inserts, updates and deletes on `huron.search_pending`. Preserve the existing grants on search tables.
+Keep all triggers active on writes. Use the application for updates.
+Independent invalidation triggers mark changed IDs before projection. Only a successful projection or repair can clear those IDs.
+A query replaces each pending row with its current source before filtering, ranking and counting.
+This includes a newly matching record that has no index row.
+If you bypass invalidation or truncate a table, stop searches and restore a verified backup.
+Check source and projection consistency before reopening traffic. A rebuild alone cannot certify that recovery.
 Do not truncate source tables or modify the projections directly.
 The API database role needs access to the projection tables and trigger functions.
 After a bulk import, run `ANALYZE huron.search_documents` and `ANALYZE huron.search_jobs`.
@@ -77,8 +97,9 @@ Monitor autovacuum and index growth. Concurrent changes in one catalog share a r
 Measure write latency under the expected import load.
 
 To roll back the schema, stop the API and workers and reverse later migrations first.
-The downgrade to `0005_raw_directories` removes triggers, derived data and pending jobs.
-It leaves source records and database extensions intact.
+A downgrade from `0012_asset_search` to `0011_provision_requests` restores collection indexing and removes the asset projection.
+Keep the API and worker versions compatible with the database revision.
+Earlier migrations can have their own rollback restrictions.
 A later upgrade rebuilds derived data.
 
 ## Optional semantic search
@@ -152,8 +173,11 @@ Run the following command once, then start the new workers.
 python -m huron.applications.indexer --reindex
 ```
 
-This command requeues published rows in transactions of 500 rows.
-It clears old vectors and leases. It is safe to repeat after interruption.
+Both ranking modes rebuild collection and asset search rows in batches of 500.
+Lexical mode needs no embedding provider or vector extension.
+Hybrid mode also requeues published collections and clears their old vectors and leases.
+The worker repairs pending search rows when there is no available embedding job.
+You can repeat the command after interruption. Check that `huron.search_pending` empties after writers stop.
 The initial migration already queues existing records.
 A first installation can start workers directly.
 Monitor pending jobs, oldest job age, embedding latency and errors.

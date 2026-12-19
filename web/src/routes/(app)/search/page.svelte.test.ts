@@ -113,3 +113,58 @@ describe('the central Search workspace', () => {
 		expect(screen.queryByRole('combobox')).toBeNull();
 	});
 });
+it('shows visible kinds and links to the immutable asset across pages', () => {
+	const search = { ...emptySearch(), q: 'wind', cursor: 'second' };
+	const catalogScope = { ...scope, catalog: 'heliophysics' };
+	const hit = {
+		id: HELIO.id,
+		catalog: 'heliophysics',
+		kind: 'asset',
+		asset_kind: 'iceberg',
+		level: 'Summary',
+		title: 'Wind product',
+		reason: 'title',
+		path: 'heliophysics.fields.wind',
+		excerpt: '',
+		state: ''
+	};
+	const data: PageData = {
+		...catalogPageData(),
+		organizationList: [HELIO],
+		moreOrganizations: false,
+		selectedOrganization: HELIO,
+		scope: catalogScope,
+		search,
+		catalogSearch: null,
+		organizationSearch: null,
+		ranked: {
+			search,
+			type: 'all',
+			errors: NO_ERRORS,
+			pendingLabel: '',
+			drafts: false,
+			scope: catalogScope,
+			truncated: false,
+			results: {
+				items: [hit],
+				next_cursor: null,
+				suggestion: null,
+				drafts_allowed: false,
+				facets: { asset: 12, collection: 1, catalog: 0 }
+			}
+		}
+	};
+	render(Page, { props: { data, params: {}, form: undefined } });
+	expect(screen.getByRole('option', { name: 'Asset' })).toBeVisible();
+	const filters = within(screen.getByRole('navigation', { name: 'Result types' }));
+	expect(filters.getByRole('link', { name: 'Assets 12' })).toHaveAttribute(
+		'href',
+		'/search?q=wind&organization=helio&type=asset&catalog=heliophysics'
+	);
+	expect(filters.getAllByRole('link')).toHaveLength(2);
+	expect(screen.getByRole('link', { name: 'Wind product' })).toHaveAttribute(
+		'href',
+		'/assets/' + hit.id
+	);
+	expect(screen.getByText('Iceberg · Summary')).toBeVisible();
+});

@@ -15,5 +15,5 @@ The commands `datalake --help` lists under **Catalog**.
 | [`describe`](/docs/reference/cli/describe/) | Show the details of one organization, catalog, namespace, collection or schema.        |
 | [`tree`](/docs/reference/cli/tree/)         | Show the namespace tree of the current catalog, with its collections as leaves.        |
 | [`search`](/docs/reference/cli/search/)     | Search the current catalog by text, labels and state.                                  |
-| [`find`](/docs/reference/cli/find/)         | Find catalogs, namespaces, collections and schemas by ranked relevance.                |
+| [`find`](/docs/reference/cli/find/)         | Find catalogs, namespaces, collections, schemas and asset descriptions by relevance.   |
 | [`checkout`](/docs/reference/cli/checkout/) | Select a collection for metadata commands.                                             |

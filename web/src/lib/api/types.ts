@@ -57,6 +57,7 @@ export type ApplicationContext = import('./openapi').ApplicationContext;
 export type CatalogExplorer = import('./openapi').CatalogExplorer;
 export type ExplorerProjection = import('./openapi').ExplorerLevel;
 export type Discovery = import('./openapi').DiscoveryOut;
+export const DISCOVERY_KINDS = ['catalog', 'namespace', 'collection', 'asset', 'schema'] as const;
 export type DiscoveryHit = import('./openapi').MatchOut;
 export type Organization = OrganizationOut;
 export type Catalog = CatalogOut;

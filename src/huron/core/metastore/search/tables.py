@@ -3,6 +3,7 @@
 from sqlalchemy import (
     ARRAY,
     REAL,
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -42,6 +43,7 @@ documents = Table(
     Column("extra_names", Text),
     Column("extra_terms", Text),
     Column("extra_body", Text),
+    Column("source_revision", BigInteger),
     Index(None, "path", "kind", "id"),
     Index(None, "catalog_id", "path"),
     Index(None, "names", postgresql_using="gin"),
@@ -76,6 +78,13 @@ documents = Table(
     Index(
         "ix_search_documents_extra_names", "id", postgresql_where=text("extra_names is not null")
     ),
+)
+
+pending = Table(
+    "search_pending",
+    metadata,
+    Column("kind", Text, primary_key=True),
+    Column("id", Uuid, primary_key=True),
 )
 
 revisions = Table(

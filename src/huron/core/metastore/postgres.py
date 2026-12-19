@@ -151,7 +151,9 @@ class PostgresStore:
             async with self._lease() as connection:
                 value = await connection.fetchval(
                     "select to_regclass('huron.search_documents') is not null and "
-                    "to_regclass('huron.search_jobs') is not null"
+                    "to_regclass('huron.search_jobs') is not null and "
+                    "to_regclass('huron.collection_search') is not null and "
+                    "to_regclass('huron.asset_search') is not null"
                 )
             return value is True
         except (Unavailable, OSError, asyncpg.PostgresError, asyncpg.InterfaceError):

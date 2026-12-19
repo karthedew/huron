@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from typing import TYPE_CHECKING, Any
+from uuid import UUID
 
 from huron.core.lake.collections.models import State
 from huron.core.lake.discovery import Candidate
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
     import uuid
     from collections.abc import AsyncIterator, Iterator
 
+    from huron.core.lake.assets.models import Asset
     from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.discovery import Query, Results, SearchPage, SearchScope
     from huron.core.metastore.memory import MemoryState
@@ -54,6 +56,7 @@ class MemoryDiscovery:
             and (scope.catalogs is None or c.id in scope.catalogs)
         }
         rows = list(self._collections(scope, query, catalogs))
+        rows.extend(self._assets(catalogs, query))
         if not query.labels:
             rows.extend(self._objects(scope, catalogs, query.schema_id))
         for item in sorted(rows, key=lambda row: (row.id, row.kind)):
@@ -100,6 +103,49 @@ class MemoryDiscovery:
                     _text(schema.document.get("description")),
                 )
 
+    def _assets(self, catalogs: dict[uuid.UUID, Catalog], query: Query) -> Iterator[Candidate]:
+        for asset in self._state.assets.values():
+            if asset.catalog_id not in catalogs or not self._current(asset):
+                continue
+            schema_id = self._state.concept_maps[asset.mapping_id].schema_id
+            if query.schema_id and query.schema_id != schema_id:
+                continue
+            metadata = asset.metadata
+            if query.labels and not _matches(metadata.get("labels"), query):
+                continue
+            catalog = catalogs[asset.catalog_id].name
+            ns = self._state.namespaces[asset.namespace_id]
+            yield Candidate(
+                asset.id,
+                asset.revision,
+                "asset",
+                catalog,
+                f"{catalog}.{ns.path}.{asset.id}",
+                _text(metadata.get("title")) or asset.reference,
+                _text(metadata.get("description")),
+                "",
+                _asset_words(asset),
+                asset.kind,
+                asset.level,
+            )
+
+    def _current(self, asset: Asset) -> bool:
+        if asset.kind == "collection":
+            row = self._state.collections.get(UUID(asset.reference))
+            return bool(
+                row
+                and row.settled
+                and row.catalog_id == asset.catalog_id
+                and row.namespace_id == asset.namespace_id
+            )
+        link = self._state.bindings.get(asset.namespace_id)
+        return bool(
+            link
+            and link.target
+            and link.catalog_id == asset.catalog_id
+            and link.revision == asset.revision
+        )
+
     def _collections(
         self, scope: SearchScope, query: Query, catalogs: dict[uuid.UUID, Catalog]
     ) -> Iterator[Candidate]:
@@ -122,6 +168,18 @@ class MemoryDiscovery:
                 str(c.state),
                 _keywords(c.metadata.get("keywords")),
             )
+
+
+def _asset_words(asset: Asset) -> str:
+    metadata = asset.metadata
+    labels = metadata.get("labels")
+    words = [asset.kind, asset.level, asset.reference, _keywords(metadata.get("keywords"))]
+    words.extend(
+        _text(value) for key, value in metadata.items() if key not in ("title", "description")
+    )
+    if isinstance(labels, dict):
+        words.extend(map(_text, labels.values()))
+    return " ".join(words)
 
 
 def _text(value: Any) -> str:

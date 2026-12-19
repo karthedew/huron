@@ -85,7 +85,7 @@ class SearchPage:
             actor.authorization_mode,
             scope,
             query,
-            "indexed-1",
+            "indexed-2",
             options.fuzzy,
             model,
             vector,

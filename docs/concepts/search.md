@@ -33,9 +33,13 @@ datalake find "mag" --org helio --type collection --label instrument=mag --draft
 ```
 
 The clients use `GET /api/v1/search`. Huron checks every visible catalog in the selected organization.
-You can find catalogs, namespaces, collections and schema versions.
+You can find catalogs, namespaces, collections, local asset descriptions and schema versions.
+For example, use `datalake find "radiance" --org helio --type asset` to find descriptions.
+Add `--facets` to count all permitted matches by kind with the same filters.
+Open an asset to see its processing level, captured metadata and visible relationships.
+Use the asset ID to return to that description. A live native lookup requires separate access.
 Select **Include drafts** to include drafts in catalogs where you can create collections.
-Label filters select collections only. Keys and values must match exactly.
+Label filters select collections and asset descriptions. Keys and values must match exactly.
 An exact path ranks first. Next come names and title prefixes, then words in paths, titles, keywords and descriptions.
 For a word match, all words must match. You can change their order.
 If a word has no match, Huron can suggest a similar word from visible names.

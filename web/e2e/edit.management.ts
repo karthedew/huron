@@ -616,3 +616,67 @@ test('a catalog admin cannot edit a stale link form after revocation or see a si
 	await expect(page.getByRole('link', { name: 'Link', exact: true })).toHaveCount(0);
 	expect((await page.request.get('/catalogs/concealed/assets')).status()).toBe(404);
 });
+
+test('search, quick matches and relationships drop a revoked catalog together', async ({
+	page
+}) => {
+	const call = await administrator();
+	await call('POST', 'organizations', { name: 'inventory' });
+	async function describe(catalog: string, title: string) {
+		const cat = await call('POST', 'organizations/inventory/catalogs', { name: catalog });
+		const scope = 'catalogs/' + catalog;
+		await call('PUT', scope + '/grants/reader', { ldap_groups: USERS.carol.groups });
+		await call('POST', scope + '/namespaces', { name: 'data', collections_allowed: true });
+		const record = await call('POST', scope + '/namespaces/data/collections', {
+			name: 'run',
+			metadata: { title, description: 'Solar wind', labels: { mission: 'probe' } }
+		});
+		const active = await call('POST', 'collections/' + record.id + '/activate', undefined, '"1"');
+		const series = 'schemas/' + cat.schema.id + '/mappings';
+		const versions = await call('GET', series);
+		const mapping =
+			versions.items[0] ?? (await call('POST', series, { fields: { title: 'observation:title' } }));
+		return await call('POST', 'collections/' + record.id + '/assets', {
+			expected_version: active.version,
+			mapping_id: mapping.id,
+			level: 'Raw'
+		});
+	}
+	const visible = await describe('inventory-public', 'Wind records');
+	const hidden = await describe('inventory-review', 'Wind calibration');
+	await call('POST', 'relationships', {
+		source_id: visible.id,
+		target_id: hidden.id,
+		relation: 'related',
+		evidence: 'Calibration table applied'
+	});
+	const results = page.getByRole('region', { name: 'Results', exact: true });
+	const suggestions = page.getByRole('search', { name: 'Site search' });
+	const field = suggestions.getByRole('searchbox');
+	const search = '/search?organization=inventory&type=all&q=wind&label=mission%3Dprobe';
+	await signIn(page, 'carol', { returnTo: search });
+	await results.getByRole('link', { name: 'Assets 2' }).click();
+	await expect(page.getByLabel('Object type')).toHaveValue('asset');
+	await expect(results.getByRole('link', { name: 'Wind calibration' })).toHaveAttribute(
+		'href',
+		'/assets/' + hidden.id
+	);
+	await field.fill('calibration');
+	await expect(suggestions.getByRole('link', { name: /Collection asset/ })).toHaveAttribute(
+		'href',
+		'/assets/' + hidden.id
+	);
+	await field.press('Escape');
+	await results.getByRole('link', { name: 'Wind records' }).click();
+	await expect(page).toHaveURL('/assets/' + visible.id);
+	await expect(page.getByText('Calibration table applied', { exact: true })).toBeVisible();
+	await call('PUT', 'catalogs/inventory-review/grants/reader', { ldap_groups: [] });
+	await page.reload();
+	await expect(page.getByText('No visible relationships.')).toBeVisible();
+	await page.goto(search);
+	await expect(results.getByRole('link', { name: 'Assets 1' })).toBeVisible();
+	await expect(results.getByText('Wind calibration')).toHaveCount(0);
+	await field.fill('calibration');
+	await expect(suggestions.getByText('No quick matches')).toBeVisible();
+	expect((await page.request.get('/assets/' + hidden.id)).status()).toBe(404);
+});

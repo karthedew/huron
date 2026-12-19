@@ -323,13 +323,15 @@ PostgreSQL applies scope, draft visibility and filters before it ranks matches.
 
 | Request | Data and order |
 | --- | --- |
-| Ranked search | Catalogs, namespaces, collections and schema versions. Exact paths rank first, followed by text matches. |
+| Ranked search | Catalogs, namespaces, collections, asset descriptions and schema versions. Exact paths rank first, followed by text matches. |
 | Toolbar suggestions at `/api/v1/search/suggestions` | Up to five matches on visible paths, names and titles. Suggestions omit drafts, spelling corrections and semantic matches. |
 | Exact collection search at `/api/v1/catalogs/{catalog}/search` | The API reads collection rows and sorts by identifier. `datalake search` uses this route. Only this web search mode sends a request per catalog for an organization. |
 
 ### How the index stays current
 
 PostgreSQL triggers update `search_documents` and `search_revisions` in the transaction that changes the source record.
+Independent invalidation records pending collection and asset IDs. Queries read their current source rows until projection succeeds.
+The API checks original asset sources and current grants before ranking and counting. Each relationship requires two visible endpoints.
 The default lexical search uses PostgreSQL text indexes. The `pg_trgm` extension supports spelling suggestions.
 Readers can find a committed change by its words immediately. A change to visible records or grants can invalidate a search cursor.
 

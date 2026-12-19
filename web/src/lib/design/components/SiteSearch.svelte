@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { resultHref } from '$lib/discovery';
+	import { resultHref, resultLabel } from '$lib/discovery';
 	import type { DiscoveryHit } from '$api/types';
 	import ObjectIcon from './ObjectIcon.svelte';
 	import { Search as SearchIcon } from '@lucide/svelte';
@@ -180,7 +180,7 @@
 						<ObjectIcon kind={hit.kind} /><span class="min-w-0 grow"
 							><span class="flex items-baseline justify-between gap-2"
 								><span class="truncate font-medium">{hit.title || hit.path}</span><span
-									class="text-xs capitalize text-app-muted">{hit.kind}</span
+									class="shrink-0 text-xs capitalize text-app-muted">{resultLabel(hit, true)}</span
 								></span
 							>
 							<span class="mt-0.5 block truncate font-mono text-xs text-app-muted">{hit.path}</span

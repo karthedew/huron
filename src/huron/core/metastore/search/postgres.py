@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from difflib import get_close_matches
 from typing import TYPE_CHECKING, Any
 
@@ -56,7 +57,27 @@ class PostgresDiscovery:
         suggestion = None
         if not hits and page.after is None and page.options.fuzzy:
             suggestion = await self._suggestion(params, query.text, page)
-        return _page(hits, page.limit, stamp, suggestion, scope.drafts != ())
+        result = _page(hits, page.limit, stamp, suggestion, scope.drafts != ())
+        if query.facets:
+            facets = await self._facets(params, query, page, hybrid)
+            return replace(result, facets=facets)
+        return result
+
+    async def _facets(
+        self, params: tuple[Any, ...], query: Query, page: SearchPage, hybrid: bool
+    ) -> tuple[tuple[str, int], ...]:
+        """Count each visible match once before the cursor and page limit."""
+        text = normalized(query.text.strip())
+        if hybrid:
+            rows = await self._hybrid(params, query, page, counts=True)
+        elif text:
+            words = words_of(text)
+            rows = await self._db.fetch(
+                _LEXICAL_COUNTS, *params, text, _prefix(text), _tsquery(words), _patterns(words)
+            )
+        else:
+            rows = await self._db.fetch(_BROWSE_COUNTS, *params)
+        return tuple((row["kind"], row["total"]) for row in rows)
 
     async def _lexical(
         self, params: tuple[Any, ...], query: Query, page: SearchPage
@@ -70,7 +91,15 @@ class PostgresDiscovery:
         rows = await self._db.fetch(_QUICK_PREFIX if page.suggestions else _PREFIX, *args)
         words = words_of(q)
         if len(rows) < limit and words:
-            rest = (*params, *key, limit - len(rows), q, _prefix(q), _tsquery(words), words)
+            rest = (
+                *params,
+                *key,
+                limit - len(rows),
+                q,
+                _prefix(q),
+                _tsquery(words),
+                _patterns(words),
+            )
             rows.extend(await self._words(page, rest))
         return rows
 
@@ -102,21 +131,22 @@ class PostgresDiscovery:
         return next(iter(get_close_matches(terms[0], vocabulary, n=1, cutoff=0.77)), None)
 
     async def _hybrid(
-        self, params: tuple[Any, ...], query: Query, page: SearchPage
+        self, params: tuple[Any, ...], query: Query, page: SearchPage, *, counts: bool = False
     ) -> list[asyncpg.Record]:
         provider = page.options.embeddings
         assert provider and page.vector
         q = normalized(query.text.strip())
         words = words_of(q)
+        start = page.after or (-(2**63), "", "", "")
+        bounds = () if counts else (*start, page.limit + 1)
         return await self._db.fetch(
-            _HYBRID,
+            _HYBRID_COUNTS if counts else _HYBRID,
             *params,
-            *(page.after or (-(2**63), "", "", "")),
-            page.limit + 1,
+            *bounds,
             q,
             _prefix(q),
             _tsquery(words),
-            words,
+            _patterns(words),
             provider.model,
             list(page.vector),
             page.options.min_similarity,
@@ -136,8 +166,20 @@ def _filters(scope: SearchScope, query: Query) -> tuple[Any, ...]:
     )
 
 
+def _unpaged(statement: str) -> str:
+    """Omit the five cursor and limit arguments when counting all matches."""
+    for index in range(13, 21):
+        statement = statement.replace(f"${index}", f"${index - 5}")
+    return statement
+
+
 def _prefix(value: str) -> str:
     return value.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+
+
+def _patterns(words: list[str]) -> list[str]:
+    # Only alphanumeric terms enter LIKE. Preserve the first word boundary in long fields.
+    return [f"% {word}%" for word in words]
 
 
 def _tsquery(words: list[str]) -> str:
@@ -165,6 +207,8 @@ def _hit(row: asyncpg.Record) -> Hit:
         row["excerpt"],
         row["state"],
         row["reason"],
+        row["asset_kind"],
+        row["level"],
     )
 
 
@@ -183,8 +227,15 @@ _REVISION = """
 """
 
 _VISIBLE = """
-    with visible as not materialized (
-      select * from huron.search_documents
+    with documents as not materialized (
+      select d.*,null::text as asset_kind,null::text as level from huron.search_documents d
+      where kind in ('catalog','namespace','schema')
+      union all
+      select c.*,null::text,null::text from huron.collection_search c
+      union all
+      select * from huron.asset_search
+    ), visible as not materialized (
+      select * from documents
       where ((organization_id=$1 and catalog_id is not null
               and ($2::uuid[] is null or catalog_id=any($2)))
           or ($4 and kind='schema' and (organization_id=$1 or organization_id is null)))
@@ -196,7 +247,7 @@ _VISIBLE = """
 """
 
 # PostgreSQL and Python compare ASCII identifiers in the same order (C collation).
-_FIELDS = "id,kind,catalog,path,title,excerpt,state"
+_FIELDS = "id,kind,catalog,path,title,excerpt,state,asset_kind,level"
 _AFTER = """
     where (rank,path,kind,id::text) > ($8::bigint,$9::text,$10::text,$11::text)
     order by rank,path,kind,id
@@ -233,12 +284,11 @@ def _prefix_statement(fields: str, starts: str) -> str:
 
 def _contains(column: str) -> str:
     return f"""({column} @@ $15::text::tsquery or
-        (extra_{column} is not null and not exists (
-          select from unnest($16::text[]) term where strpos(extra_{column},' '||term)=0)))"""
+        (extra_{column} is not null and extra_{column} like all($16::text[])))"""
 
 
 _PREFIX = _prefix_statement(_FIELDS, _STARTS)
-_QUICK_FIELDS = "id,kind,catalog,path,title,'' as excerpt,state"
+_QUICK_FIELDS = "id,kind,catalog,path,title,'' as excerpt,state,asset_kind,level"
 _QUICK_PREFIX = _prefix_statement(_QUICK_FIELDS, _QUICK_STARTS)
 _NAMES = (
     _VISIBLE
@@ -318,7 +368,7 @@ _SPELL = (
 _HYBRID_MATCHES = _matching(
     f"path=$13 or {_STARTS} or (cardinality($16::text[])>0 and {_contains('body')})"
 )
-_HYBRID = (
+_FUSION = (
     _VISIBLE
     + f""",
     lexical as (
@@ -332,7 +382,8 @@ _HYBRID = (
       select v.id,v.path,j.embedding::vector <=> ($18::real[])::vector as distance
       from visible v join huron.search_jobs j on v.id=j.id
       join huron.collections c on c.id=j.id and c.version=j.version and c.state<>'draft'
-      where v.kind='collection' and j.model=$17 and j.embedding is not null
+      where v.kind='collection' and j.version=v.source_revision and j.model=$17
+        and j.embedding is not null
         and cardinality(j.embedding)=cardinality($18::real[])
     ), shortlist as (
       select id,path,distance from distances where distance<=1.0-$19::double precision
@@ -347,6 +398,12 @@ _HYBRID = (
                                 +coalesce(1.0/($20::int+n.position),0)))::bigint end as rank
       from positions l full join nearest n using (id,kind)
     )
+"""
+)
+
+_HYBRID = (
+    _FUSION
+    + f"""
     select {_FIELDS},rank,
       case tier when 0 then 'Exact path' when 1 then 'Name'
         when 2 then 'Path, title or keywords' when 3 then 'Description'
@@ -355,3 +412,11 @@ _HYBRID = (
 """
     + _AFTER
 )
+
+
+_GROUP = " group by kind order by kind"
+_BROWSE_COUNTS = _VISIBLE + " select kind,count(*) as total from visible" + _GROUP
+_LEXICAL_COUNTS = _unpaged(
+    _VISIBLE + f" select kind,count(*) as total from ({_HYBRID_MATCHES}) hits" + _GROUP
+)
+_HYBRID_COUNTS = _unpaged(_FUSION + " select kind,count(*) as total from fused" + _GROUP)

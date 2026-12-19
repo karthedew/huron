@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from uuid import UUID
 
 import asyncpg
 import pytest
 
 from huron.applications.indexer import Indexer
-from huron.core.lake.collections.models import State
+from huron.core.lake.bootstrap import bootstrap, build_lake
+from huron.core.lake.collections.models import State, Update
 from huron.core.lake.discovery import Discovery, Query, SearchOptions
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.metastore.search.jobs import IndexQueue
@@ -18,6 +20,9 @@ from huron.pkg.errors import NotFound
 from huron.pkg.metrics import Metrics
 from huron.pkg.paging import InvalidCursor
 from tests.support.catalog import catalog, collection, namespace, tree
+from tests.support.clock import frozen
+from tests.support.discovery import GROUP, survey, withdraw
+from tests.support.lake import PLATFORM_ADMIN, SETTINGS
 from tests.support.queries import RecordedStore
 
 pytestmark = pytest.mark.contract
@@ -230,6 +235,8 @@ async def test_hybrid_is_permission_filtered_versioned_and_deterministic(
             await search.search(reader, query, first_page.next_cursor, 1)
         for _ in range(3):
             assert await worker.step()
+        counted = await search.search(reader, replace(query, facets=True), limit=1)
+        assert dict(counted.facets) == {"collection": 2}
         async with uow.transaction() as tx:
             await tx.collections.update(replace(first, version=2))
         assert [hit.id for hit in (await search.search(reader, query)).items] == [second.id]
@@ -281,6 +288,84 @@ async def test_semantic_limit_applies_after_visibility_and_dimension_checks(
         cursor = page.next_cursor
     assert paths == [f"{cat.name}.{ns.path}.run{index:03}" for index in range(100)]
     assert cursor is None
+
+
+async def test_revoke_during_index_lag_filters_the_entire_search(uow: PostgresStore) -> None:
+    settings = replace(SETTINGS, polaris_enabled=True)
+    clock = frozen()
+    await bootstrap(uow, clock, settings)
+    lake = build_lake(uow, clock, settings)
+    assert PLATFORM_ADMIN.user_id
+    async with uow.transaction() as tx:
+        await tx.grants.remember_user(PLATFORM_ADMIN.user_id, "test", PLATFORM_ADMIN.subject)
+    sample = await survey(lake)
+    reader = Actor("observer", "Observer", frozenset({GROUP}))
+    query = Query("earth", "flight", drafts=True, facets=True)
+    first = await lake.discovery.search(reader, query, limit=2)
+    assert dict(first.facets) == {"asset": 4, "collection": 2} and first.next_cursor
+    assert (await lake.discovery.suggest(reader, "earth", "aard")).items[0].id == sample.summary.id
+    async with uow.transaction() as tx:
+        await tx.connection.execute(
+            "delete from huron.search_documents where kind='asset' and id=$1", sample.calibrated.id
+        )
+        await tx.connection.execute(
+            "update huron.search_documents set title='Forged' where kind='asset' and id=$1",
+            sample.cube.id,
+        )
+    await withdraw(lake)
+    with pytest.raises(InvalidCursor):
+        await lake.discovery.search(reader, query, first.next_cursor, 2)
+    assert not (await lake.discovery.suggest(reader, "earth", "aard")).items
+    assert not (await lake.discovery.search(reader, Query("earth", "aardvar"))).suggestion
+    with pytest.raises(NotFound):
+        await lake.assets.relationship(reader, sample.edge)
+    assert not (await lake.assets.relationships(reader, sample.calibrated.id, 1, None)).items
+    visible = await lake.discovery.search(reader, query, limit=2)
+    assert len(visible.items) == 2 and visible.next_cursor
+    assert dict(visible.facets) == {"asset": 3, "collection": 1}
+    tail = await lake.discovery.search(reader, query, visible.next_cursor, 2)
+    assert len(tail.items) == 2 and not tail.next_cursor and tail.facets == visible.facets
+    hits = (*visible.items, *tail.items)
+    source = UUID(sample.original.reference)
+    assert {hit.id for hit in hits} == {
+        sample.calibrated.id,
+        sample.cube.id,
+        sample.original.id,
+        source,
+    }
+    assert all(hit.title != "Forged" for hit in hits)
+    assert dict(
+        (await lake.discovery.search(reader, Query("earth", facets=True, kind="asset"))).facets
+    ) == {"asset": 3}
+    assets = await lake.discovery.search(reader, Query("earth", "infrared", kind="asset"))
+    assert {hit.level for hit in assets.items} == {"original", "calibrated"}
+    assert {hit.asset_kind for hit in assets.items} == {"icechunk", "collection"}
+    async with uow.transaction() as tx:
+        await tx.connection.execute("alter table huron.collections disable trigger search_update")
+    version = sample.original.revision
+    for title in ("Vanished", "Flight observation"):
+        record = await lake.collections.update(
+            PLATFORM_ADMIN, source, version, Update(metadata_patch={"title": title})
+        )
+        version = record.collection.version
+        if title == "Vanished":
+            new = await lake.discovery.search(reader, Query("earth", "vanished"))
+            assert [row.id for row in new.items] == [source]
+            assert len((await lake.discovery.search(reader, query)).items) == 3
+    async with uow.transaction() as tx:
+        await tx.connection.execute("alter table huron.collections enable trigger search_update")
+    with pytest.raises(InvalidCursor):
+        await lake.discovery.search(reader, query, visible.next_cursor, 2)
+    authoritative = await lake.discovery.search(reader, query)
+    assert authoritative.items == hits
+    for step in ("lexical", "hybrid"):
+        async with uow.transaction() as tx:
+            queue = IndexQueue(tx.connection)
+            if step == "lexical":
+                assert await queue.rebuild(1) == 6
+            else:
+                assert await queue.reindex(2) == 1
+        assert await lake.discovery.search(reader, query) == authoritative
 
 
 class _Model:

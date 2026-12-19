@@ -1,9 +1,17 @@
 <script lang="ts">
-	import { Boxes, Braces, Folder, Layers } from '@lucide/svelte';
+	import { Boxes, Braces, Folder, Layers, Database } from '@lucide/svelte';
 	import type { DiscoveryHit } from '$api/types';
 	let { kind }: { kind: DiscoveryHit['kind'] } = $props();
 	const Icon = $derived(
-		kind === 'schema' ? Braces : kind === 'namespace' ? Folder : kind === 'catalog' ? Boxes : Layers
+		kind === 'asset'
+			? Database
+			: kind === 'schema'
+				? Braces
+				: kind === 'namespace'
+					? Folder
+					: kind === 'catalog'
+						? Boxes
+						: Layers
 	);
 </script>
 

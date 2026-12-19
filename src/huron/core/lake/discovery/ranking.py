@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from bisect import insort
+from collections import Counter
 from difflib import get_close_matches
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ class Ranking:
         self._limit = limit
         self._after = after
         self._best: list[tuple[RankKey, Hit]] = []
+        self._facets: Counter[str] = Counter()
         self._vocabulary: set[str] = set()
 
     def consider(self, item: Candidate) -> None:
@@ -45,6 +47,8 @@ class Ranking:
             if self._fuzzy:
                 self._learn(item)
             return
+        if self._query.facets:
+            self._facets[item.kind] += 1
         rank, reason = score
         key = (rank, item.path, item.kind, str(item.id))
         if self._after is not None and key <= self._after:
@@ -58,6 +62,8 @@ class Ranking:
             "" if self._suggestions else item.description[:300],
             item.state,
             reason,
+            item.asset_kind,
+            item.level,
         )
         insort(self._best, (key, hit), key=lambda pair: pair[0])
         if len(self._best) > self._limit + 1:
@@ -73,7 +79,11 @@ class Ranking:
             matches = get_close_matches(self._terms[0], self._vocabulary, n=1, cutoff=0.77)
             suggestion = next(iter(matches), None)
         return Results(
-            tuple(hit for _, hit in self._best[: self._limit]), cursor, suggestion, drafts_allowed
+            tuple(hit for _, hit in self._best[: self._limit]),
+            cursor,
+            suggestion,
+            drafts_allowed,
+            tuple(sorted(self._facets.items())),
         )
 
     def _learn(self, item: Candidate) -> None:

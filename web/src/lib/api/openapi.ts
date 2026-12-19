@@ -208,6 +208,7 @@ export interface Comparison {
 /** One ranked page and its optional spelling suggestion. */
 export interface DiscoveryOut {
 	drafts_allowed: boolean;
+	facets?: Record<string, number> | null;
 	items: MatchOut[];
 	next_cursor: string | null;
 	suggestion: string | null;
@@ -352,11 +353,13 @@ export interface MappingRef {
 
 /** A single visible search match. */
 export interface MatchOut {
+	asset_kind?: string | null;
 	catalog: string;
 	excerpt: string;
 	/** Format: uuid. */
 	id: string;
 	kind: string;
+	level?: string | null;
 	path: string;
 	reason: string;
 	state: string;

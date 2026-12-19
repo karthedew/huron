@@ -145,6 +145,7 @@
 						<option value="catalog">Catalog</option>
 						<option value="namespace">Namespace</option>
 						<option value="collection">Collection</option>
+						<option value="asset">Asset</option>
 						<option value="schema">Schema</option>
 					</select></label
 				>
@@ -165,7 +166,7 @@
 			{/if}
 			<fieldset class="m-0 min-w-0 border-0 p-0">
 				<legend class="sr-only">Labels</legend>
-				<label for="{id}-label">Collection label</label>
+				<label for="{id}-label">{exact ? 'Collection label' : 'Metadata label'}</label>
 				<input
 					id="{id}-label"
 					class="form-control mt-1.5"

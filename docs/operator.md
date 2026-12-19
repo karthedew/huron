@@ -619,6 +619,9 @@ search:
 These are the defaults. Use PostgreSQL 18 with `pg_trgm` for the persistent store.
 Apply Alembic migrations before routing traffic. Migration 0006 installs `pg_trgm` and builds the search projection.
 Migration 0007 adds indexes for namespace and collection lists.
+Migration 0012 adds searchable asset descriptions and checks for missed collection or asset updates.
+Apply the [runtime grants](proposals/indexed-search.md#install-and-maintain-the-index) before restarting the API.
+Check both search views and the pending work table. Keep independent invalidation triggers enabled.
 Allow space for indexes, temporary files and write-ahead logs. Rehearse the upgrade on a separate copy.
 Schedule a maintenance window for the backfill and index creation. Readiness requires the projection and queue tables.
 

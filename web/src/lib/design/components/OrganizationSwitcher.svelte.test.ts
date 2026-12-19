@@ -296,3 +296,15 @@ describe('OrganizationSwitcher', () => {
 		expect(details.open).toBe(false);
 	});
 });
+it('keeps the asset filter but drops a cursor when changing organizations', async () => {
+	state.page.route.id = '/(app)/search';
+	state.page.url = new URL(
+		'http://localhost:4173/search?organization=helio&type=asset&cursor=old&q=wind'
+	);
+	show();
+	await open();
+	expect(screen.getByRole('link', { name: 'Earth Science geo' })).toHaveAttribute(
+		'href',
+		'/search?q=wind&organization=geo&type=asset'
+	);
+});

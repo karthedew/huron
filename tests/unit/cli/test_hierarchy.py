@@ -152,6 +152,12 @@ def test_mapped_descriptions_and_evidence_keep_their_ids(linked: Cli) -> None:
     assert edge["evidence"] == "manifest"
     assert _read(cli, "get", "relationship", edge["id"]) == edge
     assert "related" in cli.ok("get", "relationships", asset["id"]).stdout
+    query = ("find", "run", "--org", "lab", "--type", "asset")
+    assert _read(cli, *query, "--facets") == {"asset": 2}
+    assert "iceberg" in cli.ok(*query).stdout
+    cli.ok("unset", "binding", CAT, "--namespace", NS, "--etag", parent["etag"])
+    assert _read(cli, *query, "--facets") == {"asset": 1}
+    assert "iceberg" not in cli.ok(*query).stdout
 
 
 def test_native_names_stay_in_query_parameters_across_pages(cli: Cli) -> None:

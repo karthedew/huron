@@ -1,4 +1,4 @@
-"""Run a PostgreSQL embedding worker or explicitly rebuild its queue."""
+"""Repair PostgreSQL lexical projections and index published collections for ranking."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ class Indexer:
         """Return false if the queue has no work available now."""
         job = await self._queue.claim()
         if not job:
-            return False
+            return await self._queue.repair()
         vector = await self._embeddings.embed(job.text)
         if vector is None:
             await self._queue.retry(job)
@@ -73,11 +73,13 @@ def metrics_app(token: str, metrics: Metrics) -> FastAPI:
 async def main() -> None:
     """Read the same settings and database secret as the API, with one connection."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reindex", action="store_true", help="Queue all published rows and exit.")
+    parser.add_argument(
+        "--reindex", action="store_true", help="Rebuild lexical rows and queue enabled embeddings."
+    )
     args = parser.parse_args()
     settings = Settings()
-    if settings.store != "postgres" or settings.search.ranking != "hybrid":
-        parser.error("select PostgreSQL and hybrid search")
+    if settings.store != "postgres" or (not args.reindex and settings.search.ranking != "hybrid"):
+        parser.error("select PostgreSQL and enable hybrid search for the embedding worker")
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
@@ -85,9 +87,12 @@ async def main() -> None:
         settings.database_url, statement_cache_size=settings.statement_cache_size
     )
     try:
+        queue = IndexQueue(db)
+        if settings.search.ranking == "lexical":
+            print(f"Rebuilt {await queue.rebuild()} search records")
+            return
         if not await db.fetchval("select to_regtype('vector') is not null"):
             parser.error("enable the vector extension in this database")
-        queue = IndexQueue(db)
         if args.reindex:
             print(f"Queued {await queue.reindex()} records")
             return

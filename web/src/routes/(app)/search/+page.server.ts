@@ -1,3 +1,4 @@
+import { DISCOVERY_KINDS } from '$api/types';
 import { error } from '@sveltejs/kit';
 import { match as segment } from '../../../params/segment';
 import { ORGANIZATION_LIMIT, shellOrganization } from '$lib/organizations';
@@ -15,7 +16,7 @@ export const load = (async (event) => {
 	const client = api(event);
 	const params = event.url.searchParams;
 	const type = params.get('type') || 'all';
-	if (!['all', 'collection', 'catalog', 'namespace', 'schema'].includes(type)) error(400);
+	if (!['all', ...DISCOVERY_KINDS].includes(type)) error(400);
 	const ranked = params.has('type')
 		? !(type === 'collection' && params.get('match') === 'exact')
 		: params.size === 0;
@@ -76,6 +77,7 @@ export const load = (async (event) => {
 				? null
 				: client.discover(organization, search.q, {
 						kind: type === 'all' ? '' : type,
+						facets: true,
 						catalog: catalog?.name,
 						drafts,
 						labels,

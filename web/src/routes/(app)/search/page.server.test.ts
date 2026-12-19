@@ -52,13 +52,13 @@ function event(query = '', cookies: Record<string, string> = {}) {
 function stub(routes: Record<string, FetchAnswer> = {}) {
 	const fake = fakeApi({
 		'/organizations?limit=500': jsonResponse(pageFixture([HELIO, GEO])),
-		'/search?org=helio&q=&limit=25': jsonResponse({
+		'/search?org=helio&q=&facets=true&limit=25': jsonResponse({
 			items: [],
 			next_cursor: null,
 			suggestion: null,
 			drafts_allowed: false
 		}),
-		'/search?org=geo&q=&limit=25': jsonResponse({
+		'/search?org=geo&q=&facets=true&limit=25': jsonResponse({
 			items: [],
 			next_cursor: null,
 			suggestion: null,
@@ -165,4 +165,34 @@ describe('the central Search load', () => {
 		const outcome = await load(event('?organization=hidden')).catch((thrown: unknown) => thrown);
 		expect(isHttpError(outcome) && outcome.status).toBe(404);
 	});
+});
+it('restricts counts to known types and sends the exact asset filters for the next page', async () => {
+	const asset = {
+		id: CATALOG.id,
+		catalog: CATALOG.name,
+		kind: 'asset',
+		asset_kind: 'icechunk',
+		level: 'Calibrated',
+		title: 'Sun',
+		reason: 'title',
+		path: 'heliophysics.fields.wind',
+		excerpt: 'sun',
+		state: ''
+	};
+	stub({
+		'/search?org=helio&q=sun&type=asset&catalog=heliophysics&label=mission%3Dace&facets=true&cursor=c2&limit=25':
+			jsonResponse({
+				items: [asset],
+				next_cursor: null,
+				suggestion: null,
+				drafts_allowed: false,
+				facets: JSON.parse('{"asset":4,"hidden":121,"__proto__":9}')
+			})
+	});
+	const data = await load(
+		event('?organization=helio&catalog=heliophysics&q=sun&type=asset&label=mission%3Dace&cursor=c2')
+	);
+	expect(data.ranked?.results?.facets).toEqual({ asset: 4 });
+	expect(data.ranked?.results?.items).toEqual([asset]);
+	expect(serializePageData(data).join()).not.toContain('hidden');
 });

@@ -867,6 +867,20 @@
             "title": "Drafts Allowed",
             "type": "boolean"
           },
+          "facets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Facets"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/MatchOut"
@@ -1472,6 +1486,17 @@
       "MatchOut": {
         "description": "A single visible search match.",
         "properties": {
+          "asset_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Kind"
+          },
           "catalog": {
             "title": "Catalog",
             "type": "string"
@@ -1488,6 +1513,17 @@
           "kind": {
             "title": "Kind",
             "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
           },
           "path": {
             "title": "Path",
@@ -8028,7 +8064,7 @@
     },
     "/api/v1/search": {
       "get": {
-        "description": "Find visible catalogs, namespaces, collections and schema versions in one organization.",
+        "description": "Find visible records in one organization. Optionally count matches by kind.",
         "operationId": "search_api_v1_search_get",
         "parameters": [
           {
@@ -8128,6 +8164,16 @@
                 }
               ],
               "title": "Schema Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "facets",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Facets",
+              "type": "boolean"
             }
           },
           {

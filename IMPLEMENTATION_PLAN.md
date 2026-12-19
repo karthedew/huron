@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M15.3](#m153-keep-discovery-consistent-with-permissions) on `develop`.** This is an existing application.
+**Continue with [M16.1](#m161-check-the-three-deployments) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -1287,7 +1287,22 @@ New test files named below are deliverables. Run their commands after adding the
   Change a matching field away and back. Detect newly missing matches and compare both rebuilds against the authorized result.
 - Verification: Extend and run `uv run pytest tests/contract/test_indexing.py tests/contract/test_search_upgrade.py tests/unit/api/test_management.py`.
   Check rebuilds and fallback without Solr. Include the web gate when clients change.
-- Status: pending
+- Status: complete
+- Verification (2026-12-19, M15.2 working tree from `4c53dcf4`).
+  - The discovery tests first missed assets. The four descriptions and draft now exercise indexing lag, missing matches, access loss and a change away and back.
+    Independent review verified full pages, hidden edges and suggestions, facet counts and cursor rejection against the same authority.
+    Both rebuild paths agreed with the authorized results. PostgreSQL remains authoritative. No Solr service ran.
+  - Review reproduced four deadlocks during a schema update. Repair, completion and both rebuilds now lock catalogs first.
+    All four interleavings passed. The required discovery selection passed 35 tests.
+    On 20,000 synthetic rows, median execution for a rare word fell from 11.705 to 0.646 ms over seven local trials.
+    Median planning time changed from 5.587 to 6.653 ms. These are PostgreSQL measurements for one fixture.
+  - PostgreSQL 18.7 with pgvector 1.0.0 passed the gate (1,518 tests, 99.37% coverage), 231 contract tests and 50 integration tests.
+    Changed Python source files had full line coverage. The API snapshot, generated clients, documentation and link checks passed.
+    Review corrected the index upgrade sequence and worker grants in the operator guidance.
+  - With shared Valkey sessions, the web gate passed with zero diagnostics, 1,875 unit tests and 273 successful Chromium cases.
+    Two network changes required retries. Both cases passed separately without retries. The two on-demand cases stayed off.
+    Independent review checked search and quick matches at three widths in both themes and in forced colors.
+    The offline Svelte autofixer remained unavailable.
 
 ### Milestone 16 — Release readiness
 

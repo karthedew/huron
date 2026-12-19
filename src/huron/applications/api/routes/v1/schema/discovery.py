@@ -18,6 +18,8 @@ class MatchOut(BaseModel):
     excerpt: str
     state: str
     reason: str
+    asset_kind: str | None = None
+    level: str | None = None
 
 
 class DiscoveryOut(BaseModel):
@@ -27,3 +29,4 @@ class DiscoveryOut(BaseModel):
     next_cursor: str | None
     suggestion: str | None
     drafts_allowed: bool
+    facets: dict[str, int] | None = None
