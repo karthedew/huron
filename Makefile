@@ -81,8 +81,8 @@ lint: ## Static checks only.
 
 gate: lint ## The plan-wide gate (section 10); the contract tier needs Docker or HURON_TEST_DATABASE_URL.
 	uv run pytest -m "not integration" --cov=src/huron --cov-report=term-missing
-	@out="$$(uv run radon cc src --min C)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
-	@out="$$(uv run radon mi src --min B)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
+	@out="$$(uv run radon cc src --min C)" || exit $$?; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
+	@out="$$(uv run radon mi src --min B)" || exit $$?; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
 	uv run complexipy src --max-complexity-allowed 15
 	uv run python scripts/check_schema_map.py
 

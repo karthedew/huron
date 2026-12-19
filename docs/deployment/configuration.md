@@ -311,10 +311,6 @@ The embedding service receives query text and selected published metadata. Limit
 Set it to `true` to require at least one profile. Set it to `false` to suspend filesystem operations.
 Keep the original profiles for the restart. See [directory operations](../operator.md#optional-nfs-directories-and-downloads).
 
-`config.polaris_enabled` is a Boolean. The default is `false`.
-Set it to `true` to allow local catalogs and namespaces for Polaris without a directory reservation.
-This setting works with or without filesystem profiles. It creates no remote objects.
-
 `config.raw_profiles` is a mapping. Its default `{}` leaves optional NFS management off.
 Each profile name starts with a lowercase letter or digit. Use 1–63 lowercase letters, digits, underscores or hyphens.
 Include every field below under each profile. Use distinct filesystems, sources, reader URLs and credential variables across profiles.
@@ -356,6 +352,56 @@ Deploy the directory owner and read-only reader separately. Only these processes
 The indexing worker has a different purpose and needs no mount.
 Follow [NFS provisioning](../operator.md#optional-nfs-directories-and-downloads) before binding an empty organization.
 The binding is permanent. Preserve its profile name and volume identity.
+
+## Polaris readers
+
+`config.polaris_enabled` is a Boolean. The default is `false`.
+Set it to `true` to allow local catalogs and namespaces for Polaris without a directory reservation.
+This setting works with or without filesystem profiles. It creates no remote objects.
+
+`config.polaris_readers` is a list of approved catalog readers. It defaults to `[]`.
+Each reader needs a separate client, role and Secret reference. Only the API receives these credentials.
+The metadata reader has no permission to create objects or issue storage credentials.
+Review [native metadata permissions](../../deploy/polaris/README.md#native-metadata) before you enable reads.
+Use a separate `detail_role` for each nested namespace.
+
+Use the local IDs and the exact remote identities from your approved inventory.
+The example uses fictitious IDs. The single namespace segment contains a dot.
+Use an HTTPS origin without a path or credentials. Keep secrets outside the values file.
+
+```yaml
+config:
+  polaris_enabled: true
+  polaris_readers:
+    - catalog_id: "191d0b1d-0a69-4aa4-81cc-9891826b0d82"
+      deployment: lab
+      realm: HURON
+      catalog: solar
+      identity: solar-2026
+      endpoint: https://polaris.example.org
+      role: solar-reader-1
+      client_id: solar-reader-client
+      client_secret_env: HURON_POLARIS_READER_SOLAR
+      namespaces:
+        - namespace_id: "9e2aabff-f2df-46de-baf6-6a16a5f0629a"
+          namespace: ["wind.10s"]
+          identity: wind-2026
+          icechunk: [speed]
+          iceberg:
+            stations: "1ac66997-4283-4599-8a62-d827e2616891"
+extraEnv:
+  - name: HURON_POLARIS_READER_SOLAR
+    valueFrom:
+      secretKeyRef:
+        name: huron-solar-reader
+        key: client-secret
+```
+
+For filesystem only, keep Polaris off and supply the Raw profile and reader.
+For Polaris only, omit Raw profiles or set `config.filesystem_enabled` to `false`.
+For both, combine the two mappings under one `config` key. Include both Secret references in one `extraEnv` list.
+Helm replaces a list when a later values file defines the same key.
+The API needs network access to each enabled reader or provider. Check the [network policy](#network-policy) before rollout.
 
 ## Logs, metrics and traces
 
@@ -475,8 +521,9 @@ Create the ConfigMap before migration.
 | `trustBundle.postgres` | Boolean, `false` | Requires a ConfigMap. Sets `PGSSLROOTCERT` and `PGSSLMODE=verify-full` for API, worker and migration connections. |
 
 The chart mounts the selected key at `/etc/huron-trust/ca-bundle.crt`.
-The API uses `SSL_CERT_FILE`. The web uses `NODE_EXTRA_CA_CERTS`.
-The worker's HTTP client ignores environment settings. Its embedding endpoint needs a certificate the image trusts.
+The API uses `SSL_CERT_FILE` for sign-in. The web uses `NODE_EXTRA_CA_CERTS`.
+The Polaris reader and the embedding worker ignore environment settings for HTTP.
+Their endpoints need certificates that the HTTP clients in the image trust.
 
 For PostgreSQL verification, omit TLS options from the database URL and use a hostname the certificate covers.
 Choose a new ConfigMap name on rotation. See [trust and rollout](../../deploy/argocd/README.md#trust-and-rollout).
@@ -495,7 +542,7 @@ Check that the cluster enforces them. The migration Job needs separate access un
 
 Each egress rule can specify destination peers in `to` and protocols and ports in `ports`.
 Allow DNS, PostgreSQL, OIDC and the web-to-API connection.
-Add Valkey, directory, collector, embedding and private reader destinations as needed.
+Add Valkey, directory, collector, embedding, Polaris HTTPS and private reader destinations as needed.
 
 ## Replicas and autoscaling
 
@@ -554,7 +601,8 @@ Use one nonempty value per key without a trailing newline. Percent-encode userna
 | `metricsSecret`, `worker.metricsSecret` | `HURON_METRICS_TOKEN` | Bearer token for the corresponding service. Use distinct tokens. |
 | `web.metricsSecret` | `HURON_WEB_METRICS_TOKEN` | Web bearer token. |
 | `telemetry.headersSecret` | `OTEL_EXPORTER_OTLP_HEADERS` | Comma-separated header pairs with URL-encoded values, for example `Authorization=Bearer%20TOKEN`. |
-| `extraEnv[].valueFrom.secretKeyRef` | Operator-selected key | Reader credential of 32–256 unpadded base64url characters. Share only with the matching reader. |
+| `extraEnv[].valueFrom.secretKeyRef` | Key for `HURON_READER_*` | Filesystem reader credential of 32–256 unpadded base64url characters. Share only with the matching reader. |
+| `extraEnv[].valueFrom.secretKeyRef` | Key for `HURON_POLARIS_READER_*` | OAuth client secret for the approved catalog reader. |
 | `ingress.tls[].secretName`, `web.ingress.tls[].secretName` | `tls.crt`, `tls.key` | Ingress certificate chain and matching private key. |
 
 For Valkey, use a single primary endpoint such as `rediss://default:PASSWORD@store.example.org:6379`.
@@ -586,6 +634,7 @@ The chart checks reserved names without regard to case.
 | --- | --- | --- |
 | API | `config.store` and pool fields | `HURON_STORE`, `HURON_POOL_SIZE`, `HURON_POOL_MIN_SIZE`, `HURON_POOL_ACQUIRE_TIMEOUT_SECONDS` |
 | API | Chart-managed process and file | `HURON_CONFIG_FILE`, `WEB_CONCURRENCY`, `UVICORN_WORKERS` |
+| API | Module switches and reader configuration under `config` | `HURON_FILESYSTEM_ENABLED`, `HURON_RAW_PROFILES`, `HURON_POLARIS_ENABLED`, `HURON_POLARIS_READERS` |
 | API and web | `config.datalake_name` | `HURON_DATALAKE_NAME`, `PUBLIC_DATALAKE_NAME` |
 | Web | `web.sessions` | All `HURON_WEB_SESSION_*` variables |
 | API | `telemetry` | `HURON_TELEMETRY_ENABLED` always. With export active, the chart controls the OTLP endpoint, protocol, headers, service name, exporter choices and sampler ratio. |
@@ -593,6 +642,8 @@ The chart checks reserved names without regard to case.
 | API and web | Matching metrics Secret | `HURON_METRICS_TOKEN` or `HURON_WEB_METRICS_TOKEN` when you specify the corresponding Secret |
 | API and web | `trustBundle` | `SSL_CERT_FILE` and `NODE_EXTRA_CA_CERTS` with a bundle. Also `PGSSLMODE` and `PGSSLROOTCERT` with PostgreSQL verification. |
 
+Before upgrading the chart, move any module overrides from `extraEnv` to the corresponding `config` fields.
+Use a required Secret key for each reader credential. Keep these references in the API only.
 The chart rejects inline values for credentials ending in `_SECRET` or `_TOKEN`, reader credentials and OTLP header variables.
 The same restriction applies to the database URL, cache URL, session URL and session key.
 Never place `database_url`, `cache_url`, `metrics_token` or `telemetry_enabled` under `config`.

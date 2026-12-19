@@ -347,6 +347,124 @@
           "default": false,
           "description": "Allow local catalog and namespace creation for Polaris without filesystem reservations."
         },
+        "polaris_readers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "catalog_id",
+              "deployment",
+              "realm",
+              "catalog",
+              "identity",
+              "endpoint",
+              "role",
+              "client_id",
+              "client_secret_env",
+              "namespaces"
+            ],
+            "properties": {
+              "catalog_id": {
+                "type": "string",
+                "minLength": 1,
+                "format": "uuid"
+              },
+              "deployment": {
+                "type": "string",
+                "minLength": 1
+              },
+              "realm": {
+                "type": "string",
+                "minLength": 1
+              },
+              "catalog": {
+                "type": "string",
+                "minLength": 1
+              },
+              "identity": {
+                "type": "string",
+                "minLength": 1
+              },
+              "endpoint": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^https://[^/?#@\\s]+/?$"
+              },
+              "role": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+              },
+              "client_id": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^\\S+$"
+              },
+              "client_secret_env": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^HURON_POLARIS_READER_[A-Z0-9_]+$"
+              },
+              "namespaces": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "namespace_id",
+                    "namespace",
+                    "identity"
+                  ],
+                  "properties": {
+                    "namespace_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "format": "uuid"
+                    },
+                    "namespace": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "maxItems": 16
+                    },
+                    "identity": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "detail_role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "pattern": "^[a-zA-Z0-9._-]{1,128}$"
+                    },
+                    "icechunk": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "maxItems": 100
+                    },
+                    "iceberg": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1,
+                        "format": "uuid"
+                      },
+                      "maxProperties": 100
+                    }
+                  }
+                },
+                "maxItems": 32
+              }
+            }
+          },
+          "default": []
+        },
         "raw_profiles": {
           "type": "object",
           "additionalProperties": {

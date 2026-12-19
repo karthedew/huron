@@ -155,6 +155,25 @@ def main() -> None:
         (BASE, "config.search.ranking=hybrid", "config.search.endpoint"),
         (BASE, "extraEnv[0].name=HURON_CACHE_URL,extraEnv[0].value=inline", "a Secret"),
         (BASE, "extraEnv[0].name=huron_cache_url,extraEnv[0].value=inline", "a Secret"),
+        (
+            BASE,
+            "extraEnv[0].name=HURON_POLARIS_READER_SOLAR,extraEnv[0].value=x",
+            "a Secret",
+        ),
+        (BASE, "extraEnv[0].name=huron_reader_solar,extraEnv[0].value=x", "a Secret"),
+        (
+            BASE,
+            "extraEnv[0].name=HURON_POLARIS_READER_SOLAR,"
+            "extraEnv[0].valueFrom.configMapKeyRef.name=reader",
+            "a Secret",
+        ),
+        (
+            BASE,
+            "web.extraEnv[0].name=HURON_POLARIS_READER_SOLAR,"
+            "web.extraEnv[0].valueFrom.secretKeyRef.name=reader",
+            "API only",
+        ),
+        (BASE, "config.polaris_readers[0].client_secret=x", "client_secret"),
         (BASE, "config.search.endpoint=https://user@host", "endpoint"),
         (BASE, "config.pool_min_size=0", "pool_min_size"),
         (BASE, "config.pool_acquire_timeout_seconds=0", "pool_acquire_timeout_seconds"),
@@ -178,6 +197,10 @@ def main() -> None:
         "HURON_POOL_MIN_SIZE",
         "HURON_POOL_ACQUIRE_TIMEOUT_SECONDS",
         "HURON_STORE",
+        "HURON_FILESYSTEM_ENABLED",
+        "HURON_RAW_PROFILES",
+        "HURON_POLARIS_ENABLED",
+        "HURON_POLARIS_READERS",
         "HURON_CONFIG_FILE",
         "HURON_DATALAKE_NAME",
         "WEB_CONCURRENCY",
@@ -402,10 +425,17 @@ def _guides(directory: Path) -> None:
 
     check_fields(schema, "")
     example = directory / "guide.yaml"
+    profiles = {}
     for block in re.findall(r"^```yaml\n(.*?)^```", reference + "\n" + presets, re.M | re.S):
         values = yaml.safe_load(block)
         if "valueFiles" in values:  # Argo CD source.helm, not a Helm values file.
             assert (ROOT / CHART / values["valueFiles"][0]).is_file()
+            continue
+        if values.get("config", {}).get("raw_profiles"):
+            profiles["raw"] = values
+            continue
+        if values.get("config", {}).get("polaris_readers"):
+            profiles["polaris"] = values
             continue
         example.write_text(block)
         if "image" in values:
@@ -414,6 +444,49 @@ def _guides(directory: Path) -> None:
         output = _run("helm", "template", "huron", CHART, *SITE, "-f", str(example))
         objects = {(r["kind"], r["metadata"]["name"]): r for r in yaml.safe_load_all(output) if r}
         _configuration(objects, objects["Deployment", "huron"]["spec"]["template"]["spec"])
+
+    _profiles(directory, profiles["raw"], profiles["polaris"])
+
+
+def _profiles(directory: Path, raw: dict[str, Any], native: dict[str, Any]) -> None:
+    """Check each combination from the guide and keep both credentials in the API."""
+    example = directory / "profile.yaml"
+    for files, polaris in ((True, False), (False, True), (True, True)):
+        enabled = [values for values, active in ((raw, files), (native, polaris)) if active]
+        combined = {
+            "config": {k: v for values in enabled for k, v in values["config"].items()},
+            "extraEnv": [entry for values in enabled for entry in values["extraEnv"]],
+        }
+        example.write_text(yaml.safe_dump(combined))
+        output = _run("helm", "template", "huron", CHART, *SITE, "-f", str(example))
+        objects = {(r["kind"], r["metadata"]["name"]): r for r in yaml.safe_load_all(output) if r}
+        pod = objects["Deployment", "huron"]["spec"]["template"]["spec"]
+        settings = _configuration(objects, pod)
+        assert bool(settings.active_raw_profiles) == files
+        assert settings.polaris_enabled == bool(settings.polaris_readers) == polaris
+        for entry in combined["extraEnv"]:
+            assert entry in pod["containers"][0]["env"]
+            assert output.count(entry["valueFrom"]["secretKeyRef"]["name"]) == 1
+        if files and polaris:
+            _portable_readers(directory, combined)
+
+
+def _portable_readers(directory: Path, profile: dict[str, Any]) -> None:
+    site = yaml.safe_load((ROOT / SITE[1]).read_text())
+    site["config"].update(profile["config"])
+    site["extraEnv"] = profile["extraEnv"]
+    source = directory / "combined.yaml"
+    source.write_text(yaml.safe_dump(site))
+    for target in ("podman", "swarm"):
+        bundle = directory / f"combined-{target}"
+        _run(sys.executable, "deploy/standalone/render.py", target, str(source), str(bundle))
+        services = yaml.safe_load((bundle / f"{target}.yaml").read_text())["services"]
+        migration = (bundle / "migrate.yaml").read_text()
+        for entry in profile["extraEnv"]:
+            ref = entry["valueFrom"]["secretKeyRef"]
+            secret = f"{ref['name']}.{ref['key']}"
+            assert secret in services["api"]["secrets"]
+            assert secret not in services["web"]["secrets"] and secret not in migration
 
 
 def _presets(directory: Path) -> None:

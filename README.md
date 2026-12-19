@@ -379,7 +379,9 @@ has the details.
 ## Development
 
 `make gate` runs static checks, documentation checks, unit and contract tests with coverage, complexity checks and the schema map check.
-It needs PostgreSQL for the contract tests. `make test-integration` runs the integration tests separately.
+Use a disposable PostgreSQL 18 server. CI uses pgvector and a separate Valkey instance.
+`make test-integration` runs the integration tests separately. An empty selection fails the build.
+For the three deployment profiles and live service checks, see the [release procedure](docs/operator.md#pre-release-check).
 
 Read the [scaling report](docs/proposals/scaling.md) for measured improvements, test limits and deployment choices.
 For isolated search and capacity tests, see the [performance suite](docs/proposals/performance-tests.md#run-the-suite).

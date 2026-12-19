@@ -579,11 +579,67 @@ restore archive references to deleted collections. Older releases also cannot re
 
 ## Pre-release check
 
-`scripts/e2e.sh` starts the backend of the Docker stack (`docker-compose.app.yml`) as its own
-compose project with a fresh database. It signs in as development users, creates a catalog and
-publishes, searches and deletes a collection record. It removes the project and its temporary database afterwards.
+Use disposable services and separate test identities. Never point these checks at a site database or a shared session store.
+Set `HURON_TEST_DATABASE_URL` to a PostgreSQL 18 server with database creation rights.
+Include pgvector for hybrid search checks. Set `HURON_TEST_VALKEY_URL` to a disposable Valkey primary for the API cache.
+Use a different primary for `HURON_TEST_WEB_VALKEY_URL` in the [web tests](../web/README.md#shared-sessions).
 
-The script needs the ports of `make app` and `make up`. Stop both first with `make down`.
+```sh
+make gate
+make test-contract
+make test-integration
+make check-deployments
+make docs-check
+```
+
+The [profile tests](../tests/integration/test_release_profiles.py) start a clean database and upgrade a populated database for each configuration.
+They simulate the remote provider. For live metadata and provisioning, run the [companion checks](../deploy/polaris/README.md).
+For storage credentials, also run the [direct tool checks](../deploy/polaris/README.md#direct-tool-access).
+Check the test report for skipped services before you approve a deployment.
+
+On a dedicated test host, run `scripts/e2e.sh` with ports 3000, 5432, 8080, 8081 and 8082 free.
+The script builds an API image and uses a separate Compose project with a new database.
+It signs in through Keycloak, publishes a collection, checks search and removes its test project.
+Use the [OpenShift capacity procedure](proposals/performance-tests.md#openshift-validation) for 100 active users, then 500.
+
+### Promote a release
+
+1. Record the image IDs, instance ID, authorization revision, schema revision and enabled services.
+   Save the current configuration and Secret references. Keep all credentials out of the release record.
+2. Stop new writes. Drain the API, indexer, directory owner, provisioning jobs and credential issuer.
+   Wait for outstanding storage leases to expire. Check for unfinished remote requests.
+   Back up all database schemas, roles and grants. Coordinate recovery points with the storage owners.
+3. Restore a copy in isolation. Follow the [index migration procedure](proposals/indexed-search.md#install-and-maintain-the-index).
+   Run the migration once. Deploy compatible API and worker images with the same configuration.
+   Require HTTP 200 from `/readyz`. A successful `/healthz` alone does not establish readiness.
+4. Sign in again and compare account IDs, grants, bindings, catalog IDs and audit history.
+   Revoke a temporary grant. Verify denial with the original token and a new token.
+   Check a known record and a hidden record in both clients. Review responses and logs for secrets.
+5. Test each enabled service below. Repeat after an API restart. Repeat the verified procedure on the target before opening traffic.
+
+| Configuration | Check before opening traffic |
+| --- | --- |
+| Filesystem | Follow the [NFS checks](#optional-nfs-directories-and-downloads). Confirm a pending parent blocks new reservations. Suspend and resume the same volume. |
+| Polaris | Check the local and remote identities. Interrupt the metadata reader. Confirm local search still works. Restore the reader and check its approved scope. |
+| Both | Repeat both checks. Create one catalog with each explicit backend. Check that only the filesystem request reserves a directory. |
+
+### Recover a deployment
+
+If a check fails, stop the rollout and isolate the affected processes.
+For a database outage, remove unready replicas from traffic. Restore the connection and check readiness, IDs and audit history again.
+
+For a configuration failure, keep the migrated database. Restore the last verified module settings and Secret references on every replica.
+Keep the instance ID, declared organizations, original volume identities and binding evidence.
+For an authorization rollback, use a [higher authorization revision](#authorization-revisions).
+Leave Polaris disabled until the reader and native identities match the inventory.
+Inspect each pending or blocked request before resuming its worker. Never repeat a remote creation to recover a lost response.
+Restart the API and repeat the checks before resuming writes.
+
+For a schema failure, preserve the failed database for inspection.
+If the previous release cannot use the current schema, restore the verified backup and compatible images in isolation.
+Reconcile later writes, grant revocations, storage changes and remote receipts before switching traffic.
+A database restore cannot undo a native registration or revoke an issued storage credential.
+Avoid an automatic downgrade. The [index rollback](proposals/indexed-search.md#install-and-maintain-the-index) covers only the derived search data.
 
 ## Performance settings and monitoring
 

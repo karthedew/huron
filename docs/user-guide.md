@@ -67,6 +67,7 @@ In a script, name the collection.
 datalake get namespaces                   # the top level of the current catalog
 datalake get namespaces solar-wind        # its children
 datalake find "solar wind" --org helio    # ranks all visible object types
+datalake find "solar wind" --org helio --type asset --facets
 datalake search -q "MAG" -l mission=ace      # searches the current catalog
 datalake describe collection solar-wind.ace.mag-l2-2024
 datalake get log solar-wind.ace.mag-l2-2024
@@ -161,10 +162,21 @@ Choose a role and enter the exact group name or Huron account ID. Get the ID fro
 
 ## Service features
 
-Open **Account** or run `datalake get capabilities` to check how your service assigns roles and whether it supports file downloads.
+Open **Account** or run `datalake get capabilities` to check role assignments, file downloads and Polaris support.
 These settings apply to the service. Run `datalake whoami` to see your own account ID and roles.
 With internal assignments, copy the ID from **Account** and give it to your organization administrator.
 For OIDC group assignments, ask the administrator for the correct group. Sign in again after the group changes.
+
+| Enabled service | What to check |
+| --- | --- |
+| Filesystem | Open **Files** on an active collection. Downloads need a ready directory and a working reader. |
+| Polaris | Open **Assets** on the catalog or namespace. Check the link and available actions before a live lookup. |
+| Both | Check each location separately. A Polaris link does not create a directory or move existing files. |
+
+Use `datalake get hierarchy heliophysics --namespace solar-wind` to check a specific location.
+You can still search authorized local descriptions when a remote reader fails.
+If your access changes during a search, start the search again to get a new page.
+See [Assets and native records](concepts/how-huron-works.md#assets-and-native-records) for mappings, relationships and requests.
 
 ## Who has access
 

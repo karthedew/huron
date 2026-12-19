@@ -26,6 +26,10 @@ config:
   company_client_ids: [huron-web, huron-cli]
   # Increase for identity policy, administrator or organization changes, including rollbacks.
   authorization_revision: 1
+  # Keep existing Raw profiles active. Set filesystem_enabled to false to suspend them.
+  # Enable Polaris only after you review the bindings and the reader roles.
+  polaris_enabled: false
+  polaris_readers: []
   authorization_mode: oidc_groups
   # JSON Pointer in the verified ID token, for example /realm_access/roles.
   groups_pointer: /groups

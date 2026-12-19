@@ -258,5 +258,8 @@ This includes propagation, clock differences and provider enforcement. A longer 
 
 Use the disposable provider check before enabling a deployment. Set `HURON_TEST_POLARIS=1` and `HURON_TEST_POLARIS_ACCESS=1`.
 Set `HURON_TEST_ICECHUNK_PYTHON` to a separate Python environment with Icechunk and Zarr.
+The verified environment used Icechunk 2.2.2 and Zarr 3.4.0.
+In addition to the [companion images](#run-the-check), prepare `rustfs/rustfs:1.0.0-beta.8` locally.
+The required image ID is `df6c9c7205c6c4f600bd8c620846e2082bbdbedb1eb90c121f56fe661ec642d3`.
 Run `uv run pytest -rP tests/integration/test_polaris_access.py`.
 Check the timing evidence without recording request headers or credentials.

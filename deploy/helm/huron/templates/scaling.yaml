@@ -15,6 +15,9 @@
 {{- $reserved := list "HURON_POOL_SIZE" "HURON_POOL_MIN_SIZE" "HURON_POOL_ACQUIRE_TIMEOUT_SECONDS" "HURON_STORE" "HURON_CONFIG_FILE" "WEB_CONCURRENCY" "UVICORN_WORKERS" -}}
 {{- range .Values.extraEnv -}}
   {{- $name := upper .name -}}
+  {{- if has $name (list "HURON_FILESYSTEM_ENABLED" "HURON_RAW_PROFILES" "HURON_POLARIS_ENABLED" "HURON_POLARIS_READERS") -}}
+    {{- fail (printf "%s is reserved. Set the modules and readers in config." .name) -}}
+  {{- end -}}
   {{- if or (eq $name "HURON_TELEMETRY_ENABLED") (and $otel.logs (eq $name "HURON_LOG_FORMAT")) -}}
     {{- fail (printf "%s is reserved. Set telemetry and config.log_format in the chart." .name) -}}
   {{- end -}}
@@ -28,8 +31,20 @@
     {{- fail (printf "%s is reserved. Set the store and pool settings in config. Use one API process per pod." .name) -}}
   {{- end -}}
 {{- end -}}
+{{- range $item := $web.extraEnv -}}
+  {{- if or (hasPrefix "HURON_POLARIS_READER_" (upper $item.name)) (hasPrefix "HURON_READER_" (upper $item.name)) -}}
+    {{- fail "supply reader credentials to the API only" -}}
+  {{- end -}}
+{{- end -}}
 {{- range $item := concat .Values.extraEnv $web.extraEnv -}}
   {{- $name := upper $item.name -}}
+  {{- if or (hasPrefix "HURON_POLARIS_READER_" $name) (hasPrefix "HURON_READER_" $name) -}}
+    {{- $source := default dict $item.valueFrom -}}
+    {{- $ref := default dict $source.secretKeyRef -}}
+    {{- if or (hasKey $item "value") (ne (len $source) 1) (not $ref.name) (not $ref.key) $ref.optional -}}
+      {{- fail (printf "%s must reference a Secret with a required key" $item.name) -}}
+    {{- end -}}
+  {{- end -}}
   {{- if and (hasKey $item "value") (hasPrefix "OTEL_EXPORTER_OTLP_" $name) (hasSuffix "_HEADERS" $name) -}}
     {{- fail (printf "%s must reference a Secret" $item.name) -}}
   {{- end -}}
@@ -39,7 +54,7 @@
   {{- if has $name (list "HURON_DATALAKE_NAME" "PUBLIC_DATALAKE_NAME") -}}
     {{- fail (printf "%s is reserved. Set config.datalake_name for the API and web." $item.name) -}}
   {{- end -}}
-  {{- if and (hasKey $item "value") (or (hasSuffix "_SECRET" $name) (hasSuffix "_TOKEN" $name) (hasPrefix "HURON_READER_" $name) (has $name (list "HURON_DATABASE_URL" "HURON_CACHE_URL" "HURON_WEB_SESSION_URL" "HURON_WEB_SESSION_KEY"))) -}}
+  {{- if and (hasKey $item "value") (or (hasSuffix "_SECRET" $name) (hasSuffix "_TOKEN" $name) (has $name (list "HURON_DATABASE_URL" "HURON_CACHE_URL" "HURON_WEB_SESSION_URL" "HURON_WEB_SESSION_KEY"))) -}}
     {{- fail (printf "%s must reference a Secret" $item.name) -}}
   {{- end -}}
 {{- end -}}

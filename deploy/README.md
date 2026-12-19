@@ -13,6 +13,8 @@ Use the [isolated Polaris companion](polaris/README.md) to test service identiti
 Copy [huron.example.yaml](huron.example.yaml) to one site file per installation.
 The same file configures the API, web, optional indexing worker and migrations.
 The API and web use the display name **Datalake** until you change `config.datalake_name`.
+Choose [Raw storage](../docs/deployment/configuration.md#raw-storage), [Polaris](../docs/deployment/configuration.md#polaris-readers) or both independently of the monitoring preset.
+Follow the [release and recovery checks](../docs/operator.md#pre-release-check) for the selected services.
 
 | Target | Deployment method |
 | --- | --- |

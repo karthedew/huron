@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M16.1](#m161-check-the-three-deployments) on `develop`.** This is an existing application.
+**M11–M16 are complete in the working tree on `develop`.** See the [deployment evidence](#deployment-evidence-2026-12-19) before rollout.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -1315,7 +1315,21 @@ New test files named below are deliverables. Run their commands after adding the
   Check readiness, degraded behavior, identity continuity, grant revocation, audit and secret handling.
   CI runs the complete gate and a nonempty integration suite. Replace the unused nightly unit marker with the actual unit test selection.
 - Verification: Run §10 for all areas. Record evidence per profile, remaining deployment conditions and the tested recovery path in §13.
-- Status: pending
+- Status: complete
+- Verification (2026-12-19, M15.3 working tree from `4c53dcf4`).
+  - Initial checks found that CI accepted an empty integration selection and the nightly job selected an unused marker.
+    CI now runs the gate and integration checks with PostgreSQL 18, pgvector and a disposable Valkey primary.
+    Both radon checks propagate command failures. The nightly job runs the unit tier.
+  - Helm initially rejected the documented Polaris reader and accepted an inline credential.
+    Independent review also reproduced four module overrides through the environment.
+    The corrected chart rejects these overrides and keeps required reader Secret references in the API.
+    The combined Podman and Swarm checks verified the same isolation.
+  - Historical M10.4 coverage includes declaration reconciliation, stale startup, grant preservation and rollback.
+    Explicit backend selection and server-side directory checks supersede the CLI mount logic in M10.5.
+    Both Compose configurations and the Helm and Kustomize examples passed M10.6 configuration checks.
+    The updated clients and guides cover M10.7 with current storage and asset actions.
+  - Independent review verified the corrected configuration, test selections and [deployment evidence](#deployment-evidence-2026-12-19).
+    The remaining site checks apply to the selected deployments.
 
 ### Historical milestones M0–M10
 
@@ -2438,6 +2452,76 @@ The historical backlog, experimental scripts and optional services are outside t
 - Compare the generated API, CLI reference, web types and guides with the delivered behavior.
 - Record unresolved deployment checks from §12 with their triggers. Do not claim readiness for a path that still needs validation.
 - Keep prior release records intact. A verification note may link to reproducible evidence but must contain no credentials.
+
+### Deployment evidence (2026-12-19)
+
+This record covers the working tree on `develop` from `4c53dcf4` through M16.1.
+The [release procedure](docs/operator.md#pre-release-check) lists the checks to repeat on a target.
+The application schema is `0012_asset_search`. The local trials used Linux and Python 3.12.4.
+
+#### Verification results
+
+- `make gate` passed 1,518 tests at 99.37% line coverage. All 39 changed Python files in `src/huron` had full line coverage.
+  Both radon checks printed nothing. Schema comparison and downgrade passed.
+  `make test-contract` passed 231 tests. `make test-integration` passed 57 tests with all optional services enabled.
+  The separate nightly selection passed 1,287 tests on Linux.
+- The web gate passed with zero diagnostics, 1,875 unit tests and 273 Chromium tests without retries.
+  The two on-demand tests ran separately. An unseeded documentation check failed and a network change interrupted the Raw check.
+  With separate test fixtures, the documentation checks, Raw workflow and visual checks all passed without retries.
+  Review covered the changed guides and CLI pages at 390, 816 and 1440 pixels in both themes, plus desktop forced colors.
+  The Svelte autofixer was unavailable offline.
+- Regenerating the OpenAPI document and web types produced identical files. The snapshot, CLI reference and link checks passed.
+  The final writing, deployment, static and whitespace checks passed. Independent review confirmed all four module overrides fail at render time.
+
+#### Profile checks
+
+The [six profile cases](tests/integration/test_release_profiles.py) used a separate PostgreSQL 18.7 database per case.
+Each profile started empty and separately upgraded from a populated `0008_authorization_config` database.
+Before upgrade, liveness returned 200 and readiness returned 503. Readiness returned 200 after migration.
+Each profile restarted, suspended both options and restored the original settings.
+The original account, catalog ID, link tag, legacy record and existing grant survived.
+A separate revocation denied access with old and fresh tokens. The audit history contained each change once.
+The tests checked public headers, bodies and process logs for test secrets.
+
+| Profile | Failure and recovery evidence |
+| --- | --- |
+| Filesystem | A pending directory blocked a child. Suspension returned 409 for the operation. Restoring the volume profile exposed the same pending ID. Separate owner tests completed work on a temporary directory. |
+| Polaris | A simulated metadata failure returned 503. Suspension returned 409. Restoring the approved reader returned 200 and hid an unapproved child. Local reads continued. |
+| Both | The same deployment preserved the directory request and native binding across the failure and restart. The separate backend checks verified directory reservations only on the filesystem path. |
+
+The API cache test used two instances and one disposable Valkey primary. The second instance reused the first instance's schema.
+After revocation neither instance consulted the cache for the former reader. An authorized administrator still received a cache hit.
+The browser suite used a separate Valkey primary for session continuity.
+The PostgreSQL image was `40af0f43561f` with `pg_trgm` 1.6 and pgvector 1.0.0.
+Valkey 8.1.13 used `9691d2ab6f43`.
+
+#### Runtime and recovery checks
+
+- An isolated Compose 2.29.2 project used the application backend with PostgreSQL 18.6 (`8bca9649e52d`),
+  Keycloak 26.0.8 (`e447933b6a50`) and the network container (`cd073f4c5f6a`).
+  The cached API base (`5ffcb54bd836`) lacked Prometheus support.
+  The trial mounted current sources, migrations, Alembic configuration, prometheus-client 0.26.0 and opentelemetry-api 1.45.1 read-only.
+  It used isolated loopback ports and a temporary database. It did not build a release image.
+- Five Keycloak users exercised managed organizations, grant changes, publication, search, history and deletion with the CLI.
+  The populated database returned from 0012 to 0011 and then advanced to 0012 again.
+  The restart retained account IDs, records, permissions, facets and audit history.
+  Enabling Polaris and disabling it again retained the local hierarchy.
+  Stopping PostgreSQL left liveness at 200 and changed readiness to 503. Restarting it restored readiness and access to the records.
+- The separate [Polaris companion](deploy/polaris/README.md) used server `3618400cc312` and bootstrap tool `5e0278173a36`.
+  With both optional Polaris switches enabled, the suite covered restart, database restore, metadata, provisioning and native tool access.
+  The [storage trial](deploy/polaris/README.md#direct-tool-access) used RustFS `df6c9c7205c6`. See M15.1 for the measured expiry bound.
+  The restore retained the cluster roles and storage. It did not simulate loss of the warehouse.
+
+#### Conditions for deployment
+
+- Build, scan and test the intended immutable images and run the hosted workflows before promotion.
+  Local checks exercised the workflows' Make targets. The Linux runner and macOS schedule have not run here.
+  Compose validation and Helm, Kustomize, Podman and Swarm rendering passed. Validate runtime behavior on the intended platform.
+- Before claiming OpenShift capacity, run the [capacity checks](docs/proposals/performance-tests.md#openshift-validation) at 100 and then 500 active users.
+- Keep direct tool access off until the target provider meets the identity, exclusive prefix and revocation conditions in M15.1.
+  Use a dedicated reader role per approved catalog and separate provisioning credentials.
+- Apply the [deferred checks](#deferred-validation) when introducing real NFS, Solr or an Ossie consumer, or moving an existing PostgreSQL 16 installation to 18.
+  Use a verified backup for incompatible rollback. Reconcile external writes, changed grants and pending work before reopening traffic.
 
 ## 14. Execution notes (2026-10-29)
 
