@@ -37,6 +37,21 @@ def main() -> None:
         _presets(Path(directory))
         _guides(Path(directory))
     _site("Route", SITE, "Datalake", "/groups")
+    _, polaris = _check(
+        _run(
+            "helm",
+            "template",
+            "huron",
+            CHART,
+            *SITE,
+            "--set",
+            "config.polaris_enabled=true,config.filesystem_enabled=false",
+        ),
+        {"api", "web"},
+        scaled=False,
+    )
+    assert polaris.polaris_enabled and polaris.filesystem_enabled is False
+    assert not polaris.active_raw_profiles
     _site(
         "Ingress",
         [
@@ -93,6 +108,8 @@ def main() -> None:
         (SITE, "config.authorization_revision=0", "authorization_revision"),
         (SITE, "config.authorization_revision=9007199254740992", "authorization_revision"),
         (SITE, "config.authorization_revision=true", "authorization_revision"),
+        (SITE, "config.filesystem_enabled=true", "raw_profiles"),
+        (SITE, "config.polaris_enabled=invalid", "polaris_enabled"),
         (SITE, "config.authorization_mode=directory", "groups_pointer"),
         (SITE, "web.oidc.clientId=unlisted", "company_client_ids"),
         (SITE, "web.oidc.clientSecret=inline", "clientSecret"),

@@ -35,6 +35,13 @@ describe('ACTION_LABELS', () => {
 
 /** One case per action: the action, its object type, a detail, the label and the summary. */
 const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]> = [
+	[
+		'authorization.change',
+		'platform',
+		{ previous_revision: 1, revision: 3 },
+		'Changed authorization settings',
+		'From revision 1 to 3'
+	],
 	['storage.bind', 'organization', {}, 'Bound storage', ''],
 	['storage.retry', 'catalog', {}, 'Requested a storage retry', ''],
 	['storage.prepare', 'namespace', {}, 'Checked directory permissions', ''],
@@ -178,6 +185,10 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 ];
 
 describe('activityRows', () => {
+	it('omits the revision summary when one revision is missing', () => {
+		expect(row('authorization.change', 'platform', { revision: 2 }).summary).toBe('');
+	});
+
 	it('has a case for every action of the vocabulary', () => {
 		expect(CASES.map(([action]) => action).sort()).toEqual([...AUDIT_ACTIONS].sort());
 	});

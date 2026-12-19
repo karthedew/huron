@@ -52,12 +52,12 @@ async def capabilities(actor: ActorDep, runtime: RuntimeDep) -> CapabilitiesOut:
     async with runtime.store.transaction(snapshot=True) as tx:
         declarations = await current_declarations(tx, runtime.declarations)
     return CapabilitiesOut(
-        modules=["raw"],
+        modules=["raw", "polaris"] if settings.polaris_enabled else ["raw"],
         authorization_mode=mode,
         organizations_managed=declarations.managed,
         group_assignments=mode != "internal",
         user_assignments=mode != "oidc_groups",
-        collection_files=bool(settings.raw_profiles),
+        collection_files=bool(settings.active_raw_profiles),
     )
 
 

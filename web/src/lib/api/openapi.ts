@@ -33,6 +33,8 @@ export interface AuditOut {
 	organization_id: string | null;
 }
 
+export type Backend = 'inherit' | 'filesystem' | 'polaris';
+
 /** A selection of one deployment-approved profile for an empty organization. */
 export interface BindStorage {
 	/** Format: uuid. */
@@ -66,6 +68,8 @@ export interface CatalogExplorer {
 
 /** A new catalog. */
 export interface CatalogIn {
+	/** Inherit storage, require a filesystem parent or skip directories for Polaris. */
+	backend?: Backend;
 	description?: string;
 	display_name?: string;
 	name: string;
@@ -279,6 +283,8 @@ export interface NamespaceConfigureIn {
 
 /** A new namespace under ``parent`` (empty for the catalog root). */
 export interface NamespaceIn {
+	/** Inherit storage, require a filesystem parent or skip directories for Polaris. */
+	backend?: Backend;
 	collections_allowed?: boolean;
 	name: string;
 	parent?: string;

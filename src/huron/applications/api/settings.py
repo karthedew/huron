@@ -191,6 +191,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="HURON_", extra="ignore")
 
     raw_profiles: dict[str, RawProfile] = {}
+    filesystem_enabled: bool | None = None
+    polaris_enabled: bool = False
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"
     instance_id: uuid.UUID
@@ -270,6 +272,12 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _filesystem(self) -> Settings:
+        if self.filesystem_enabled and not self.raw_profiles:
+            raise ValueError("set raw_profiles when you enable the filesystem")
+        return self
+
+    @model_validator(mode="after")
     def _declare(self) -> Settings:
         if any(not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", key) for key in self.raw_profiles):
             raise ValueError("choose a valid profile name")
@@ -306,6 +314,11 @@ class Settings(BaseSettings):
             raise ValueError("set groups_pointer to a JSON Pointer")
         if not self.platform_admin_group.strip() or self.platform_admin_user_id:
             raise ValueError("set only platform_admin_group for group grants")
+
+    @property
+    def active_raw_profiles(self) -> dict[str, RawProfile]:
+        """Return legacy Raw profiles unless the operator disabled the filesystem."""
+        return {} if self.filesystem_enabled is False else self.raw_profiles
 
     @property
     def policy(self) -> str | None:

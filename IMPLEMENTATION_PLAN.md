@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M13.1](#m131-deployment-capabilities-and-directory-dispatch) on `develop`.** This is an existing application.
+**Continue with [M13.2](#m132-bind-logical-and-native-resources) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -442,6 +442,15 @@ Keep independent grants and reconcile only the active organization roles under D
 Read the current administrator and check the identity policy with each grant lookup, including on older running replicas.
 For a rollback, deploy the earlier settings with a higher revision.
 Follow the [upgrade and rotation steps](docs/operator.md#authorization-revisions) before replacing an existing administrator.
+
+### Amendment (2026-12-19) — Select directory work at creation
+
+Keep Raw metadata available in every deployment. The optional `filesystem_enabled` switch preserves existing profiles when omitted.
+Explicit disablement suspends filesystem work and keeps reservations. The separate `polaris_enabled` switch defaults to false.
+For catalog and namespace creation, `backend` defaults to `inherit`. The `filesystem` option requires a verified parent.
+The `polaris` option skips directory work even under a bound parent. It creates only a local record.
+These options leave native claims to M13.2. They do not assign one backend to an entire catalog.
+Check current profile identity at reservation and activation. Keep access checks independent of the switches.
 
 ## 4. Architecture
 
@@ -889,7 +898,36 @@ New test files named below are deliverables. Run their commands after adding the
   Existing bound collections still require ready storage to activate. Disabled backends keep their records and pending work.
 - Verification: Extend and run `uv run pytest tests/unit/api/test_settings.py tests/unit/api/test_raw_storage.py tests/unit/api/test_management.py tests/integration/test_storage_owner.py`.
   Check the capability response for secrets and preserve old clients.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used `develop` at `d63d6582` with M12 in the working tree.
+  Tests used Linux, Python 3.12.4, PostgreSQL 18.6 in disposable containers, Node 26.10.0 and Chromium.
+  - The original API ignored the backend selection. A Polaris namespace under a pending catalog returned 409.
+    A disabled restart without profiles also failed with a pending reservation.
+  - All 79 verification tests passed. An instrumented store observed no parent directory lookup for Polaris creation.
+    The owner prepared only the three expected filesystem paths. The disabled reader received no requests.
+    Existing clients still inherited the parent binding. The capabilities response omitted profile details and credentials.
+  - The PostgreSQL owner resumed the same pending operation after the original profile was restored.
+    A different volume failed startup. Review found a running replica could still inherit a new binding it could not serve.
+    Each reservation and bound activation now checks the profile name and volume identity on that replica.
+  - `make test-contract` passed 117 tests. The optional semantic search case skipped without `pgvector`.
+    `make test-integration` passed all 40 tests. `make gate` passed 1,169 tests with 98.03% coverage overall.
+    All 46 changed Python source files had 100% line coverage. Both radon checks were silent.
+    The schema comparison, fresh downgrade, both Compose configurations and deployment rendering passed.
+  - Regenerated OpenAPI and web types passed the contract checks. Web tests exposed a missing M12.3 audit label.
+    The web now recognizes `authorization.change` and summarizes the revision change.
+    Web checks reported zero errors and warnings. Lint and build passed. Vitest passed 1,827 tests.
+    The optional live session test skipped without a disposable Valkey URL.
+    A network change interrupted localhost script downloads in two browser runs.
+    The isolated rerun passed 268 Chromium tests with the original assertions and timeouts.
+    Three optional tests skipped for temporary storage, rolling restarts and management page captures.
+    The documentation build checked 56 pages. The four changed guide pages fit all three widths in both themes.
+    Documentation, writing, links and whitespace passed. The offline setup lacks the Svelte autofixer.
+  - The owner tests used temporary directories. No live NFS, Polaris or cluster deployment was involved.
+    Native bindings and remote calls remain separate tasks.
+- Independent review on 2026-12-19 confirmed the gate results, deployment checks, web tests and full coverage of the changed source files.
+  The reviewer ran 216 dispatch cases and 24 activation cases in memory.
+  Across 198 checks with 22 pairs of replicas, missing or mismatched profiles blocked filesystem work without changing state.
+  Polaris creation still succeeded when enabled and left the directory queue unchanged.
 
 #### M13.2 Bind logical and native resources
 

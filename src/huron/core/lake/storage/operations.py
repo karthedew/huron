@@ -8,26 +8,35 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.lookups import find_collection, locked_organization, protect
-from huron.core.lake.storage.models import Directory
+from huron.core.lake.storage.models import Backends, Directory
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Invalid, NotFound
 
 if TYPE_CHECKING:
     import uuid
 
-    from huron.core.lake.storage.models import Owner, Profile
+    from huron.core.lake.storage.models import Backend, Owner, Profile
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
 
 
+__all__ = ["Provisioner", "Storage", "check_activation", "check_unreserved", "reserve"]
+
+
 class Storage:
     """An operator approves profiles. Only a platform admin binds one to a stable ID."""
 
-    def __init__(self, uow: UnitOfWork, clock: Clock, profiles: tuple[Profile, ...]) -> None:
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        clock: Clock,
+        backends: Backends,
+    ) -> None:
         self._uow = uow
         self._clock = clock
-        self._profiles = {profile.name: profile for profile in profiles}
+        self._profiles = {profile.name: profile for profile in backends.profiles}
+        self._backends = backends
 
     async def bind(
         self, actor: Actor, name: str, org_id: uuid.UUID, profile_name: str
@@ -36,6 +45,7 @@ class Storage:
         async with self._uow.transaction() as tx:
             org, authz = await locked_organization(tx, actor, name)
             await authz.require(actor, Privilege.ORGANIZATION_CREATE, PLATFORM)
+            self._backends.require_filesystem()
             profile = self._profiles.get(profile_name)
             if not profile:
                 raise Invalid("choose a configured storage profile")
@@ -79,10 +89,7 @@ class Storage:
 
     def profile(self, row: Directory) -> Profile:
         """Refuse a profile whose volume or identity changed."""
-        profile = self._profiles.get(row.profile)
-        if not profile or profile.signature != row.signature:
-            raise Conflict("the storage profile needs operator review")
-        return profile
+        return self._backends.profile(row)
 
     async def read(self, actor: Actor, collection_id: uuid.UUID, *, download: bool) -> Directory:
         """Verify the collection, its state and current grants before a mediated file request."""
@@ -130,12 +137,26 @@ class Provisioner:
 
 
 async def reserve(
-    tx: Transaction, parent_id: uuid.UUID, resource: uuid.UUID, kind: str, name: str
+    tx: Transaction,
+    parent_id: uuid.UUID,
+    resource: uuid.UUID,
+    kind: str,
+    name: str,
+    *,
+    backends: Backends,
+    backend: Backend = "inherit",
 ) -> None:
-    """Enqueue the direct child of a ready directory in the creating transaction."""
+    """Select directory work before reading the parent's filesystem reservation."""
+    if backend == "polaris":
+        if not backends.polaris:
+            raise Conflict("Polaris is disabled")
+        return
     parent = await tx.directories.get(parent_id)
     if not parent:
+        if backend == "filesystem":
+            raise Conflict("the parent has no filesystem binding")
         return
+    backends.profile(parent)
     if parent.state != "ready" or parent.inode is None:
         raise Conflict("wait for the parent directory to become ready")
     await tx.directories.insert(
@@ -152,12 +173,19 @@ async def reserve(
     )
 
 
-async def check_storage(tx: Transaction, resource: uuid.UUID, *, deleting: bool = False) -> None:
-    """Preserve reservations and require verified storage before first activation."""
-    row = await tx.directories.get(resource)
-    if row and deleting:
+async def check_unreserved(tx: Transaction, resource: uuid.UUID) -> None:
+    """Prevent removal of any reserved resource, even while the filesystem is disabled."""
+    if await tx.directories.get(resource) is not None:
         raise Conflict("retire the managed directory before removing its record")
-    if row and row.state != "ready":
+
+
+async def check_activation(tx: Transaction, resource: uuid.UUID, backends: Backends) -> None:
+    """Require a verified directory on the approved filesystem for a bound draft."""
+    row = await tx.directories.get(resource)
+    if row is None:
+        return
+    backends.profile(row)
+    if row.state != "ready" or row.inode is None:
         raise Conflict("wait for the collection directory to become ready")
 
 

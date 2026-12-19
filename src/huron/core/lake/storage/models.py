@@ -3,10 +3,38 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
+
+from huron.pkg.errors import Conflict
 
 if TYPE_CHECKING:
     import uuid
+
+__all__ = ["Backend", "Backends", "Directory", "DirectoryStore", "Owner", "Profile"]
+
+type Backend = Literal["inherit", "filesystem", "polaris"]
+
+
+@dataclass(frozen=True, slots=True)
+class Backends:
+    """Deployment switches independent of resource bindings and actor privileges."""
+
+    profiles: tuple[Profile, ...] = ()
+    filesystem: bool = True
+    polaris: bool = False
+
+    def require_filesystem(self) -> None:
+        """Refuse filesystem work while the operator has disabled it."""
+        if not self.filesystem:
+            raise Conflict("the filesystem is disabled")
+
+    def profile(self, row: Directory) -> Profile:
+        """Match an existing reservation against the profiles approved on this replica."""
+        self.require_filesystem()
+        for profile in self.profiles:
+            if profile.name == row.profile and profile.signature == row.signature:
+                return profile
+        raise Conflict("the storage profile needs operator review")
 
 
 @dataclass(frozen=True, slots=True)

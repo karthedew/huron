@@ -53,7 +53,7 @@ def whoami_view(
         groups=sorted(actor.groups),
         authorization_mode=actor.authorization_mode,
         organizations_managed=managed,
-        raw_profiles=sorted(settings.raw_profiles)
+        raw_profiles=sorted(settings.active_raw_profiles)
         if any(role is Role.PLATFORM_ADMIN for _, role in roles)
         else [],
         roles=[

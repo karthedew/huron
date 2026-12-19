@@ -32,7 +32,7 @@ from huron.core.lake.lookups import (
     page_of,
     protect,
 )
-from huron.core.lake.storage.operations import check_storage, reserve
+from huron.core.lake.storage.operations import check_activation, check_unreserved, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Forbidden
 from huron.pkg.identifiers import new_id
@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
     from huron.core.lake.catalogs.models import Catalog
     from huron.core.lake.schemas.registry import SchemaResolver
+    from huron.core.lake.storage.models import Backends
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
@@ -57,10 +58,13 @@ __all__ = ["Collections"]
 class Collections:
     """The collection aggregate's operations."""
 
-    def __init__(self, uow: UnitOfWork, clock: Clock, resolver: SchemaResolver) -> None:
+    def __init__(
+        self, uow: UnitOfWork, clock: Clock, resolver: SchemaResolver, backends: Backends
+    ) -> None:
         self._uow = uow
         self._clock = clock
         self._resolver = resolver
+        self._backends = backends
 
     async def create(
         self,
@@ -104,7 +108,7 @@ class Collections:
                 updated_at=now,
             )
             await tx.collections.insert(collection)
-            await reserve(tx, parent.id, collection.id, "collection", name)
+            await reserve(tx, parent.id, collection.id, "collection", name, backends=self._backends)
             detail = {"identifier": identifier}
             if schema_id is not None:
                 detail["schema_id"] = str(schema_id)
@@ -240,7 +244,7 @@ class Collections:
                     "metadata does not satisfy the schema", problems_context(problems)
                 )
             now = self._clock.now()
-            await check_storage(tx, collection.id)
+            await check_activation(tx, collection.id, self._backends)
             activated = replace(
                 collection,
                 state=State.ACTIVE,
@@ -266,7 +270,7 @@ class Collections:
             collection, catalog, authz = await self._locked(tx, actor, collection_id)
             await self._require_delete(authz, actor, collection, catalog)
             check_version(collection.version, expected_version)
-            await check_storage(tx, collection.id, deleting=True)
+            await check_unreserved(tx, collection.id)
             if dry_run:
                 return
             await tx.collections.delete(collection.id)

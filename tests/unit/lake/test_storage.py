@@ -10,15 +10,29 @@ from dataclasses import replace
 import pytest
 
 from huron.core.lake.audit import Action
-from huron.core.lake.storage.models import Directory, Profile
+from huron.core.lake.storage.models import Backends, Directory, Profile
 from huron.core.lake.storage.operations import Provisioner, Storage
 from huron.core.metastore.storage.store import MemoryDirectories
 from huron.core.metastore.store import MemoryStore, MemoryTransaction
 from huron.pkg.errors import Conflict, NotFound
-from tests.support.lake import PLATFORM_ADMIN, STRANGER, World
+from tests.support.lake import PLATFORM_ADMIN, SETTINGS, STRANGER, World, make_world
 
 PROFILE = Profile("solar", "volume-one", "helio-contributors")
 OTHER = Profile("lunar", "volume-two", "lunar-contributors")
+
+
+def test_reservations_require_the_original_profile_and_an_enabled_filesystem() -> None:
+    org = uuid.uuid4()
+    root = Directory(org, org, None, "organization", PROFILE.name, PROFILE.signature, "helio")
+    configured = Backends((OTHER, PROFILE), polaris=True)
+    assert configured.profile(root) == PROFILE
+    for changed in (replace(root, profile="unknown"), replace(root, signature="other-volume")):
+        with pytest.raises(Conflict, match="operator review"):
+            configured.profile(changed)
+    with pytest.raises(Conflict, match="disabled"):
+        replace(configured, filesystem=False).profile(root)
+    with pytest.raises(Conflict, match="operator review"):
+        Backends().profile(root)
 
 
 async def test_repeating_a_binding_keeps_the_original_directory_and_audit(world: World) -> None:
@@ -31,7 +45,7 @@ async def test_repeating_a_binding_keeps_the_original_directory_and_audit(world:
 
 
 async def test_an_organization_with_catalogs_cannot_bind_storage(seeded: World) -> None:
-    storage = Storage(seeded.store, seeded.clock, (PROFILE,))
+    storage = Storage(seeded.store, seeded.clock, Backends((PROFILE,)))
     org = (await seeded.lake.organizations.get(PLATFORM_ADMIN, "helio")).organization
     with pytest.raises(Conflict, match="empty organization"):
         await storage.bind(PLATFORM_ADMIN, org.name, org.id, PROFILE.name)
@@ -40,9 +54,8 @@ async def test_an_organization_with_catalogs_cannot_bind_storage(seeded: World) 
 
 
 @pytest.mark.parametrize("retry", [False, True])
-async def test_hidden_catalog_operations_look_like_missing_operations(
-    world: World, retry: bool
-) -> None:
+async def test_hidden_catalog_operations_look_like_missing_operations(retry: bool) -> None:
+    world = await make_world(replace(SETTINGS, profiles=(PROFILE,)))
     storage, row = await _bind(world)
     async with world.store.transaction() as tx:
         await tx.directories.update(replace(row, state="ready", inode=11))
@@ -81,7 +94,7 @@ async def test_a_retry_cannot_replace_the_outcome_that_won_the_lock(world: World
     async with world.store.transaction() as tx:
         await tx.directories.update(winner)
     store = _RetryStore(world.store.state)
-    stale = Storage(store, world.clock, (PROFILE,))
+    stale = Storage(store, world.clock, Backends((PROFILE,)))
     with pytest.raises(Conflict, match="operation changed"):
         await stale.status(PLATFORM_ADMIN, row.id, retry=True)
     with pytest.raises(NotFound, match="directory operation not found"):
@@ -91,7 +104,7 @@ async def test_a_retry_cannot_replace_the_outcome_that_won_the_lock(world: World
 
 
 async def _bind(world: World) -> tuple[Storage, Directory]:
-    storage = Storage(world.store, world.clock, (PROFILE, OTHER))
+    storage = Storage(world.store, world.clock, Backends((PROFILE, OTHER)))
     org = (await world.lake.organizations.create(PLATFORM_ADMIN, "helio")).organization
     return storage, await storage.bind(PLATFORM_ADMIN, org.name, org.id, PROFILE.name)
 

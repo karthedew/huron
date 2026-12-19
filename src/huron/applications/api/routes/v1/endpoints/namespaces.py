@@ -51,7 +51,7 @@ async def create_namespace(
 ) -> NamespaceOut:
     """Create a namespace; the parent must exist."""
     view = await lake.namespaces.create(
-        actor, catalog, body.parent, body.name, body.collections_allowed
+        actor, catalog, body.parent, body.name, body.collections_allowed, backend=body.backend
     )
     return NamespaceOut.model_validate(view.as_dict())
 

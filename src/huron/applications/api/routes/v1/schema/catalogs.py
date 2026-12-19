@@ -8,6 +8,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from huron.applications.api.routes.v1.schema.schemas import SchemaRefOut
+from huron.core.lake.storage.models import Backend
 
 __all__ = ["AssignIn", "AssignOut", "CatalogIn", "CatalogOut", "CatalogPatch", "RecomputeOut"]
 
@@ -19,6 +20,10 @@ class CatalogIn(BaseModel):
     display_name: str = ""
     description: str = ""
     schema_id: uuid.UUID | None = None
+    backend: Backend = Field(
+        "inherit",
+        description="Inherit storage, require a filesystem parent or skip directories for Polaris.",
+    )
 
 
 class CatalogPatch(BaseModel):

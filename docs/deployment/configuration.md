@@ -307,6 +307,14 @@ The embedding service receives query text and selected published metadata. Limit
 
 ## Raw storage
 
+`config.filesystem_enabled` is an optional Boolean. Omit it to use the existing Raw profiles.
+Set it to `true` to require at least one profile. Set it to `false` to suspend filesystem operations.
+Keep the original profiles for the restart. See [directory operations](../operator.md#optional-nfs-directories-and-downloads).
+
+`config.polaris_enabled` is a Boolean. The default is `false`.
+Set it to `true` to allow local catalogs and namespaces for Polaris without a directory reservation.
+This setting works with or without filesystem profiles. It creates no remote objects.
+
 `config.raw_profiles` is a mapping. Its default `{}` leaves optional NFS management off.
 Each profile name starts with a lowercase letter or digit. Use 1–63 lowercase letters, digits, underscores or hyphens.
 Include every field below under each profile. Use distinct filesystems, sources, reader URLs and credential variables across profiles.

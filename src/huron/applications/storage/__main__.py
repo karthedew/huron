@@ -19,7 +19,9 @@ def main() -> None:
     parser.add_argument("profile")
     args = parser.parse_args()
     settings = Settings()
-    config = settings.raw_profiles[args.profile]
+    config = settings.active_raw_profiles.get(args.profile)
+    if config is None:
+        parser.error("choose an active storage profile")
     if args.service == "owner":
         asyncio.run(
             run_owner(settings.database_url, config.identity(args.profile), config.volume())

@@ -29,7 +29,7 @@ company_issuer: http://127.0.0.1:8081/realms/company
 company_audience: huron-cli
 group_directory_url: http://127.0.0.1:8082
 # Increase for identity policy, administrator or organization changes, including rollbacks.
-authorization_revision: 1
+authorization_revision: 2
 platform_admin_group: huron-platform-admins
 
 organizations:
@@ -53,3 +53,6 @@ organizations:
     groups:
       org_admin: [noaa-org-admins]
       reader: [noaa-readers]
+  - name: constellation-insights
+    display_name: Constellation Insights
+    description: Satellite observations, derived products and phenomenology studies.

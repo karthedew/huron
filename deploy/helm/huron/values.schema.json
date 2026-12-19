@@ -338,6 +338,15 @@
           "pattern": "^/([^~]|~[01])*$",
           "description": "JSON Pointer to the group array in the verified OIDC ID token. Use /groups or a nested path such as /company/groups."
         },
+        "filesystem_enabled": {
+          "type": "boolean",
+          "description": "Omit to use existing Raw profiles. Set false to suspend directory and file operations."
+        },
+        "polaris_enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow local catalog and namespace creation for Polaris without filesystem reservations."
+        },
         "raw_profiles": {
           "type": "object",
           "additionalProperties": {

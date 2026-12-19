@@ -88,6 +88,10 @@ config:
   # company_client_ids: [huron-web, huron-cli]
   # Increase for identity policy, administrator or organization changes, including rollbacks.
   authorization_revision: 1
+  # Omit filesystem_enabled to use existing raw_profiles. Set false to suspend file operations.
+  # filesystem_enabled: true
+  # Allow Polaris hierarchy creation without reserving directories.
+  polaris_enabled: false
   # For group assignments from the verified OIDC ID token, set these three fields.
   # authorization_mode: oidc_groups
   # groups_pointer: /groups  # Use /company/groups for a nested claim.

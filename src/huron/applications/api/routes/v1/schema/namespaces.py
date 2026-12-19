@@ -6,6 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from huron.core.lake.storage.models import Backend
+
 __all__ = ["NamespaceConfigureIn", "NamespaceIn", "NamespaceOut"]
 
 
@@ -15,6 +17,10 @@ class NamespaceIn(BaseModel):
     parent: str = ""
     name: str = Field(min_length=1, max_length=63)
     collections_allowed: bool = False
+    backend: Backend = Field(
+        "inherit",
+        description="Inherit storage, require a filesystem parent or skip directories for Polaris.",
+    )
 
 
 class NamespaceConfigureIn(BaseModel):

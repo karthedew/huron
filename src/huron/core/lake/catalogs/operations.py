@@ -18,7 +18,7 @@ from huron.core.lake.lookups import (
     locked_catalog,
     locked_organization,
 )
-from huron.core.lake.storage.operations import check_storage, reserve
+from huron.core.lake.storage.operations import check_unreserved, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Invalid
 from huron.pkg.identifiers import new_id
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
     from huron.core.lake.schemas.completeness import Completeness, RecomputeResult
     from huron.core.lake.schemas.registry import SchemaResolver
+    from huron.core.lake.storage.models import Backend, Backends
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
@@ -46,11 +47,13 @@ class Catalogs:
         clock: Clock,
         resolver: SchemaResolver,
         completeness: Completeness,
+        backends: Backends,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._resolver = resolver
         self._completeness = completeness
+        self._backends = backends
 
     async def create(
         self,
@@ -60,6 +63,8 @@ class Catalogs:
         display_name: str = "",
         description: str = "",
         schema_id: uuid.UUID | None = None,
+        *,
+        backend: Backend = "inherit",
     ) -> CatalogView:
         """Create a catalog in an organization; needs ``CATALOG_CREATE`` on it."""
         check_segment(name)
@@ -79,7 +84,9 @@ class Catalogs:
                 created_by=actor.subject,
             )
             await tx.catalogs.insert(catalog)
-            await reserve(tx, owner.id, catalog.id, "catalog", name)
+            await reserve(
+                tx, owner.id, catalog.id, "catalog", name, backends=self._backends, backend=backend
+            )
             await AuditWriter(tx.audit, self._clock).record(
                 actor,
                 Action.CATALOG_CREATE,
@@ -156,7 +163,7 @@ class Catalogs:
                     f"catalog {name!r} has {count} namespaces", {"namespace_count": count}
                 )
             await tx.grants.delete_scope(Scope.catalog(catalog.id))
-            await check_storage(tx, catalog.id, deleting=True)
+            await check_unreserved(tx, catalog.id)
             await tx.catalogs.delete(catalog.id)
             await AuditWriter(tx.audit, self._clock).record(
                 actor,

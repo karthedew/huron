@@ -8,9 +8,10 @@ The deployment controls which modules are available. The Datalake Admin controls
 ## Current implementation
 
 Run `datalake get capabilities` or open **Account** to check the deployment.
-The current module is Raw. Use [raw_profiles](../../operator.md#optional-nfs-directories-and-downloads) for optional directory management and downloads.
+Raw metadata is always available. The [backend settings](../../operator.md#optional-nfs-directories-and-downloads)
+control directory management, downloads and local hierarchy creation for Polaris.
 Use [authorization_mode](../../operator.md#choose-one-assignment-source) for group or account assignments.
-See [OpenAPI](../../openapi.json) for the implemented routes. The module switches and Icechunk adapter below are proposals.
+See [OpenAPI](../../openapi.json) for the implemented routes. The nested module settings and Icechunk adapter below are proposals.
 
 ## Configuration
 

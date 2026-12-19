@@ -12,7 +12,7 @@ from huron.core.lake.listing import ListOrder
 from huron.core.lake.lookups import find_catalog, find_namespace, locked_catalog, locked_namespace
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
 from huron.core.lake.namespaces.models import Namespace, NamespaceView
-from huron.core.lake.storage.operations import check_storage, reserve
+from huron.core.lake.storage.operations import check_unreserved, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import Page, clamp_limit
@@ -20,6 +20,7 @@ from huron.schema.naming import check_segment, parse_identifier
 
 if TYPE_CHECKING:
     from huron.core.lake.catalogs.models import Catalog
+    from huron.core.lake.storage.models import Backend, Backends
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
@@ -30,9 +31,10 @@ __all__ = ["Namespaces"]
 class Namespaces:
     """Create, read, configure and delete namespaces."""
 
-    def __init__(self, uow: UnitOfWork, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWork, clock: Clock, backends: Backends) -> None:
         self._uow = uow
         self._clock = clock
+        self._backends = backends
 
     async def create(
         self,
@@ -41,6 +43,8 @@ class Namespaces:
         parent: str,
         name: str,
         collections_allowed: bool = False,
+        *,
+        backend: Backend = "inherit",
     ) -> NamespaceView:
         """Create ``name`` under ``parent`` (empty: the catalog root)."""
         check_segment(name)
@@ -67,7 +71,15 @@ class Namespaces:
                 created_by=actor.subject,
             )
             await tx.namespaces.insert(namespace)
-            await reserve(tx, parent_id or found.id, namespace.id, "namespace", name)
+            await reserve(
+                tx,
+                parent_id or found.id,
+                namespace.id,
+                "namespace",
+                name,
+                backends=self._backends,
+                backend=backend,
+            )
             await self._audit(tx, actor, Action.NAMESPACE_CREATE, found, namespace)
             return await _view(tx, actor, found, namespace)
 
@@ -149,7 +161,7 @@ class Namespaces:
                     f"namespace {catalog}.{path} is not empty",
                     {"namespace_count": namespaces, "collection_count": collections},
                 )
-            await check_storage(tx, namespace.id, deleting=True)
+            await check_unreserved(tx, namespace.id)
             await tx.namespaces.delete(namespace.id)
             await self._audit(tx, actor, Action.NAMESPACE_DELETE, found, namespace)
 

@@ -13,6 +13,9 @@ from tests.support.postgres import migrated_database, server_url
 #: in-process services of the tests must never pick them up.
 SERVICE_CONFIGURATION = (
     "HURON_CONFIG_FILE",
+    "HURON_FILESYSTEM_ENABLED",
+    "HURON_POLARIS_ENABLED",
+    "HURON_RAW_PROFILES",
     "HURON_ORGANIZATIONS",
     "HURON_LOG_FORMAT",
     "HURON_TELEMETRY_ENABLED",

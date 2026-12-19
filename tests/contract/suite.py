@@ -18,8 +18,8 @@ from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import Listed, ListOrder, Position, SortDirection, SortField
 from huron.core.lake.organizations.configuration import AuthorizationConfig
 from huron.core.lake.schemas.models import SchemaIdentity, SchemaUsage
-from huron.core.lake.storage.models import Directory, Profile
-from huron.core.lake.storage.operations import check_storage, reserve
+from huron.core.lake.storage.models import Backends, Directory, Profile
+from huron.core.lake.storage.operations import check_unreserved, reserve
 from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope, Visibility
@@ -740,6 +740,7 @@ async def test_discovery_projects_only_visible_sources_and_invalidates_stale_cur
 async def test_directories_are_durable_exclusive_and_transactional(uow: UnitOfWork) -> None:
     org, cat, _ = await tree(uow)
     profile = Profile("helio-nfs", "signature", "writers")
+    backends = Backends((profile,))
     root = Directory(
         org.id, org.id, None, "organization", profile.name, profile.signature, org.name
     )
@@ -747,7 +748,7 @@ async def test_directories_are_durable_exclusive_and_transactional(uow: UnitOfWo
         await tx.directories.insert(root)
     with pytest.raises(Conflict):
         async with uow.transaction() as tx:
-            await reserve(tx, org.id, cat.id, "catalog", cat.name)
+            await reserve(tx, org.id, cat.id, "catalog", cat.name, backends=backends)
     with pytest.raises(NameTaken):
         async with uow.transaction() as tx:
             await tx.directories.insert(replace(root, id=new_id(), path="another"))
@@ -761,11 +762,11 @@ async def test_directories_are_durable_exclusive_and_transactional(uow: UnitOfWo
         await tx.directories.update(replace(root, state="ready", inode=2**63 + 7))
     with pytest.raises(Conflict):
         async with uow.transaction() as tx:
-            await reserve(tx, org.id, cat.id, "catalog", cat.name)
-            await check_storage(tx, cat.id, deleting=True)
+            await reserve(tx, org.id, cat.id, "catalog", cat.name, backends=backends)
+            await check_unreserved(tx, cat.id)
     async with uow.transaction() as tx:
         assert await tx.directories.get(cat.id) is None
-        await reserve(tx, org.id, cat.id, "catalog", cat.name)
+        await reserve(tx, org.id, cat.id, "catalog", cat.name, backends=backends)
     async with uow.transaction() as tx:
         row = await tx.directories.get(cat.id, lock=True)
         assert row and row.path == "helio/heliophysics" and row.parents == (2**63 + 7,)

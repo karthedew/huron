@@ -109,8 +109,32 @@ Never restart an older image that ignores revisions.
 ### Optional NFS directories and downloads
 
 Leave `raw_profiles` empty for a metadata catalog. Migration `0005_raw_directories` creates an empty queue.
-It changes no files. The API checks every saved binding at startup. Keep the original profile name and volume identity.
+It changes no files. Unless you disable the filesystem, the API checks every saved binding at startup.
+Keep the original profile name and volume identity.
 Rollback stops if the queue has any entries, including completed operations.
+
+Use `filesystem_enabled` and `polaris_enabled` independently. Their environment variables are
+`HURON_FILESYSTEM_ENABLED` and `HURON_POLARIS_ENABLED`.
+Omit the filesystem setting to keep the existing behavior. Setting it to `true` requires at least one Raw profile.
+Polaris defaults to `false`. Enabling it permits local hierarchy creation for Polaris. It creates no native link or remote object.
+
+The optional `backend` field on catalog and namespace creation applies to that request.
+
+| Value | Directory behavior |
+| --- | --- |
+| `inherit` or omitted | Reserve a directory if the immediate parent has one. Otherwise create only the metadata record. |
+| `filesystem` | Require a bound parent with a ready directory on an approved volume. |
+| `polaris` | Require `polaris_enabled: true`. Skip the filesystem parent check and directory request. |
+
+Collections inherit the namespace binding. A bound draft needs an enabled filesystem and a verified directory for activation.
+An unbound draft still needs valid metadata. The usual role checks apply in every case.
+
+To suspend file operations, drain all API replicas and stop the directory owner and reader.
+Set `filesystem_enabled: false` on each process. Restart the API. You can omit the profiles during suspension.
+Pending requests, bindings and existing records stay in PostgreSQL. You can still edit metadata.
+The API refuses new reservations under bound parents, retries, file requests and deletion of reserved records.
+To resume, restore the original profiles and enable the filesystem. Restart the API, reader and owner.
+The owner resumes pending work. Disabling the API feature leaves direct access to the export unchanged.
 
 The API queues each directory request in PostgreSQL. The owner creates the directory on NFS and reports the result.
 Use your site's profile name, volume, paths, service IDs and writer group in place of the examples.
@@ -286,7 +310,10 @@ together with its member grants. But that Catalog Admin does not grant organizat
 
 Use `datalake get capabilities` or the authenticated `GET /api/v1/capabilities` endpoint.
 The response lists available modules and assignment sources. It contains no profile names, service addresses or credentials.
-The `collection_files` field indicates that you configured storage. Check the operation for each directory separately.
+`modules` includes `raw` for metadata and adds `polaris` when you enable that option.
+`collection_files` indicates that the API has active filesystem profiles.
+Check the resource's `storage` field for a binding and its directory operation for readiness.
+The API checks the caller's privileges separately.
 
 ### Choose one assignment source
 

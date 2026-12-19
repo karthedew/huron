@@ -52,7 +52,13 @@ async def create_catalog(
 ) -> CatalogOut:
     """Create a catalog in an organization; the default schema is the latest huron-base."""
     view = await lake.catalogs.create(
-        actor, organization, body.name, body.display_name, body.description, body.schema_id
+        actor,
+        organization,
+        body.name,
+        body.display_name,
+        body.description,
+        body.schema_id,
+        backend=body.backend,
     )
     return CatalogOut.model_validate(view.as_dict())
 

@@ -18,7 +18,7 @@ from huron.core.lake.organizations.configuration import current_declarations
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.organizations.models import Organization, OrganizationView
-from huron.core.lake.storage.operations import check_storage
+from huron.core.lake.storage.operations import check_unreserved
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import Invalid
 from huron.pkg.identifiers import new_id
@@ -169,7 +169,7 @@ class Organizations:
                     f"organization {name!r} has published schemas", {"organization": name}
                 )
             await tx.grants.delete_scope(Scope.organization(organization.id))
-            await check_storage(tx, organization.id, deleting=True)
+            await check_unreserved(tx, organization.id)
             await tx.organizations.delete(organization.id)
             await AuditWriter(tx.audit, self._clock).record(
                 actor,

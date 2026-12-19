@@ -39,14 +39,16 @@ API for a Huron token. The API verifies the ID token. The deployment selects int
 
 A storage profile connects one organization to a dedicated NFS volume.
 A Platform Admin [binds the profile](operator.md#optional-nfs-directories-and-downloads) before anyone creates a catalog.
-The binding reserves the organization directory. Huron adds the catalog, namespace and collection directories as users create each resource.
+The binding reserves the organization directory. Child resources inherit directory management from their immediate parent by default.
+For a catalog or namespace, `backend: polaris` skips the directory request and its parent readiness check.
+The API requires `polaris_enabled` for this choice. A local record alone establishes no native link.
 
 1. **Reserve the path.** The API checks that the parent directory is ready.
    It saves the new resource and a pending directory request in the same PostgreSQL transaction.
 2. **Create the directory.** One directory owner per profile polls PostgreSQL.
    It checks the parent path, creates the directory on its writable NFS mount and verifies ownership and permissions.
 3. **Report the result.** The owner records **Ready** or **Blocked** in a new transaction.
-   The API requires **Ready** before it allows a child resource or activates a collection.
+   The API requires **Ready** before it reserves a child directory or activates a bound collection.
 
 The [directory creation diagram](concepts/how-huron-works.md#where-metadata-and-files-live) shows how the API coordinates this work through PostgreSQL.
 The directory owner is the only backend service that needs write access to NFS.

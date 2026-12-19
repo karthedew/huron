@@ -1,6 +1,7 @@
 """Management changes preserve other editors' work and respect the identity source."""
 
 import uuid
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -8,12 +9,48 @@ from pydantic import ValidationError
 from huron.core.security.broker.company import CompanyIdentity
 from tests.fakes.issuer import ISSUER
 from tests.support.api import PLATFORM_GROUP, Service, service, settings
+from tests.support.volume import profile
 
 GROUP_MODE = {
     "authorization_mode": "oidc_groups",
     "groups_pointer": "/company/teams~1lake",
     "group_directory_url": "",
 }
+
+
+@pytest.mark.parametrize(
+    ("filesystem", "polaris"),
+    [(True, False), (False, True), (True, True), (False, False)],
+)
+async def test_deployment_capabilities_are_independent_of_grants_and_bindings(
+    tmp_path: Path, filesystem: bool, polaris: bool
+) -> None:
+    raw = profile(tmp_path)
+    async with service(
+        raw_profiles={"private": raw}, filesystem_enabled=filesystem, polaris_enabled=polaris
+    ) as api:
+        admin = await api.headers("alice")
+        visitor = await api.headers("mallory")
+        path = "/api/v1/capabilities"
+        features = await api.client.get(path, headers=visitor)
+        assert features.json() == (await api.client.get(path, headers=admin)).json()
+        assert features.json()["modules"] == (["raw", "polaris"] if polaris else ["raw"])
+        assert features.json()["collection_files"] is filesystem
+        for value in ("private", raw.reader_url, raw.reader_secret_env, raw.mount, raw.source):
+            assert value not in features.text
+        me = (await api.client.get("/api/v1/auth/whoami", headers=admin)).json()
+        assert me["raw_profiles"] == (["private"] if filesystem else [])
+        created = await api.client.post(
+            "/api/v1/organizations", headers=admin, json={"name": "solar"}
+        )
+        target = {"organization_id": created.json()["id"], "profile": "private"}
+        bind = "/api/v1/organizations/solar/bindings"
+        assert (await api.client.put(bind, headers=visitor, json=target)).status_code == 404
+        response = await api.client.put(bind, headers=admin, json=target)
+        if filesystem:
+            assert response.json()["state"] == "pending"
+        else:
+            assert response.status_code == 409
 
 
 async def test_group_mode_reads_a_verified_nested_claim_and_ignores_user_roles() -> None:

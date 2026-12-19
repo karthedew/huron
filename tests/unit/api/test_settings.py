@@ -62,6 +62,27 @@ def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str) -> Path:
     return path
 
 
+def test_backend_switches_keep_legacy_profiles_and_allow_metadata_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.support.volume import profile
+
+    raw = profile(tmp_path)
+    assert api_settings().active_raw_profiles == {}
+    assert api_settings(raw_profiles={"solar": raw}).active_raw_profiles == {"solar": raw}
+    config(tmp_path, monkeypatch, FILE + "filesystem_enabled: false\npolaris_enabled: true\n")
+    disabled = api_settings(raw_profiles={"solar": raw})
+    assert disabled.polaris_enabled and not disabled.active_raw_profiles
+    monkeypatch.setenv("HURON_FILESYSTEM_ENABLED", "true")
+    monkeypatch.setenv("HURON_POLARIS_ENABLED", "false")
+    enabled = api_settings(raw_profiles={"solar": raw})
+    assert not enabled.polaris_enabled and enabled.active_raw_profiles == {"solar": raw}
+    with pytest.raises(ValidationError, match="raw_profiles"):
+        api_settings()
+    with pytest.raises(ValidationError, match="polaris_enabled"):
+        api_settings(polaris_enabled="sometimes", filesystem_enabled=False)
+
+
 def test_authorization_revision_uses_an_exact_integer_from_the_environment_or_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

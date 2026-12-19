@@ -1,4 +1,7 @@
 {{- $config := .Values.config -}}
+{{- if and $config.filesystem_enabled (empty $config.raw_profiles) -}}
+  {{- fail "set config.raw_profiles when config.filesystem_enabled is true" -}}
+{{- end -}}
 {{- if empty (trim $config.datalake_name) -}}
   {{- fail "config.datalake_name must contain a non-space character" -}}
 {{- end -}}

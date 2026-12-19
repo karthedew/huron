@@ -11,6 +11,7 @@ import { ROLE_NAMES } from './roles';
 
 /** Human labels of the audit actions. */
 export const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
+	'authorization.change': 'Changed authorization settings',
 	'platform.grant': 'Granted a platform role',
 	'platform.revoke': 'Revoked a platform role',
 	'organization.create': 'Created the organization',
@@ -135,6 +136,12 @@ function summary(entry: AuditEntry, schemas: Readonly<Record<string, SchemaName>
 	const { detail } = entry;
 	const schema = (key: string) => schemaText(stringField(detail, key), schemas);
 	switch (entry.action) {
+		case 'authorization.change': {
+			const previous = numberField(detail, 'previous_revision');
+			const current = numberField(detail, 'revision');
+			if (previous === null || current === null) return '';
+			return `From revision ${formatCount(previous)} to ${formatCount(current)}`;
+		}
 		case 'platform.grant':
 		case 'organization.grant':
 		case 'catalog.grant':

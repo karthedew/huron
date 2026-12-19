@@ -50,7 +50,8 @@ The CLI and web app send metadata changes to the same API. The API checks your p
 and saves the catalog record and its history in PostgreSQL. The measurement files stay on the storage system.
 
 An organization can use Huron for metadata alone. With **managed storage**, Huron also builds a directory tree on NFS.
-The API saves a directory request with each new catalog, namespace or collection.
+By default, a child of a managed directory gets a directory request.
+Catalogs and namespaces created for Polaris skip that request.
 A separate worker, the **directory owner**, creates the directory on a writable NFS mount.
 
 <figure class="architecture-components flow">

@@ -134,6 +134,14 @@
         "title": "AuditOut",
         "type": "object"
       },
+      "Backend": {
+        "enum": [
+          "inherit",
+          "filesystem",
+          "polaris"
+        ],
+        "type": "string"
+      },
       "BindStorage": {
         "additionalProperties": false,
         "description": "A selection of one deployment-approved profile for an empty organization.",
@@ -251,6 +259,11 @@
       "CatalogIn": {
         "description": "A new catalog.",
         "properties": {
+          "backend": {
+            "$ref": "#/components/schemas/Backend",
+            "default": "inherit",
+            "description": "Inherit storage, require a filesystem parent or skip directories for Polaris."
+          },
           "description": {
             "default": "",
             "title": "Description",
@@ -1193,6 +1206,11 @@
       "NamespaceIn": {
         "description": "A new namespace under ``parent`` (empty for the catalog root).",
         "properties": {
+          "backend": {
+            "$ref": "#/components/schemas/Backend",
+            "default": "inherit",
+            "description": "Inherit storage, require a filesystem parent or skip directories for Polaris."
+          },
           "collections_allowed": {
             "default": false,
             "title": "Collections Allowed",

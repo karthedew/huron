@@ -23,6 +23,7 @@ from huron.core.lake.organizations.reconcile import Reconciler, Reconciliation
 from huron.core.lake.schemas.completeness import Completeness
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.lake.schemas.registry import SchemaRegistry, SchemaResolver
+from huron.core.lake.storage.models import Backends
 from huron.core.lake.storage.operations import Storage
 from huron.core.security.rbac import PLATFORM, Role
 from huron.pkg.canonical import document_sha256
@@ -55,6 +56,8 @@ class LakeSettings:
     authorization_revision: int = 1
     authorization_mode: str = "directory"
     policy: str | None = None
+    filesystem_enabled: bool = True
+    polaris_enabled: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -62,6 +65,11 @@ class LakeSettings:
             or not 1 <= self.authorization_revision <= 9007199254740991
         ):
             raise Invalid("use an authorization revision from 1 to 9007199254740991")
+
+    @property
+    def backends(self) -> Backends:
+        """Use the same switches and approved profiles for startup and hierarchy changes."""
+        return Backends(self.profiles, self.filesystem_enabled, self.polaris_enabled)
 
     def fingerprint(self) -> str:
         """Identify the reconciled settings independently of declaration order."""
@@ -115,16 +123,17 @@ def build_lake(
     """Assemble the operations."""
     resolver = SchemaResolver()
     completeness = Completeness(resolver, clock)
+    backends = settings.backends
     return Lake(
         organizations=Organizations(uow, clock, settings.organizations),
         grants=GrantAdministration(uow, clock, settings.organizations),
         discovery=Discovery(uow, search),
-        storage=Storage(uow, clock, settings.profiles),
+        storage=Storage(uow, clock, backends),
         schemas=SchemaRegistry(uow, clock, resolver),
-        catalogs=Catalogs(uow, clock, resolver, completeness),
+        catalogs=Catalogs(uow, clock, resolver, completeness, backends),
         explorer=Explorer(uow),
-        namespaces=Namespaces(uow, clock),
-        collections=Collections(uow, clock, resolver),
+        namespaces=Namespaces(uow, clock, backends),
+        collections=Collections(uow, clock, resolver, backends),
         audit=AuditLog(uow),
         keys=SigningKeys(uow, clock, settings.key_overlap),
     )
@@ -139,9 +148,10 @@ async def bootstrap(uow: UnitOfWork, clock: Clock, settings: LakeSettings) -> Bo
     async with uow.transaction() as tx:
         await tx.lock_bootstrap()
         await protect(tx, exclusive=True)
-        storage = Storage(uow, clock, settings.profiles)
-        for binding in await tx.directories.bindings():
-            storage.profile(binding)
+        backends = settings.backends
+        if backends.filesystem:
+            for binding in await tx.directories.bindings():
+                backends.profile(binding)
         previous = await tx.grants.configuration()
         reconciler = Reconciler(clock, BOOTSTRAP_ACTOR, settings.authorization_mode)
         if previous and settings.authorization_revision <= previous.revision:
