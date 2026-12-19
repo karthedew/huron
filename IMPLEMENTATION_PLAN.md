@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M14.1](#m141-provision-isolated-service-identities) on `develop`.** This is an existing application.
+**Continue with [M14.2](#m142-read-icechunk-and-iceberg-metadata) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -481,6 +481,14 @@ An analytical description requires its original namespace binding revision. Reli
 The trial showed that access to one catalog in an organization left its sibling hidden.
 Check each endpoint independently. Hide the assertion, author and evidence if either endpoint is hidden.
 Do not expose remote names or counts until the service proves matching list and detail access.
+
+### Amendment (2026-12-19) — Isolated companion services
+
+Use one Polaris realm called `HURON` in the optional test deployment. Keep it separate from organization authorization.
+Use one PostgreSQL 18 database with a schema owner and a runtime role for each service.
+Install `pg_trgm` in the Huron schema under its owner. Limit database creation rights to the installation window.
+The disposable trial preserved both services through restart and restoration into a new database on the same cluster.
+Keep the existing filesystem stacks independent. Use the [companion deployment](deploy/polaris/README.md) only on a test host.
 
 ## 4. Architecture
 
@@ -1049,7 +1057,34 @@ New test files named below are deliverables. Run their commands after adding the
   Check that writes reach only the restored database.
 - Verification: Add and run `uv run pytest tests/integration/test_polaris_persistence.py` with the isolated services.
   Record images, privileges, restart and restore results. Run §10 deployment checks.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used `develop` at `d63d6582` with M12 and M13 in the working tree.
+  Tests used Linux, Python 3.12.4, Compose 2.29.2, PostgreSQL 18.6 and PostgreSQL 18.7 client tools.
+  - The optional [deployment and image pins](deploy/polaris/README.md) use PostgreSQL `8bca9649e52d`,
+    Polaris `3618400cc312` and the bootstrap tool `5e0278173a36`. The fixture checks the full local image IDs.
+    The companion uses the HURON realm, JDBC schema version 6 and a disposable FILE warehouse.
+    The Huron migration head is `0010_asset_metadata`. The Huron owner installed `pg_trgm` in its own schema.
+  - The first privilege test found that the runtime could change immutable records.
+    The fixture now grants each role only the operations listed for its tables.
+    It checks cross-schema reads and writes, public schema creation and runtime DDL before and after restoration.
+    The Huron runtime cannot change published schemas, mappings, asset descriptions, relationships or audit history.
+  - `HURON_TEST_POLARIS=1 uv run pytest tests/integration/test_polaris_persistence.py` passed.
+    Without the switch the test skipped. The regular stacks remain independent.
+    Both applications read their original records after restart. The internal catalog advertised all five repository operations.
+    The restore retained cluster roles and warehouse storage. Only the restored database received the two new records.
+    This test exercised registration and metadata persistence. Engine initialization, data access and remote authorization remain separate.
+  - All three Compose configurations and `make check-deployments` passed.
+    `make gate` passed 1,227 tests at 98.17% coverage with 100% on all 66 changed Python source files.
+    Both radon checks were silent. The schema comparison and fresh downgrade passed.
+    The contract suite passed 158 tests. Semantic search skipped because the image lacks `pgvector`.
+    All 41 integration tests passed with the companion enabled.
+    The final persistence test also compared the two archive tables and denied runtime reads from the archive.
+    Documentation, writing, link and whitespace checks passed.
+- Independent review on 2026-12-19 confirmed the gate results and repeated the restore in a separate Compose project.
+  Row counts and owners matched for 20 Huron tables, eight Polaris tables and two archive tables.
+  The restore preserved identities, grants and effective privileges. PostgreSQL denied all 48 unauthorized operations across both databases.
+  A reader found the original collection after restart and restore. Only the restored database received the new collection and Polaris namespace.
+  Cleanup removed the project containers, volumes, network and private files.
 
 #### M14.2 Read Icechunk and Iceberg metadata
 
@@ -2211,7 +2246,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | --- | --- | --- |
 | M13.2 | Link cardinality, namespace adoption and identity proof | [Explicit Polaris claims](#amendment-2026-12-19--explicit-polaris-claims) require a linked parent and independent proof before remote use. |
 | M13.3 and M14.2 | Descriptive schemas and metadata visibility | [Local descriptive records](#amendment-2026-12-19--local-descriptive-records) use explicit profiles. Require separate proof for native reads. |
-| M14.1 | Realm and database topology | The trial supports one PostgreSQL 18 database with separate owners and runtime roles. Decide realm isolation and deployment ownership independently. |
+| M14.1 | Realm and database topology | [Isolated companion services](#amendment-2026-12-19--isolated-companion-services) use one realm and database with separate schema owners and runtimes. |
 | M14.3 | Provisioning authority | Define which namespaces and registrations the controller may create, adopt or detach. Keep native initialization and data writes with tools. |
 | M15.1 | Direct identities and revocation delay | Specify the identity mapping, read and write privileges, and maximum time from Huron revocation to loss of storage access. Measure the whole path. |
 | M15.2 | Display terminology | Decide whether to display “File Collections” to users. Keep current labels and identifiers until then. |

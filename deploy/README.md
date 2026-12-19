@@ -2,6 +2,7 @@
 
 Start with the [deployment presets](../docs/deployment/presets.md) to compare requirements and review architecture diagrams.
 Use the [YAML reference](../docs/deployment/configuration.md) to check individual fields, defaults and Secret keys.
+Use the [isolated Polaris companion](polaris/README.md) to test service identities and shared database recovery.
 
 | Preset | What you need beyond PostgreSQL and OIDC |
 | --- | --- |
