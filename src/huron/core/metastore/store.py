@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING
 
 from huron.core.metastore.audit.memory import MemoryAudit
+from huron.core.metastore.bindings.store import MemoryBindings
 from huron.core.metastore.catalogs.memory import MemoryCatalogs
 from huron.core.metastore.collections.memory import MemoryCollections
 from huron.core.metastore.discovery import MemoryDiscovery
@@ -32,6 +33,7 @@ class MemoryTransaction:
 
     def __init__(self, state: MemoryState) -> None:
         self.state = state
+        self.bindings = MemoryBindings(state)
         self.organizations = MemoryOrganizations(state)
         self.catalogs = MemoryCatalogs(state)
         self.namespaces = MemoryNamespaces(state)

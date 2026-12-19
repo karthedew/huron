@@ -14,6 +14,7 @@ import asyncpg
 from opentelemetry import trace
 
 from huron.core.metastore.audit.postgres import PostgresAudit
+from huron.core.metastore.bindings.store import PostgresBindings
 from huron.core.metastore.catalogs.postgres import PostgresCatalogs
 from huron.core.metastore.collections.postgres import PostgresCollections
 from huron.core.metastore.discovery import PostgresDiscovery
@@ -52,6 +53,7 @@ class PostgresTransaction:
 
     def __init__(self, connection: Db) -> None:
         self.connection = connection
+        self.bindings = PostgresBindings(connection)
         self.organizations = PostgresOrganizations(connection)
         self.catalogs = PostgresCatalogs(connection)
         self.namespaces = PostgresNamespaces(connection)

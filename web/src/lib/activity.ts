@@ -29,6 +29,8 @@ export const ACTION_LABELS: Readonly<Record<AuditAction, string>> = {
 	'namespace.delete': 'Deleted a namespace',
 	'namespace.configure': 'Configured a namespace',
 	'schema.publish': 'Published a schema',
+	'binding.link': 'Linked a Polaris resource',
+	'binding.unlink': 'Removed a Polaris link',
 	'storage.bind': 'Bound storage',
 	'storage.retry': 'Requested a storage retry',
 	'storage.prepare': 'Checked directory permissions',

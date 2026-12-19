@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.audit.log import AuditLog
+from huron.core.lake.bindings.operations import Bindings
 from huron.core.lake.browse import Explorer
 from huron.core.lake.catalogs.operations import Catalogs
 from huron.core.lake.collections.lifecycle import Collections
@@ -100,6 +101,7 @@ class Lake:
     catalogs: Catalogs
     explorer: Explorer
     discovery: Discovery
+    bindings: Bindings
     storage: Storage
     namespaces: Namespaces
     collections: Collections
@@ -128,6 +130,7 @@ def build_lake(
         organizations=Organizations(uow, clock, settings.organizations),
         grants=GrantAdministration(uow, clock, settings.organizations),
         discovery=Discovery(uow, search),
+        bindings=Bindings(uow, clock, backends),
         storage=Storage(uow, clock, backends),
         schemas=SchemaRegistry(uow, clock, resolver),
         catalogs=Catalogs(uow, clock, resolver, completeness, backends),

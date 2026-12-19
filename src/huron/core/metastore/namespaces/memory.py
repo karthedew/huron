@@ -115,6 +115,7 @@ class MemoryNamespaces:
         """Remove a namespace."""
         if self._state.namespaces.pop(namespace_id, None) is None:
             raise NotFound("namespace not found")
+        self._state.bindings.pop(namespace_id, None)
 
     def _name_taken(self, namespace: Namespace) -> bool:
         return any(

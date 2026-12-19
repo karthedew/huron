@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from huron.core.lake.audit.ports import AuditStore
+    from huron.core.lake.bindings.models import BindingStore
     from huron.core.lake.catalogs.ports import CatalogStore
     from huron.core.lake.collections.ports import CollectionStore
     from huron.core.lake.discovery import DiscoveryStore
@@ -80,6 +81,11 @@ class Transaction(Protocol):
     @property
     def namespaces(self) -> NamespaceStore:
         """The namespaces store."""
+        ...
+
+    @property
+    def bindings(self) -> BindingStore:
+        """Explicit Polaris claims for catalogs and namespaces."""
         ...
 
     @property

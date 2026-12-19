@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M13.2](#m132-bind-logical-and-native-resources) on `develop`.** This is an existing application.
+**Continue with [M13.3](#m133-descriptive-records-and-relationships) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -451,6 +451,19 @@ For catalog and namespace creation, `backend` defaults to `inherit`. The `filesy
 The `polaris` option skips directory work even under a bound parent. It creates only a local record.
 These options leave native claims to M13.2. They do not assign one backend to an entire catalog.
 Check current profile identity at reservation and activation. Keep access checks independent of the switches.
+
+### Amendment (2026-12-19) — Explicit Polaris claims
+
+A catalog can claim one native catalog. Each namespace can claim one direct child of its linked parent.
+Match the deployment, realm, catalog and ordered namespace components exactly. Preserve dots within a component.
+Reserve both the target and its stable identity within a deployment and realm. Require catalog update authority.
+Record the expected identity as text. An administrator's assertion starts unverified and grants no remote access.
+The replacement trials in §12 ruled out names, paths and locations as proof of continuity.
+Require independent proof of the same registration before any remote use. Block use if the service cannot supply that proof.
+
+Use the binding tag for every change. Include the local IDs, revision and immediate parent revision.
+Unlink children first. Retain the new revision after unlinking and require a separate request to relink.
+Disabling Polaris preserves claims and allows inspection. No local request deletes a native object.
 
 ## 4. Architecture
 
@@ -939,7 +952,35 @@ New test files named below are deliverables. Run their commands after adding the
   Unlinking invalidates old responses and never deletes remote data. Upgrading leaves existing objects unlinked.
 - Verification: Add and run `uv run pytest tests/contract/test_backend_bindings.py`.
   Run the same store cases in memory. Test migration on a populated database, including restoration of preexisting catalog records.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used `develop` at `d63d6582` with M12 and M13.1 in the working tree.
+  Tests used Linux, Python 3.12.4, disposable PostgreSQL 18.6, Node 26.10.0 and Chromium.
+  - The first store check failed because the lake had no binding operations.
+    The API now serves `/catalogs/{catalog}/binding` and `/catalogs/{catalog}/namespaces/{path}/binding` under `/api/v1`.
+    GET returns a strong ETag. PUT and DELETE require that tag in `If-Match` and return 428 if it is absent.
+    The shared OpenAPI parameter still marks the header optional. Clients must send the tag for these writes.
+    Claims use only local storage. Unlinking never calls Polaris.
+  - All 17 binding cases passed across memory, PostgreSQL and input validation.
+    The populated upgrade from 0008 to 0009, rollback and second upgrade preserved both catalogs and the namespace.
+    A recorded unlink prevented a destructive downgrade. Two concurrent writers reached the same insert before either could commit.
+    Both the name collision and the identity collision gave one link, one success audit and one 409.
+  - `make gate` passed 1,200 tests with 98.09% coverage and all 55 changed Python source files at 100%.
+    The schema comparison and fresh downgrade passed. Both radon checks were silent.
+    The final contract run included the two additional collision tests. All 141 enabled tests passed.
+    All 40 integration tests passed.
+    Semantic search skipped because the PostgreSQL image lacks `pgvector`.
+  - Regenerated OpenAPI, the snapshot and the web client passed. Web checks reported zero errors and warnings.
+    Lint, build and 1,829 Vitest tests passed. The live session test skipped without a disposable Valkey URL.
+    Catalog Activity showed both actions at all three widths in light, dark and forced colors.
+    The offline setup lacks the Svelte autofixer. Documentation, writing, links and whitespace passed.
+  - Network changes interrupted four Chromium runs on different pages. The final run allowed two retries per test.
+    Of the 268 enabled tests, 267 passed on the first attempt. The phone layout test passed on its first retry.
+    Its trace recorded 13 requests with `ERR_NETWORK_CHANGED`. No assertions or timeouts changed.
+    Three optional checks skipped for temporary storage, rolling restarts and management page captures.
+- Independent review on 2026-12-19 confirmed the gate results and full coverage of the 55 changed source files.
+  The reviewer ran 118 HTTP cases on each store. Each six-way claim produced one success and five conflicts.
+  Both stores preserved 16 nested levels and rejected stale tags after unlinking and relinking.
+  In 24 PostgreSQL races, catalog and namespace writes respected platform, organization and catalog revocations in both commit orders.
 
 #### M13.3 Descriptive records and relationships
 
@@ -2125,7 +2166,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 
 | Before | Decision | Evidence and proposed starting point |
 | --- | --- | --- |
-| M13.2 | Link cardinality, namespace adoption and identity proof | Start with one optional link per catalog. Define the exclusive claim by deployment, realm and native target. Require an explicit binding and decide how to prevent undetectable reuse. |
+| M13.2 | Link cardinality, namespace adoption and identity proof | [Explicit Polaris claims](#amendment-2026-12-19--explicit-polaris-claims) require a linked parent and independent proof before remote use. |
 | M13.3 and M14.2 | Descriptive schemas and metadata visibility | Decide which profiles apply to analytical records and whether catalog visibility covers every native object. Require evidence of list and detail parity before exposing names. |
 | M14.1 | Realm and database topology | The trial supports one PostgreSQL 18 database with separate owners and runtime roles. Decide realm isolation and deployment ownership independently. |
 | M14.3 | Provisioning authority | Define which namespaces and registrations the controller may create, adopt or detach. Keep native initialization and data writes with tools. |

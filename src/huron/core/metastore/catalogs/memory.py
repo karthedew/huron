@@ -69,6 +69,7 @@ class MemoryCatalogs:
         """Remove a catalog."""
         if self._state.catalogs.pop(catalog_id, None) is None:
             raise NotFound("catalog not found")
+        self._state.bindings.pop(catalog_id, None)
 
     async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
         """Attach the owner, exact schema reference, namespace count and storage flag in order."""

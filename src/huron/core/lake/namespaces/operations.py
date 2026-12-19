@@ -161,6 +161,7 @@ class Namespaces:
                     f"namespace {catalog}.{path} is not empty",
                     {"namespace_count": namespaces, "collection_count": collections},
                 )
+            (await tx.bindings.get(found.id, namespace.id)).require_unlinked()
             await check_unreserved(tx, namespace.id)
             await tx.namespaces.delete(namespace.id)
             await self._audit(tx, actor, Action.NAMESPACE_DELETE, found, namespace)

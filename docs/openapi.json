@@ -165,6 +165,71 @@
         "title": "BindStorage",
         "type": "object"
       },
+      "BindingOut": {
+        "description": "The local binding revision and the target that still needs verification.",
+        "properties": {
+          "catalog_id": {
+            "format": "uuid",
+            "title": "Catalog Id",
+            "type": "string"
+          },
+          "namespace_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Namespace Id"
+          },
+          "parent_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Revision"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "unlinked",
+              "unverified"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PolarisTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "catalog_id",
+          "namespace_id",
+          "revision",
+          "parent_revision",
+          "target",
+          "state"
+        ],
+        "title": "BindingOut",
+        "type": "object"
+      },
       "CapabilitiesOut": {
         "description": "Non-secret deployment features. Roles and resource policy still control each action.",
         "properties": {
@@ -1653,6 +1718,54 @@
         "title": "Page[SchemaOut]",
         "type": "object"
       },
+      "PolarisTarget": {
+        "additionalProperties": false,
+        "description": "A native name and its expected identity in a Polaris deployment.",
+        "properties": {
+          "catalog": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Catalog",
+            "type": "string"
+          },
+          "deployment": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Deployment",
+            "type": "string"
+          },
+          "identity": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Identity",
+            "type": "string"
+          },
+          "namespace": {
+            "description": "Supply the native components in order. Use an empty array for a catalog.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "title": "Namespace",
+            "type": "array"
+          },
+          "realm": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Realm",
+            "type": "string"
+          }
+        },
+        "required": [
+          "deployment",
+          "realm",
+          "catalog",
+          "namespace",
+          "identity"
+        ],
+        "title": "PolarisTarget",
+        "type": "object"
+      },
       "ProblemOut": {
         "description": "One validation problem.",
         "properties": {
@@ -2544,6 +2657,173 @@
         ]
       }
     },
+    "/api/v1/catalogs/{catalog}/binding": {
+      "delete": {
+        "description": "Remove only the local link. Send the current binding ETag in If-Match.",
+        "operationId": "unlink_catalog_api_v1_catalogs__catalog__binding_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Catalog",
+        "tags": [
+          "bindings"
+        ]
+      },
+      "get": {
+        "description": "Read the local catalog binding and its ETag.",
+        "operationId": "get_catalog_binding_api_v1_catalogs__catalog__binding_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Catalog Binding",
+        "tags": [
+          "bindings"
+        ]
+      },
+      "put": {
+        "description": "Link a Polaris catalog. Send the current binding ETag in If-Match.",
+        "operationId": "link_catalog_api_v1_catalogs__catalog__binding_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolarisTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Catalog",
+        "tags": [
+          "bindings"
+        ]
+      }
+    },
     "/api/v1/catalogs/{catalog}/collections/{name}": {
       "get": {
         "description": "A collection by its identifier inside the catalog (``namespace.path.name``).",
@@ -3271,6 +3551,200 @@
         "summary": "Configure Namespace",
         "tags": [
           "namespaces"
+        ]
+      }
+    },
+    "/api/v1/catalogs/{catalog}/namespaces/{path}/binding": {
+      "delete": {
+        "description": "Remove only the local link. Send the current binding ETag in If-Match.",
+        "operationId": "unlink_namespace_api_v1_catalogs__catalog__namespaces__path__binding_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Namespace",
+        "tags": [
+          "bindings"
+        ]
+      },
+      "get": {
+        "description": "Read the local namespace binding and its ETag.",
+        "operationId": "get_namespace_binding_api_v1_catalogs__catalog__namespaces__path__binding_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Namespace Binding",
+        "tags": [
+          "bindings"
+        ]
+      },
+      "put": {
+        "description": "Link a direct child of the native parent. Send the current binding ETag in If-Match.",
+        "operationId": "link_namespace_api_v1_catalogs__catalog__namespaces__path__binding_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolarisTarget"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link Namespace",
+        "tags": [
+          "bindings"
         ]
       }
     },

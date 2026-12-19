@@ -163,6 +163,7 @@ class Catalogs:
                     f"catalog {name!r} has {count} namespaces", {"namespace_count": count}
                 )
             await tx.grants.delete_scope(Scope.catalog(catalog.id))
+            (await tx.bindings.get(catalog.id)).require_unlinked()
             await check_unreserved(tx, catalog.id)
             await tx.catalogs.delete(catalog.id)
             await AuditWriter(tx.audit, self._clock).record(

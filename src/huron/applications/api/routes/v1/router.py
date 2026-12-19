@@ -10,6 +10,7 @@ from huron.applications.api.dependencies import RuntimeDep
 from huron.applications.api.routes.v1.endpoints import (
     admin,
     auth,
+    bindings,
     catalogs,
     collections,
     discovery,
@@ -36,6 +37,7 @@ for module in (
     grants,
     schemas,
     storage,
+    bindings,
     catalogs,
     namespaces,
     collections,

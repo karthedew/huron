@@ -42,6 +42,8 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		'Changed authorization settings',
 		'From revision 1 to 3'
 	],
+	['binding.link', 'catalog', { revision: 1 }, 'Linked a Polaris resource', ''],
+	['binding.unlink', 'namespace', { revision: 2 }, 'Removed a Polaris link', ''],
 	['storage.bind', 'organization', {}, 'Bound storage', ''],
 	['storage.retry', 'catalog', {}, 'Requested a storage retry', ''],
 	['storage.prepare', 'namespace', {}, 'Checked directory permissions', ''],

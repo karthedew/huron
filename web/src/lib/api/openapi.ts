@@ -42,6 +42,18 @@ export interface BindStorage {
 	profile: string;
 }
 
+/** The local binding revision and the target that still needs verification. */
+export interface BindingOut {
+	/** Format: uuid. */
+	catalog_id: string;
+	/** Format: uuid. */
+	namespace_id: string | null;
+	parent_revision: number | null;
+	revision: number;
+	state: 'unlinked' | 'unverified';
+	target: PolarisTarget | null;
+}
+
 /** Non-secret deployment features. Roles and resource policy still control each action. */
 export interface CapabilitiesOut {
 	authorization_mode: string;
@@ -362,6 +374,16 @@ export interface OrganizationOut {
 export interface Page<T> {
 	items: T[];
 	next_cursor?: string | null;
+}
+
+/** A native name and its expected identity in a Polaris deployment. */
+export interface PolarisTarget {
+	catalog: string;
+	deployment: string;
+	identity: string;
+	/** Supply the native components in order. Use an empty array for a catalog. */
+	namespace: string[];
+	realm: string;
 }
 
 /** One validation problem. */

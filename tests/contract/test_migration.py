@@ -13,6 +13,7 @@ from unittest.mock import AsyncMock, Mock
 import asyncpg
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from huron.core.lake.audit import Action
@@ -191,9 +192,8 @@ async def _rotate_legacy_admin(url: str) -> None:
 async def _check_active_admins(url: str, user: uuid.UUID, groups: set[str]) -> None:
     db = await asyncpg.connect(url)
     try:
-        assert await db.fetchval("select version_num from huron.alembic_version") == (
-            "0008_authorization_config"
-        )
+        head = ScriptDirectory.from_config(alembic_config(url)).get_current_head()
+        assert await db.fetchval("select version_num from huron.alembic_version") == head
         assert await db.fetchval("select revision from huron.authorization_config") == 2
         assert await db.fetchval("select user_id from huron.user_grants") == user
         assert {r["ldap_group"] for r in await db.fetch("select ldap_group from huron.grants")} == (
