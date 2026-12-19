@@ -2,9 +2,12 @@
 
 import asyncio
 import importlib.util
+import re
 import uuid
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
 import asyncpg
 import pytest
@@ -16,22 +19,65 @@ from huron.core.lake.bootstrap import build_lake
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope
 from huron.pkg.errors import Forbidden
-from tests.contract.suite import catalog, collection, tree
+from tests.support.catalog import catalog, collection, tree
 from tests.support.clock import frozen
 from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, PLATFORM_GROUP, SETTINGS
-from tests.support.postgres import alembic_config, migrated_database, with_database
+from tests.support.postgres import alembic_config, migrated_database, server_url, with_database
 
 pytestmark = pytest.mark.contract
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_schema_map.py"
 
 
-def test_schema_map_check_passes() -> None:
+@pytest.mark.parametrize(("source", "major"), [("override", 16), ("container", 19)])
+def test_server_rejects_other_majors_before_providing_a_url(
+    monkeypatch: pytest.MonkeyPatch, source: str, major: int
+) -> None:
+    """Reject an incompatible server before callers can create a database."""
+    url = f"postgresql://tester@{source}.invalid/postgres"
+    if source == "override":
+        monkeypatch.setenv("HURON_TEST_DATABASE_URL", url)
+    else:
+        monkeypatch.delenv("HURON_TEST_DATABASE_URL", raising=False)
+        container = Mock()
+        container.get_connection_url.return_value = url
+        monkeypatch.setattr(
+            "testcontainers.community.postgres.PostgresContainer",
+            Mock(return_value=nullcontext(container)),
+        )
+    connection = AsyncMock()
+    connection.fetchval.return_value = f"{major}0006"
+    connect = AsyncMock(return_value=connection)
+    monkeypatch.setattr(asyncpg, "connect", connect)
+
+    diagnostic = rf"PostgreSQL 18.*PostgreSQL {major}"
+    with pytest.raises(RuntimeError, match=diagnostic) as error, server_url():
+        pytest.fail("The caller received an incompatible server URL.")
+    assert url not in str(error.value)
+    connect.assert_awaited_once_with(url)
+    connection.close.assert_awaited_once()
+
+
+def test_schema_map_check_passes_and_reports_postgres_and_trigram_versions(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Check a fresh migration and downgrade on the selected test server."""
     spec = importlib.util.spec_from_file_location("check_schema_map", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.main() == 0
+    output = capsys.readouterr().out
+    assert re.search(r"PostgreSQL 18\.\d+.*pg_trgm \d+\.\d+", output)
+
+
+async def test_migrated_database_supports_trigram_search(database_url: str) -> None:
+    """Exercise the extension installed by the migrations on a fresh database."""
+    connection = await asyncpg.connect(database_url)
+    try:
+        assert await connection.fetchval("select similarity('plasma', 'plasma')") == 1
+    finally:
+        await connection.close()
 
 
 def test_catalog_roles_at_organization_scope_arrive_with_revision_0002(database_url: str) -> None:

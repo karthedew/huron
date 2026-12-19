@@ -101,9 +101,14 @@ See [`AGENTS.md`](../AGENTS.md) for repository conventions.
 
 **Python.** Run `make gate` for static checks, unit tests, contract tests and coverage.
 Run `make test-integration` separately.
-Both commands need PostgreSQL. The tests start a `postgres:16` container by default.
-Alternatively, set `HURON_TEST_DATABASE_URL` to a dedicated test server URL.
-The test user must be able to create databases.
+Both commands use PostgreSQL 18. By default, the tests start a disposable `postgres:18` container.
+To use a dedicated test server instead, set `HURON_TEST_DATABASE_URL` to its PostgreSQL URL.
+The test role must have permission to create databases.
+The tests check the server version before they create a database or run migrations.
+
+The server must provide `pg_trgm` for lexical search.
+Run `uv run python scripts/check_schema_map.py` to check the migrations and see both versions.
+Run `uv run pytest -rs tests/contract/test_indexing.py` to see whether pytest skipped the optional `pgvector` test for semantic search.
 
 **Web.** Use Node 26. Follow the setup in [`web/README.md`](../web/README.md#setup) for the packages and Chromium.
 Run `npm run docs:install` once in `web/` for the documentation packages.

@@ -88,10 +88,11 @@ uv run python scripts/ste_check.py
 strings of the code. A sentence that must stay long for precision goes into its `KEPT` list, with
 the reason.
 
-The gate's pytest run includes the contract tier, so it needs PostgreSQL: `HURON_TEST_DATABASE_URL`
-(a server URL whose user may create databases) when set, otherwise a `postgres:16` testcontainer.
-`make test` runs the unit tier alone without a database; `uv run pytest -m integration` runs the
-integration tier.
+The contract tests, integration tests and schema comparison require PostgreSQL 18 with `pg_trgm`.
+The [test fixture](tests/support/postgres.py) starts a disposable `postgres:18` container by default.
+To use a dedicated test server, set `HURON_TEST_DATABASE_URL` to its URL. The test role must be able to create databases.
+Report a skipped `pgvector` test separately.
+`make test` runs unit tests without a database. `uv run pytest -m integration` runs the integration tier.
 
 ## Testing standard
 

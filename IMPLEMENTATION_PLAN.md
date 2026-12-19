@@ -1,76 +1,53 @@
 # Huron implementation plan
 
-Huron is a catalog and access-control plane for raw scientific data that lives on an NFS share. Scientists
-and administrators work through a command-line tool on machines that mount the share. A FastAPI service
-and a PostgreSQL database on OpenShift hold the catalog, the metadata, the roles and the audit log. The
-share's directory permissions enforce the same roles on disk.
-
-This plan is written for a fresh repository. It assumes nothing exists but the repository scaffolding
-(skills, agent instructions, `.gitignore`, pre-commit configuration). Every file it names is created by a
-task in this plan. There is no previous Huron to migrate from, delete or stay compatible with.
+**Continue with [M11.2](#m112-development-stacks-and-deployment-templates) on `develop`.** This is an existing application.
+The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
+The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
 ## How to execute this plan
 
-- Work one task at a time, in milestone order. A task's `Dependencies` line names the tasks that must be
-  complete first; within a milestone, tasks run in the order written unless the line says otherwise.
-- Every task ends green: the plan-wide gate (section 10) passes on the whole tree, and the task's own
-  `Verification` commands pass. A task is not complete while anything in the gate fails.
-- Each task carries a `- Status:` line. The implementer sets it to `in progress` when starting and the
-  verifier sets it to `complete` after an independent review; a short `Execution notes` paragraph under the
-  task records anything a later task needs to know (a renamed symbol, a deferred edge case, a receipt).
-- Sections 3 to 9 are binding design. When a task description and a binding section disagree, the binding
-  section wins and the task's `Execution notes` record the discrepancy. Changing a decision in section 3
-  is a plan amendment, written as a dated subsection at the end of section 3, never a silent edit.
-- Names in this plan (packages, modules, classes, tables, routes, CLI verbs, error codes) are the names
-  to use. Where the plan gives no name, choose one that follows the conventions in section 4.4.
+1. Read [AGENTS.md](AGENTS.md), the latest applicable amendments in §3 and the task's dependencies.
+2. Select one ready task in M11–M16. Follow dependencies in order. Use §12 for decisions that affect later tasks.
+3. Set its `Status` to `in progress`. Start with a failing behavior check or a reproducible configuration check.
+4. Make the smallest complete change. Include migrations, adapters, clients, documentation and tests affected by its contract.
+5. Run §10 and the task's verification. Record the revision, environment, results, skips and unresolved limits under the task.
+6. After independent review, the verifier sets `Status` to `complete`. Record an unmet requirement as a blocker for that task.
+
+Sections 3–9 take precedence over task descriptions. Record any conflict in the task's execution notes.
+A later dated amendment takes precedence over conflicting text.
+Record a changed decision as a dated amendment at the end of §3. Keep existing names unless an amendment changes them.
+Section 13 defines release readiness. For the full previous specification, use `git show a073409e:IMPLEMENTATION_PLAN.md`.
 
 ## 1. Goal
 
-Deliver Huron version 1: the service, the database, the CLI and the on-disk layout, production-ready for
-one NFS share mounted at `/projects/huron` on designated machines, with the service running on OpenShift.
-When the plan is complete:
+One Huron controller manages the logical hierarchy, descriptive metadata, versioned metadata schemas, grants and audit history.
+The `datalake` CLI and the SvelteKit web application use the same FastAPI service.
+One organization can own many catalogs. One catalog can contain all supported kinds.
 
-- A platform administrator creates organizations. An organization administrator creates catalogs and
-  appoints catalog administrators. A catalog administrator creates nested namespaces, marks which
-  namespaces may hold collections, publishes the catalog's metadata schema and manages reader and
-  contributor groups.
-- A contributor creates a collection under a namespace, fills in its metadata by an interactive
-  walkthrough against the catalog's schema, activates it, stages files, and pushes them. The push copies
-  the files over the NFS mount and records them with the service in one synchronous commit. A push that
-  is behind the collection's current version is refused until the user pulls.
-- A reader lists catalogs, namespaces and collections, searches metadata, and reads files straight from
-  the mount.
-- Every directory the CLI creates carries POSIX ACLs derived from the catalog's role-to-LDAP-group
-  mappings, so the filesystem enforces the same reader, contributor and administrator boundaries as the
-  service. `huron adm check` reports where disk and catalog disagree.
-- Every change is audited, every list is paged, every error is a `problem+json` document with a stable
-  code, and the service is deployable from the manifests in `deploy/`.
+| Deployment | Catalog contents | Data operations |
+| --- | --- | --- |
+| Filesystem only | File collections, including existing metadata-only records | An authorized owner prepares bound directories. Users manage the files. |
+| Polaris only | Icechunk repositories and Iceberg tables | Polaris supplies scoped credentials. Authorized tools access storage directly. |
+| Combined | All three kinds in one catalog | Each operation uses its explicit backend. A Polaris outage leaves local metadata and filesystem operations available. |
+
+Keep existing unbound installations usable without a mount or a Polaris connection.
+Support PostgreSQL 18 from the first task. Preserve the existing catalog during upgrades.
 
 ## 2. Non-goals
 
-These are out of scope for this plan. The design must not block them, and no task builds them.
-
-- Versioning of raw data: no revisions, releases, tags, snapshots or per-file history. A collection has a
-  single integer `version` used for optimistic concurrency only. Recovery from mistakes is the storage
-  team's snapshot policy.
-- Moving or renaming anything: no `mv` for collections, namespaces, catalogs or organizations.
-- File bytes through the service: no HTTP upload, no resumable-upload protocol, no service-side mount of
-  the share, no service-side hashing of pushed files. The service trusts the hashes the CLI reports.
-- A web UI, a Python SDK, pipeline clients, service accounts, API keys, Apache Polaris, Icechunk/Zarr
-  layers, S3 object storage. The API's list routes are shaped like Iceberg REST so a Polaris projection
-  can come later.
-- Grants on namespaces or collections. Version 1 grants roles at platform, organization and catalog scope.
-  The privilege model allows finer scopes later.
-- Custom roles. Version 1 has five fixed roles with fixed privilege sets.
-- Automatic repair of disk drift. `huron adm check` reports; `huron adm apply-acl` re-applies ACLs on directories
-  the caller owns; nothing deletes user files.
-- A Windows CLI. The CLI refuses to run on Windows with one message.
-- Service-side group lookups per request. Groups are captured at login into the Huron token and re-mapped
-  to roles on every request; a changed LDAP membership takes effect at the next login.
+- Do not restore POSIX ACL management, recursive permission changes, file inventories, sidecars or CLI push and commit recovery.
+- Leave bulk transfers and resumable uploads (including tus) to external tools. Operators and users own file snapshots, backups and recovery.
+- Keep conversion, fusion, native data commits, SQL execution and scientific computation in external tools and engines.
+- Exclude an internal package rename, new role types, automatic adoption by name and automatic deletion of backend data.
+- Keep NFS server availability outside Huron. Defer the four environmental checks in §12 until their stated triggers.
 
 ## 3. Decisions
 
-Numbered so tasks can cite them. All are settled.
+Use the December amendments below. D-1 through D-28 retain their meaning only where later decisions preserve it.
+D-29 through D-35 describe the execution scope. Explicit choices that remain open appear in §12.
+
+<details>
+<summary>Original decisions D-1 through D-28 and October amendments</summary>
 
 **Model**
 
@@ -320,6 +297,8 @@ text of D-1 to D-27 is unchanged apart from the pointers on D-9, D-10 and D-19.
   no organization and no `org_admin` grant; it loads the catalogs, namespaces and collections of the
   declared organizations and skips the fixture's undeclared ones (`astro`, `planetary`).
 
+</details>
+
 ### Amendment (2026-12-06): manage raw collection metadata
 
 [Epic #28](https://github.com/karthedew/huron/issues/28) tracks the transition from the NFS implementation on `main`.
@@ -406,348 +385,132 @@ Install the CLI as `datalake`. Use this name for help, examples, error messages 
 The command replaces `huron` in earlier sections and milestones. Keep existing verbs, options and reference page URLs.
 Keep the Python package name, OIDC client IDs, environment variables and configuration and state paths unchanged.
 
+### Amendment (2026-12-18) — PostgreSQL 18
+
+Use PostgreSQL 18 for development, deployment, database tests and design experiments.
+This replaces the PostgreSQL 16 target in sections 7 and 10 and the container examples in M0.3 and M4.1.
+The revised examples describe the next deployment. The current Compose files still select PostgreSQL 16.
+Keep the `huron` schema. Test lexical search with `pg_trgm` and test semantic search separately with `pgvector` when enabled.
+
+For the [official PostgreSQL 18 image](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata), mount the volume at `/var/lib/postgresql`.
+Use a fresh volume for a new cluster. Preserve the old cluster during a [major version upgrade](https://www.postgresql.org/docs/18/upgrading.html).
+Rehearse the upgrade and recovery with a copy of the data before changing a deployment.
+
+### Amendment (2026-12-18) — Mixed catalogs and execution from develop
+
+This amendment governs §§4–9 and replaces the earlier single-share architecture and execution order.
+The [December metadata amendment](#amendment-2026-12-06-manage-raw-collection-metadata) and the later opt-in export rules still apply.
+
+- **D-29. One logical hierarchy.** The controller manages organizations, catalogs, namespace policy and registrations.
+  Use independent filesystem and Polaris capabilities. Polaris supports both Icechunk and Iceberg.
+  Keep existing identifiers and lifecycle rules for collections. “File Collections” remains proposed display text.
+- **D-30. Separate authorities.** Huron authorizes catalog operations and mediated reads.
+  The filesystem checks direct access. Polaris authorizes vending and the storage system checks issued credentials.
+  A metadata grant alone cannot authorize data access. Engines own computation and data writes.
+- **D-31. Order writes and revocation.** Bind each mutation to its original resource ID.
+  Order the final privilege check and local mutation against every grant change that can invalidate the decision.
+  When revocation wins, reject the waiting write without a mutation or success audit.
+  When the authorized write wins, commit it before revocation. Preserve revision and group preconditions.
+  For remote changes, order the dispatch decision with revocation as specified in §6.2.
+- **D-32. Explicit bindings.** Record local identity, backend identity, binding revision and observed state separately.
+  Require trusted evidence before accepting a replacement or retrying an uncertain operation.
+  Recheck current visibility, identity and revision after external I/O. Never hold a database transaction across that I/O.
+- **D-33. Directory recovery only.** The filesystem owner manages the hierarchy through the collection root.
+  Contributors control additions, replacements and removals below it. Recover durable directory requests without replaying user file operations.
+  A metadata revision says nothing about the current bytes.
+- **D-34. Discovery.** PostgreSQL owns metadata, permissions and audit. Keep the existing PostgreSQL search path.
+  Plan for Ossie interchange and a rebuildable Solr index. Defer live integration until the checks in §12.
+  Keep ontology definitions, descriptive schema versions, native data schemas and index mappings distinct.
+- **D-35. Execution boundary.** M11–M16 are the active milestones. The original M0–M10 statuses and §14 describe earlier work.
+  The four deferred checks in §12 do not block implementation. Each applies only to the deployment or integration it covers.
+
 ## 4. Architecture
 
 ### 4.1 Components
 
-| Component | Runs | Responsibility |
-| --- | --- | --- |
-| `huron-api` | OpenShift pod | Authentication broker, authorization, catalog of organizations, catalogs, namespaces, collections, files; schema registry; audit log; search. No filesystem access. |
-| PostgreSQL | OpenShift (or managed) | Schema `huron`: all tables in section 7. |
-| `datalake` CLI | Designated machines with the NFS mount | Login, browsing, administration verbs, the metadata walkthrough, staging and push, directory creation and ACLs, drift checks. Talks to the API over HTTPS and to the share through the local mount. |
-| Institutional OIDC provider | External | Issues the company token the CLI exchanges. |
-| Group directory | External | `GET …/users/{username}/groups` → `{"groups": [...]}`; mocked in development. |
-| NFS share | External | `/projects/huron`, prepared once by `scripts/init-root.sh`. Since the 2026-10-31 amendment, one or more exports: a declared or rooted organization's directory is `<root>/<org>`, prepared by `huron adm provision-orgs`; the others stay under the mount prefix. |
+The web server and CLI call the API. The API coordinates domain operations and checks authorization.
+PostgreSQL holds the durable state. Valkey can hold sessions and cached answers under the existing deployment rules.
+The API and web server need no NFS mount. The owner worker and read service use separate identities.
+The Polaris adapter calls published interfaces. Never query another service's schema to serve a request.
 
 ### 4.2 Package tree
 
-Binding. Files listed here are created by the milestone in parentheses; a task may add sibling modules
-inside a package but not new top-level packages.
-
-```text
-src/huron/
-  __init__.py
-  pkg/                      Generic code with no Huron knowledge. Importable by everything. (M1)
-    errors.py               HuronError base, ErrorCode registry, problem document rendering
-    paging.py               Cursor encoding, Page[T], page-size bounds
-    canonical.py            RFC 8785 canonical JSON bytes (integers of any size exact), stable hashing
-    identifiers.py          UUIDv7 generation, parsing
-    clock.py                Clock protocol, SystemClock, FrozenClock
-    hashing.py              Streaming sha256 over a file or a byte iterator
-    fs/
-      posix.py              mkdir with mode, atomic copy via part file + rename, fsync, unlink, walk, stat
-      acl.py                POSIX ACL entries, getfacl/setfacl invocation and parsing
-  schema/                   Document contracts. Imports pkg only. (M1)
-    documents/              JSON Schema files: huron-base-v1.json, commit-request-v1.json,
-                            schema-document-v1.json (the allowed subset of JSON Schema)
-    loader.py               Load and cache the documents above
-    validator.py            JSON Schema 2020-12 validation with RE2 patterns; Problem list
-    naming.py               Segment, identifier and relative-path rules (D-4, section 5.1)
-    composition.py          extends-composition of schema documents (D-13)
-  core/
-    lake/                   Domain. Imports pkg, schema, core.security.rbac. (M3)
-      organizations/        models.py  operations.py  grants.py  errors.py  ports.py
-      catalogs/             models.py  operations.py  errors.py  ports.py
-      namespaces/           models.py  operations.py  errors.py  ports.py
-      collections/          models.py  lifecycle.py  metadata.py  errors.py  ports.py
-      files/                models.py  commits.py  errors.py  ports.py
-      schemas/              models.py  registry.py  completeness.py  errors.py  ports.py
-      audit/                models.py  ports.py  writer.py
-      bootstrap.py          Lake composition; seeds: huron-base schema, platform grant, first signing key;
-                            reconciles declared organizations under the bootstrap lock (amendment 2026-10-31)
-    security/               Imports pkg, schema. Never imports core.lake. (M2)
-      broker/               discovery.py  company.py  groups.py  keys.py  tokens.py  exchange.py
-      rbac/                 roles.py  privileges.py  grants.py  actor.py  authorize.py  ports.py
-    metastore/              Persistence adapters. Imports core.lake, core.security, pkg. (M3 fakes, M4 Postgres)
-      tables.py             The shared MetaData(schema="huron")
-      postgres.py           Pool, transaction, advisory-lock key space
-      memory.py             In-memory transaction root shared by the fakes
-      store.py              Store and Transaction protocols: one attribute per area
-      organizations/        tables.py  postgres.py  memory.py
-      catalogs/             tables.py  postgres.py  memory.py
-      namespaces/           tables.py  postgres.py  memory.py
-      collections/          tables.py  postgres.py  memory.py
-      files/                tables.py  postgres.py  memory.py
-      schemas/              tables.py  postgres.py  memory.py
-      grants/               tables.py  postgres.py  memory.py
-      audit/                tables.py  postgres.py  memory.py
-      keys/                 tables.py  postgres.py  memory.py
-    storage/                Share layout and ACLs. Imports pkg, core.lake models. Used by the CLI. (M7)
-      ports.py              Storage protocol
-      layout.py             Identifier → path, path → identifier, reserved names
-      aclplan.py            Effective groups by role → ACL entries per directory kind (section 6.2)
-      posix.py              PosixStorage over pkg.fs
-      memory.py             MemoryStorage fake with the same contract
-      marker.py             Root and per-organization marker file (.huron) read and verify
-      check.py              Drift findings: compare the API's view with the storage's walk (M9)
-  applications/
-    api/                    (M5)
-      main.py               uvicorn entry: `huron.applications.api.main:app`
-      app.py                create_app(settings, store, …): routers, middleware, error handlers
-      settings.py           pydantic-settings: HURON_* environment over HURON_CONFIG_FILE (YAML) and
-                            the declared organizations
-      lifespan.py           Pool, key ring, bootstrap, readiness
-      problems.py           problem+json responses from HuronError
-      dependencies.py       Store, clock, settings providers
-      openapi.py            `python -m huron.applications.api.openapi` writes docs/openapi.json
-      authorization/
-        actors.py           current_actor: Huron JWT → Actor with roles resolved from grants
-      routes/
-        pagination.py       Cursor query parameters and Link headers
-        preconditions.py    If-Match parsing, ETag rendering
-        discovery.py        /.well-known/openid-configuration, /jwks.json
-        health.py           /healthz, /readyz
-        v1/
-          router.py         /api/v1 composition
-          endpoints/        auth.py organizations.py catalogs.py grants.py schemas.py namespaces.py
-                            collections.py commits.py files.py search.py admin.py
-          schema/           Request and response bodies, one module per endpoints module
-    cli/                    (M6, M7, M8, M9)
-      main.py               console entry `datalake`
-      app.py                Root Typer app, error boundary, exit codes
-      errors.py             ExitCode, CliError and the problem-code → exit-code mapping
-      services.py           Services: the one composition seam (state, http, clock, storage, prompter)
-      config.py             config.yaml: api_url, issuer, client_id, mount_prefix, acl_backend
-      state.py              XDG state dir, tokens.json (0600), working copies
-      client.py             httpx client: problem+json → CliError, paging, ETags
-      login.py              Device grant and loopback PKCE flows, token exchange, refresh
-      identifiers.py        Relative identifiers against the current catalog
-      mount.py              Absolute paths per organization (its root, else the mount prefix) and the
-                            marker checks before any disk operation
-      sync.py               Stage, pull and push logic shared by the stage verbs
-      output.py             -o table|json|yaml rendering
-      prompts.py            Prompter protocol and the questionary implementation
-      walkthrough.py        JSON Schema → prompt plan → metadata document
-      inventory.py          What the service records about a catalog (check, apply-acl, tree)
-      tree.py               The namespace tree with collections as leaves, for `datalake tree`
-      picker.py             The level-by-level collection picker of `datalake checkout`
-      commands/             One module per verb group (section 9): session.py context.py get.py
-                            describe.py explore.py (tree, search) create.py delete.py change.py
-                            stage.py adm.py, with shared helpers in common.py
-migrations/
-  env.py                    Alembic environment bound to the SQLAlchemy Core tables
-  versions/0001_huron.py    The whole version-1 schema (M4)
-  versions/0002_organization_catalog_roles.py
-                            Catalog roles at organization scope (D-28)
-alembic.ini
-tests/
-  unit/                     Fakes only; the default `make test`
-  contract/                 Store contract suite against memory and PostgreSQL (testcontainers)
-  integration/              API over PostgreSQL; CLI over a real temp directory and the in-process API
-  acl/                      Real getfacl/setfacl round trips; skipped where the filesystem lacks ACLs
-  fakes/                    Company OIDC issuer, group directory, scripted prompter
-  support/                  Shared fixtures and builders
-deploy/openshift/           Kustomize base: Deployment, Service, Route, ConfigMap, Secret, migration Job (M10);
-                            huron.yaml from a configMapGenerator (amendment 2026-10-31)
-deploy/helm/huron/          Helm chart: the API, its huron.yaml ConfigMap, the migration hook, an optional web (M10.6)
-huron.dev.yaml              The development service configuration: the declared organizations (M10.6)
-scripts/                    init-root.sh, check-stack.sh, check_schema_map.py, devgroups.py, dev-groups.yaml,
-                            e2e.sh, keycloak/company-realm.json
-docs/                       architecture.md, operator.md, user-guide.md, api-errors.md, openapi.json, adr/
-```
+| Location | Responsibility |
+| --- | --- |
+| `src/huron/pkg`, `src/huron/schema` | Generic utilities, metadata documents, validation and naming |
+| `src/huron/core/security` | Broker, fixed roles, privileges, grant resolution |
+| `src/huron/core/lake` | Domain operations, caller-owned ports, storage requests and audit |
+| `src/huron/core/metastore`, `migrations` | Memory and PostgreSQL stores, transactions and schema evolution |
+| `src/huron/applications` | FastAPI, Typer, storage processes and composition of external clients |
+| `web`, `deploy`, `docs` | Management client, deployment inputs, generated contracts and operator guidance |
 
 ### 4.3 Dependency graph
 
-Enforced by `import-linter` contracts in `pyproject.toml`, created in M0 and extended as packages appear.
-
-```text
-pkg            ← imports nothing from huron
-schema         ← pkg
-core.security  ← pkg, schema
-core.lake      ← pkg, schema, core.security.rbac
-core.metastore ← pkg, core.lake, core.security
-core.storage   ← pkg, schema, core.lake (models only), core.security.rbac (roles)
-applications.api ← everything except applications.cli and core.storage
-applications.cli ← pkg, schema, core.storage, core.security.rbac (role names), core.lake models
-```
-
-Contracts:
-
-1. `huron.pkg` is independent of every other `huron` package.
-2. `huron.schema` may import only `huron.pkg`.
-3. `huron.core.security` must not import `huron.core.lake`, `huron.core.metastore`, `huron.core.storage`
-   or `huron.applications`.
-4. `huron.core.lake` must not import `huron.core.metastore`, `huron.core.storage` or `huron.applications`.
-5. Nothing outside `huron.applications` imports `huron.core.metastore`.
-6. `huron.applications.api` must not import `huron.applications.cli` or `huron.core.storage`.
-7. `huron.applications.cli` must not import `huron.applications.api`, `huron.core.metastore` or
-   `huron.core.security.broker`.
-8. Inside `huron.core.lake`, an area package may import another area's `models`, `errors` and `ports`
-   modules but never its `operations`, `lifecycle`, `registry`, `commits` or `completeness` modules;
-   cross-area collaboration goes through constructor arguments (section 11 names them).
+Keep the import contracts in [pyproject.toml](pyproject.toml) and the dependency rules in [AGENTS.md](AGENTS.md).
+Domain operations depend on protocols. Inject external adapters at the application boundary.
+Keep native credentials, provider SDKs and transport payloads out of domain models.
+Use in-memory fakes and shared store contracts for persistence. Exercise actual database constraints on PostgreSQL 18.
 
 ### 4.4 Code conventions
 
-- Python 3.12, `from __future__ import annotations` not needed; use PEP 604 unions and PEP 695 generics
-  where they read better.
-- No directory name contains an underscore; no `_impl`, `_internal`, `internal` or `private` directories
-  (D-24). Module file names may contain underscores when a single word does not fit.
-- Public before private in every module (D-25): all public classes and functions, then all
-  underscore-prefixed ones. Module-level constants come first; dunder metadata and `__all__` at the top.
-- `__init__.py` of each package exports its public surface in `__all__`; other packages import from the
-  package, not from its modules, unless the import-linter contract requires the module path.
-- Values are frozen dataclasses (`@dataclass(frozen=True, slots=True)`) or pydantic models at the API and
-  CLI edges only. Domain operations are classes with explicit constructor dependencies; no module-level
-  singletons, no global state.
-- Ports are `typing.Protocol` classes owned by the package that calls them (`core.lake.<area>.ports`,
-  `core.storage.ports`, `core.security.rbac.ports`). Adapters live in `core.metastore` and
-  `core.storage`.
-- Errors: every domain error subclasses `huron.pkg.errors.HuronError` with a stable `code`, an HTTP
-  `status`, a one-line `message` and a `context` dict. `ErrorCode` entries are registered in the module
-  that raises them and collected into one table the API and CLI share.
-- Async everywhere on the service side (asyncpg, httpx.AsyncClient). The CLI is synchronous.
-- Logging through `structlog`, one event name per log line in `area.event` form, never f-strings in
-  event names.
-- Docstrings on every public class and function, in plain language, stating behavior and errors.
-- Tests: pytest, `pytest-asyncio` in auto mode, Hypothesis for the naming and composition rules. Test
-  names describe behavior. Fakes over mocks; mock only at real I/O boundaries (subprocess, network,
-  clock).
-- Type checking: `mypy --strict` and `ty check` both clean. Public functions are fully annotated.
+Keep D-24 through D-27 and the [repository conventions](AGENTS.md#code-conventions).
+Use Python 3.12 or later. Annotate public functions and pass strict mypy and `ty check`.
+Export public names in `__all__`. Import through the package where the dependency rules permit it.
+Use asynchronous service operations and a synchronous CLI. Use frozen dataclasses and explicit constructor dependencies.
+Represent domain failures with registered `HuronError` codes. Keep error details safe for the receiving client.
+Document public behavior and errors. Keep public definitions first. Use stable `area.event` names in `structlog` and omit secrets.
 
 ## 5. Domain model
 
 ### 5.1 Hierarchy, identifiers and naming
 
-| Entity | Parent | Name uniqueness | Identifier | Directory |
-| --- | --- | --- | --- | --- |
-| Organization | platform | global | `org` (admin routes only) | `<prefix>/<org>/` |
-| Catalog | organization | global (D-2) | `catalog` | `<prefix>/<org>/<catalog>/` |
-| Namespace | catalog or namespace | siblings | `catalog.ns1.ns2` | `<prefix>/<org>/<catalog>/ns1/ns2/` |
-| Collection | namespace | siblings (shared with namespaces) | `catalog.ns1.ns2.name` | `<prefix>/<org>/<catalog>/ns1/ns2/name/` |
+Keep D-1 through D-4 for existing names, parent policy and dotted paths. Use the [naming rules](src/huron/schema/naming.py).
+The organization owns the catalog. A namespace can have children even if it disallows direct collections.
+Reserve sibling names across namespaces and collections, including drafts. Preserve composite catalog membership constraints.
+A display name change never changes identity or storage location.
 
-`huron.schema.naming` owns the rules:
-
-- `check_segment(value)` applies D-4 and returns the normalized segment or raises `NamingError(rule,
-  value)` with rule ids `segment_nfc`, `segment_chars`, `segment_length`, `segment_reserved`.
-- `parse_identifier(text) -> Identifier(catalog, namespace_path, name | None)` splits on dots; at most
-  255 bytes total (`identifier_length`); at least one segment.
-- `check_rel_path(value)` for files inside a collection: NFC, at most 1024 bytes, each segment at most
-  255 bytes, no empty segment, no `.` or `..` segment, no control characters, `/` only as separator, no
-  leading `/`, the root entry `metadata.json` and any entry starting with `.huron` reserved. Rule ids
-  `rel_path_nfc`, `rel_path_length`, `rel_path_segment`, `rel_path_control`, `rel_path_separator`,
-  `rel_path_reserved`. `rel_path_key(value)` is the case-folded key used for uniqueness so that two paths
-  differing only in case cannot both be recorded. `part_name(rel_path)` is `<rel_path>.huron-part`.
+Give every managed asset a stable local ID. Associate its kind, logical parent and backend reference explicitly.
+Keep Polaris namespace components as ordered strings. Never split a native name on dots to infer a local hierarchy.
+Keep original, calibrated and derived processing levels independent of file, repository or table format.
 
 ### 5.2 Roles, privileges and grants
 
-Scopes: `platform`, `organization` (by organization id), `catalog` (by catalog id).
+Keep the five roles and the [scope and delegation rules](docs/proposals/huron-platform/README.md#access).
+Use the verified issuer and subject for account identity. Login alone grants no role.
+Preserve `directory` compatibility, verified group claims in `oidc_groups` and direct accounts in `internal`.
+Keep inactive grants stored and exclude them from authority. Distinguish captured group membership from current catalog grants.
+Preserve D-28 for declared organizations and API-managed catalog grants. Omission never deletes an organization.
 
-| Privilege | Platform Admin | Org Admin | Catalog Admin | Contributor | Reader |
-| --- | --- | --- | --- | --- | --- |
-| `ORGANIZATION_CREATE`, `ORGANIZATION_DELETE`, `ORGANIZATION_GRANT` | ✓ | | | | |
-| `PLATFORM_SCHEMA_PUBLISH`, `SIGNING_KEY_ROTATE` | ✓ | | | | |
-| `ORGANIZATION_READ` | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `CATALOG_CREATE`, `CATALOG_DELETE`, `CATALOG_GRANT_ADMIN`, `SCHEMA_PUBLISH` | ✓ | ✓ | | | |
-| `CATALOG_GRANT_MEMBER` (readers and contributors), `SCHEMA_ASSIGN`, `NAMESPACE_CREATE`, `NAMESPACE_DELETE`, `NAMESPACE_CONFIGURE` | ✓ | ✓ | ✓ | | |
-| `COLLECTION_DELETE_ANY` | ✓ | ✓ | ✓ | | |
-| `COLLECTION_CREATE`, `COLLECTION_WRITE_METADATA`, `COLLECTION_WRITE_FILES`, `COLLECTION_DELETE_OWN` | ✓ | ✓ | ✓ | ✓ | |
-| `CATALOG_READ`, `COLLECTION_READ`, `AUDIT_READ` | ✓ | ✓ | ✓ | ✓ | ✓ |
-
-- A grant is `(scope_type, scope_id, role, ldap_group)`. Platform Admin grants have `scope_id = NULL`.
-  Org Admin grants are scoped to an organization; the three catalog roles to a catalog or (amendment
-  2026-10-31) to an organization, where they hold in every catalog of that organization, existing and
-  future, through the enclosing-scope rule below. A catalog's grants add groups to the ones it
-  inherits and cannot remove one.
-- Granting at organization scope (amendment 2026-10-31): `org_admin` needs `ORGANIZATION_GRANT`;
-  all three catalog roles, `contributor` and `reader` included, need `CATALOG_GRANT_ADMIN` at the
-  organization, which only Org Admin and Platform Admin carry. Requiring `CATALOG_GRANT_MEMBER` there
-  would let an organization-scope Catalog Admin, which holds it at the organization, grant
-  organization-wide members; deliberately it does not: it edits each catalog's member grants only. A declared organization's four organization-scope
-  sets come from the configuration's `groups` and are not editable (section 3, D-28).
-- An `Actor` is `(subject, display_name, groups)`. `Authorizer.roles_for(actor)` returns the set of
-  `(scope, role)` pairs from grants whose group is in `actor.groups`. `Authorizer.require(actor,
-  privilege, scope)` passes when any role the actor holds at that scope or an enclosing scope carries the
-  privilege; otherwise it raises `Forbidden` (403 `FORBIDDEN`). An enclosing scope is: platform encloses
-  everything; an organization encloses its catalogs.
-- Visibility: an actor sees an organization if they hold any role at platform scope, at that
-  organization, or at any catalog in it. An actor sees a catalog if they hold any role at platform
-  scope, at its organization, or at the catalog. Any role at the organization counts, so an
-  organization-scope Reader sees the organization and every one of its catalogs. Hidden objects answer 404 `NOT_FOUND`, so existence
-  leaks nothing.
-- The platform admin group `settings.platform_admin_group` is seeded as a Platform Admin grant at
-  startup and cannot be removed through the API.
+For each mutation, resolve the original target and any named parents. Acquire the required locks in one documented order.
+Read the original IDs again and construct a fresh authorizer after waiting.
+Check current scope, authority and preconditions before mutating. Keep the authorization decision ordered through commit.
+Include platform, inherited organization, catalog, group, direct user and startup changes in the ordering analysis.
+Preserve visibility rules when an identity disappears, changes or loses authority.
 
 ### 5.3 Collection lifecycle
 
-```text
-                create                    activate
-  (none) ───────────────▶ draft ─────────────────────▶ active ◀──────▶ incomplete
-                           │                            │                 │
-                           │ delete (creator or admin)  │ delete          │ delete
-                           ▼                            ▼                 ▼
-                         (row removed; audit keeps the trail)
-```
+Keep `draft`, `active` and `incomplete`. Activation checks the effective metadata schema.
+A bound collection also needs a ready directory. A draft can already have a directory.
+Changing the catalog schema recomputes settled records in the same transaction. Preserve version checks for concurrent edits.
+A backend outage must leave locally authorized metadata edits available. Keep deletion blocked for every reserved resource.
 
-- `create(actor, catalog, namespace_path, name, metadata?)`: requires `COLLECTION_CREATE` on the catalog
-  and a namespace with `collections_allowed`; reserves the name among its siblings; stores metadata
-  without validating it against the schema (only the 1 MiB canonical size and JSON representability are
-  checked, 422 `METADATA_INVALID`); state `draft`, `version` 1; audit `collection.create`.
-- `update(actor, id, expected_version, metadata_patch?, schema_override?)`: JSON merge patch (RFC 7396)
-  on the metadata; when either field is present the result is validated against
-  resolve(catalog assignment, new override). A draft may hold invalid metadata (validation problems are
-  returned as warnings); an `active` or `incomplete` collection refuses invalid metadata with 422
-  `METADATA_INVALID`. Bumps `version`; audit `collection.update_metadata` and/or
-  `collection.set_schema_override`.
-- `activate(actor, id, expected_version)`: requires valid metadata; state `active`; `activated_at`;
-  audit `collection.activate`. The CLI creates the directory and ACLs before calling activate and writes
-  the sidecar after (D-17, D-19).
-- `recompute(catalog)`: after a schema assignment, re-validates every `active`/`incomplete` collection
-  (D-16).
-- `delete(actor, id, expected_version)`: `COLLECTION_DELETE_ANY`, or `COLLECTION_DELETE_OWN` when
-  `created_by` matches; requires `file_count == 0` (409 `COLLECTION_NOT_EMPTY`); removes the row; audit
-  `collection.delete`. The CLI removes recorded files by a commit, then deletes the row, then removes the
-  directory.
+### 5.4 Backend bindings
 
-### 5.4 Files and commits
-
-- A file row is `(collection_id, rel_path, rel_path_key, size, sha256, recorded_at, recorded_by,
-  commit_id)`. Re-adding an existing `rel_path` replaces its row (an update), counted as an add.
-- `commit(actor, id, request)` with `request = {base_version, adds[], removes[], host, message?}`:
-  1. Authorize `COLLECTION_WRITE_FILES`; state must be `active` or `incomplete` (409 `STATE_CONFLICT`
-     for drafts).
-  2. Validate: every `rel_path` passes `check_rel_path`; no path appears twice (by `rel_path_key`) or in
-     both lists (422 `COMMIT_INVALID`); `sha256` is 64 lowercase hex characters; `size >= 0`; at most
-     10,000 entries (413 `COMMIT_TOO_LARGE`); every `remove` names a recorded file (422
-     `FILE_NOT_RECORDED`).
-  3. Lock the collection row; `base_version` must equal `version` (409 `BASE_VERSION_CONFLICT` with
-     `current_version`).
-  4. Apply rows, set `file_count`, bump `version`, insert the commit row, write audit `collection.commit`
-     with `{adds, removes, host, message}`.
-  5. Return `{version, file_count, commit_id}`.
-- **Dry run** (amendment 2026-10-31, the push preflight). `commit(..., dry_run=True)` runs steps 1–3
-  and the file-tree checks in the same locked transaction, then returns the would-be
-  `{version, file_count, commit_id: null}` without applying rows, bumping `version`, inserting the
-  commit or writing audit, as `DELETE /collections/{id}?dry_run=true` does for collections. A dry-run
-  body may leave out an add's `sha256` (the CLI asks before it copies, and a hash is known only once
-  the file is copied); one that is present must still match the pattern. A real commit still requires
-  every hash: the schema refuses a missing one, and `Commits` raises `COMMIT_INVALID` with
-  `{rel_path}` should an unhashed add reach the apply step.
-- `list_files(actor, id, cursor)` pages by `rel_path_key`.
+A binding identifies the local resource, configured backend, native target, identity evidence and revision.
+Keep a single current claim per external target in the approved deployment and realm scope.
+A conditional write and a database constraint must arbitrate competing claims.
+Advance the revision when a binding changes or disappears. Never let relinking revive an old cursor.
+Keep unlinking separate from deleting native data. Preserve an uncertain reservation until reconciliation resolves it.
 
 ### 5.5 Metadata schemas
 
-- Registry entry: `(id, organization_id | NULL, name, version, extends_id | NULL, document, created_at,
-  created_by)`, unique on `(organization_id, name, version)`. `version` is assigned by the service: one
-  more than the highest existing version of that name in that scope.
-- A schema document must validate against `schema-document-v1.json`, the allowed subset of JSON Schema
-  2020-12: `type` object at the root; `properties`; `required`; `additionalProperties` (boolean);
-  `title`; `description`; property types `string`, `number`, `integer`, `boolean`, `array` (of scalars
-  or of objects declared inline), `object` (inline); constraints `enum`, `const`, `minimum`, `maximum`,
-  `minLength`, `maxLength`, `pattern` (RE2 syntax, compiled with `google-re2`), `minItems`, `maxItems`,
-  `uniqueItems`, `format` in `{date, date-time, email, uri}`; no `$ref`, no conditionals, no
-  `patternProperties`. Violations are 422 `SCHEMA_INVALID` with the validator's problems.
-- `compose(parent, child)` (D-13): properties merged with child winning per property; `required` is the
-  union; `additionalProperties` from the child when present, else the parent; a child redefining a
-  parent-required property must keep its `type` (`SCHEMA_INCOMPATIBLE`); a child may not list a
-  parent-required property as optional (there is no way to express that, so the union rule covers it).
-  `resolve(entry)` composes the chain from the root down and caches by `(entry.id)`;
-  `resolve_for_collection(catalog, collection)` composes `resolve(catalog.schema)` with the override.
-- `huron-base` v1 (platform scope, seeded) requires `title` (string, 1–200) and `description` (string)
-  and offers `keywords` (array of strings), `contacts` (array of `{name, email}`), `instrument`,
-  `campaign`, `start_time`, `end_time` (date-time), `labels` (object of string → string). Every
-  organization schema must extend `huron-base` or another entry that does.
-- Assignment: `assign(actor, catalog, schema_id)` requires `SCHEMA_ASSIGN`; the entry must belong to the
-  catalog's organization or to the platform (422 `SCHEMA_SCOPE`); then `recompute(catalog)`.
+Keep [metadata composition and validation](docs/concepts/metadata-and-schemas.md) and the [adoption rules](docs/proposals/organization-schema-migration.md).
+Use immutable registry IDs, organization scope and explicit inheritance. Preserve compatible inline overrides.
+Check authored documents against [the supported subset](src/huron/schema/documents/schema-document-v1.json).
+Compose the catalog default, optional collection pin and override in that order.
+With a pin, enforce both resolved registry documents. Without a pin, preserve the existing override rules.
+Keep publication, preview, validation and assignment separate. The service assigns the next version of a series.
+Preserve historical reads, backfill no inferred parent and require an expected version when extending a series.
 
 #### Accepted amendment (2026-12-12)
 
@@ -764,189 +527,87 @@ Validation checks permissions and composition alone. Neither operation writes a 
 The CLI exports the authored document with `describe schema --authored`.
 Use `adm publish schema --preview` and the same `--expected-version` for review and publication.
 
-### 5.6 Audit
+### 5.6 Audit and relationships
 
-Append-only table `audit`. Entry: `(id, at, actor_subject, action, object_type, object_id, catalog_id |
-NULL, organization_id | NULL, detail jsonb)`. Actions are a closed vocabulary in
-`core.lake.audit.models.Action`: `organization.create|update|delete|grant|revoke` (`update` since the
-2026-10-31 amendment, written by the startup reconciliation),
-`catalog.create|delete|grant|revoke|assign_schema`, `namespace.create|delete|configure`,
-`schema.publish`, `collection.create|update_metadata|set_schema_override|activate|mark_incomplete|
-mark_active|commit|delete`, `signing_key.rotate`. Every write operation writes its entry in the same
-transaction as its change. `GET /collections/{id}/log` and `GET /catalogs/{catalog}/log` page the table
-newest first.
+Append the audit event in the same transaction as the state change. Preserve existing entries.
+Use the [audit vocabulary](src/huron/core/lake/audit/models.py). Keep IDs, actor, action, scope and safe details.
+Rejected writes leave no success event. Separate requested, applied, blocked and reconciled outcomes for external work.
+Record the requesting actor and the worker that acts on the request. Direct storage changes need storage logs.
 
-## 6. Storage layout and ACLs
+Record authorized relationship assertions with endpoints, relation, author, evidence and the applicable mapping version.
+Distinguish equivalent representations from derived products. Exact input references and retention determine reproducibility.
+A semantic tag cannot grant access or prove equivalence.
 
-### 6.1 Roots and markers
+## 6. Storage and recovery
 
-- **Where an organization lives.** An organization's directory is `<root>/<org>`. `root` is the
-  organization's configured root (the 2026-10-31 amendment in section 3), reported as `root` by
-  `GET /organizations/{org}`; an organization without one uses the CLI's `mount_prefix` (default
-  `/projects/huron`). Below it the layout is `<org dir>/<catalog>/<namespace…>/<collection>`. The API
-  reports paths relative to the root, starting with the organization's name (`helio/sun/…`); the
-  catalog, namespace and collection views carry `share_root`, the owning organization's root or
-  `null`. A client's absolute path is `share_root + "/" + path` (a namespace's `disk_path`), or its own
-  mount prefix in place of a `null` `share_root`. The CLI's `Mount` resolves every path this way, looking the organization up by
-  the first segment and caching the answer for the command; no path derivation (directory verbs,
-  inventory, `activate`, `apply-acl`, `check`, `tree`, `push`) bypasses it.
-- **Per-organization marker.** For an organization that has a root, or that is declared, the storage
-  administrator runs `huron adm provision-orgs [--org O] [--dry-run] [--emit-script]` as a user who
-  can write the root (or, with `--emit-script`, hands the printed script to `root`). For each declared
-  organization it requires `<root>` to exist (the root's own mode, owner and ACL belong to the storage
-  administrator; Huron needs only that `others` may traverse it), creates `<root>/<org>` when missing,
-  applies the organization plan of section 6.2 (modes only with `acl_backend: none`) and writes
-  `<root>/<org>/.huron` containing `{"huron": 1, "api_url": "<url>", "instance_id": "<uuid>",
-  "organization": "<org>"}` (`0644`). It refuses to overwrite a marker that names another instance or
-  another organization, and is idempotent. `--dry-run` prints what it would do. A declared organization
-  without a root is provisioned at `<mount_prefix>/<org>` the same way.
-- **Root marker.** An organization that is neither declared nor rooted (every organization in
-  unmanaged mode) keeps the root marker: the storage administrator runs `scripts/init-root.sh
-  <prefix> <platform-admin-group> <api-url> <instance-id>` once, as a user that owns the prefix (or as
-  root): `chgrp`, `chmod 2771`, access ACL `g:<platform>:rwx`, default ACL `g:<platform>:rwx`, and
-  writes `<prefix>/.huron` containing `{"huron": 1, "api_url": "<url>", "instance_id": "<uuid>"}`
-  (`0644`, no `organization`).
-- **The check.** The CLI refuses any disk operation below an organization unless its marker (the
-  per-organization one, or the root marker for an organization that is neither declared nor rooted)
-  exists, its `instance_id` equals the one the API reports in `GET /healthz`, and a per-organization
-  marker's `organization` equals the organization's name. `Marker` gains the optional `organization`.
-  The check happens inside `Mount.path`, `Mount.ensure`, `Mount.apply` and `Mount.remove`, so no
-  command can skip it. It keeps a CLI pointed at a staging API from writing into production
-  directories, and an export mounted at another organization's root from being written as that
-  organization.
-- `others` have traverse-only (`--x`) on the mount prefix, on every root and on organization
-  directories, so readers can reach a catalog they are granted without listing what else exists.
-- **Amendment (2026-10-31).** This subsection replaces "6.1 Root and marker", which had one root at
-  the mount prefix, one marker there, and organization directories created by `huron create org`.
-  That text holds unchanged for organizations that are neither declared nor rooted.
+### 6.1 Filesystem
 
-### 6.2 Directory kinds and ACL plans
+Follow the [current operator procedure](docs/operator.md#optional-nfs-directories-and-downloads) and the December export amendment.
+A platform admin binds an empty organization to an operator-approved `raw_profiles` entry.
+Keep existing and unbound records intact. Skip directory reservation for a Polaris-only operation, even under a filesystem-bound parent.
 
-Groups come from the effective grants of the catalog, returned by `GET /catalogs/{catalog}/grants` as
-`{platform_admin: [...], org_admin: [...], catalog_admin: [...], contributor: [...], reader: [...]}`.
-Since the 2026-10-31 amendment the catalog roles' lists merge the organization-scope groups of those
-roles with the catalog's own, so the plans below name the inherited groups unchanged; a change to an
-organization's `groups` changes the plans of all its catalogs.
-`core.storage.aclplan.plan(kind, groups) -> AclPlan(mode, access, default)` produces:
+Commit a directory request with the creating transaction, keyed by the immutable resource ID.
+One fenced owner holds the volume lock. Check the mounted volume, ancestors, receipt, inode, owner, group and mode.
+Use mode `2750` on structural parents and `2770` on collection roots.
+Resume only a proven request. Block an unexpected path or uncertain identity for explicit review and retry.
+Never apply ACLs or recursively change user permissions. Never replay user file changes.
 
-| Kind | Mode | Access ACL (group entries) | Default ACL (inherited by children) | Others |
-| --- | --- | --- | --- | --- |
-| organization | `2771` | platform `rwx`, org_admin `rwx` | platform `rwx`, org_admin `rwx` | `--x` |
-| catalog | `2770` | platform `rwx`, org_admin `rwx`, catalog_admin `rwx`, contributor `r-x`, reader `r-x` | platform `rwx`, org_admin `rwx` | `---` |
-| namespace, `collections_allowed = false` | `2770` | same as catalog | platform `rwx`, org_admin `rwx` | `---` |
-| namespace, `collections_allowed = true` | `3770` (setgid + sticky) | platform `rwx`, org_admin `rwx`, catalog_admin `rwx`, contributor `rwx`, reader `r-x` | platform `rwx`, org_admin `rwx` | `---` |
-| collection | `2770` | platform `rwx`, org_admin `rwx`, catalog_admin `rwx`, contributor `rwx`, reader `r-x` | platform `rwx`, org_admin `rwx`, catalog_admin `rwx`, contributor `rwx`, reader `r-x` | `---` |
+The export's writer group can change files across its ready collections, including drafts.
+A Huron grant change cannot revoke an open descriptor or refresh a process's groups.
+Use a separate authenticated reader with a read-only mount. Check visibility and readiness for every mediated read.
+Keep path traversal, symlink, hard link and mount boundary protections. Report inaccessible content without exposing host paths.
 
-- The owning group of every directory is the first contributor group for collection directories and
-  namespaces that allow collections, otherwise the first catalog admin group; the setgid bit makes new
-  entries inherit it.
-- `setfacl -m` recalculates the mask; the plan is verified by reading back with `getfacl` and comparing
-  the parsed entries, ignoring order and the mask line.
-- `PosixStorage.apply(path, plan)` is idempotent: applying the same plan twice changes nothing and
-  reports `changed=False`.
-- Who applies: the CLI, as the user who created the directory. `huron adm apply-acl <identifier>
-  [--recursive]` re-applies plans for every directory under the identifier that the caller owns and
-  prints the ones it could not change.
-- The CLI computes plans locally from `GET /catalogs/{catalog}/grants`; the API never returns ACL
-  entries and never imports storage code (contract 6).
-- With `acl_backend: none` in the CLI configuration (development machines, filesystems without ACL
-  support) the CLI applies the mode bits only and prints a warning on every directory it creates.
+### 6.2 Polaris
 
-### 6.3 Push write path
+Keep the metadata principal, hierarchy provisioner and individual tool identities separate.
+The metadata principal must lack data delegation, mutation and grant-management privileges.
+Restrict the provisioner to approved operations. Tools request credentials from Polaris and use storage directly.
+Keep storage credentials out of the metadata API, browser, logs, audit details and cursors.
 
-See D-23. `PosixStorage.copy_in(source, dest_dir, rel_path) -> FileStamp(size, sha256)`:
-
-1. `dest = dest_dir / rel_path`; create intermediate directories with mode `2770` (they inherit the
-   default ACL).
-2. If the caller passes an `expected` stamp and `dest` exists with that size and sha256 (the destination
-   is re-hashed to check), return the stamp without copying. Without `expected`, always copy.
-3. Open `dest.huron-part` with `O_CREAT | O_EXCL | O_WRONLY`; stream the source through
-   `pkg.hashing.sha256_copy` in 8 MiB chunks; `fsync`; `rename` over `dest`.
-4. On any failure remove the part file and re-raise `StorageError`.
-
-Removals: after the commit succeeds, `unlink` each removed path; a missing file is not an error.
-`huron adm check` reports `.huron-part` files older than one hour as `stale_part`.
-
-### 6.4 What `huron adm check` reports
-
-For every catalog the caller can read (or the one named), with the mount available, and for the
-organizations of those catalogs (the `org_*` findings, since the 2026-10-31 amendment):
-
-| Finding | Severity | Meaning |
-| --- | --- | --- |
-| `org_dir_missing` | error | The directory `<root>/<org>` of a checked catalog's organization does not exist. `huron adm provision-orgs` creates it (`huron create org` for an organization that is neither declared nor rooted). |
-| `org_marker_missing` | error | The organization directory has no `.huron` marker. `huron adm provision-orgs` writes it. |
-| `org_marker_mismatch` | error | The organization's marker names another instance or another organization. |
-| `org_acl_drift` | warning | The organization directory's ACL differs from the organization plan (`acl_backend: posix` only). |
-| `org_undeclared` | warning | Managed mode only: the configuration does not declare the organization and the mount prefix is not a share of this service, so its directory cannot be located; its catalogs are not checked. |
-| `namespace_dir_missing` | error | A namespace row with no directory. `huron create namespace` is idempotent on disk and recreates it. |
-| `collection_dir_missing` | error | An active collection with no directory. |
-| `file_missing` | error | A recorded file absent from disk. |
-| `file_changed` | warning | Size differs from the recorded stamp; with `--hash`, sha256 differs. |
-| `file_unrecorded` | warning | A file on disk inside a collection that no commit recorded. |
-| `dir_unrecorded` | warning | A directory under a namespace that is neither a namespace nor a collection. |
-| `sidecar_stale` | warning | `metadata.json` missing or not equal to the service's rendering. |
-| `acl_drift` | warning | A directory whose ACL does not match its plan (only directories the caller can read). |
-| `stale_part` | info | A `.huron-part` file older than one hour. |
-| `incomplete` | info | A collection in state `incomplete`. |
-| `stale_draft` | info | A draft older than 30 days. |
-
-Exit code 0 with no findings, 1 with findings, 2 on an error running the check.
+Use a durable intent for hierarchy changes. Bind it to the resource, actor, requested action and binding revision.
+Authorize dispatch in a short transaction ordered with revocation. Check the original actor, binding and revision.
+If revocation wins, cancel dispatch. Once dispatch commits, the remote operation can finish after revocation.
+Reconcile the observed result under the worker's authority. Keep it hidden from callers who lost access.
+After a timeout or partial failure, inspect the registration before any retry. Authorize any new dispatch separately.
+A failed credential request can follow successful creation. Never infer continuity from a repeated name and location.
+When evidence is insufficient, block the operation. Preserve pending records when disabling a module.
 
 ## 7. Persistence
 
-PostgreSQL 16, schema `huron`. Alembic revision `0001_huron` is the version-1 schema; `0002_organization_catalog_roles`
-(D-28) lets the three catalog roles be granted at organization scope. Table definitions are
-SQLAlchemy Core objects in `core/metastore/<area>/tables.py`; `migrations/env.py` imports them so
-`alembic revision --autogenerate` detects drift, and `scripts/check_schema_map.py` fails the gate when
-the live schema after `upgrade head` differs from the Core metadata.
+Use PostgreSQL 18 and the `huron` schema. Preserve `huron_file_archive`, existing migration IDs and historical records.
+Start from [the migration chain](migrations/versions) through `0007_browse_indexes`. Add revisions from the actual head.
+Keep SQLAlchemy Core definitions aligned with migrations and runtime SQL in asyncpg adapters.
 
-| Table | Columns (type, constraints) |
-| --- | --- |
-| `organizations` | `id uuid pk`, `name text unique`, `display_name text`, `description text`, `version int`, `created_at timestamptz`, `created_by text` |
-| `catalogs` | `id uuid pk`, `organization_id uuid fk`, `name text unique`, `display_name text`, `description text`, `schema_id uuid fk schemas`, `version int`, `created_at`, `created_by` |
-| `namespaces` | `id uuid pk`, `catalog_id uuid fk`, `parent_id uuid fk namespaces null`, `name text`, `path text` (dotted, denormalized for lookups), `collections_allowed bool`, `version int`, `created_at`, `created_by`; unique `(catalog_id, path)`; check `parent_id is null or parent is in the same catalog` (trigger) |
-| `collections` | `id uuid pk`, `catalog_id uuid fk`, `namespace_id uuid fk`, `name text`, `identifier text unique`, `state text check in (draft, active, incomplete)`, `version int`, `metadata jsonb`, `schema_override jsonb null`, `file_count int`, `created_at`, `created_by`, `activated_at null`, `updated_at`; unique `(namespace_id, name)` |
-| `files` | `collection_id uuid fk on delete restrict`, `rel_path text`, `rel_path_key text`, `size bigint check >= 0`, `sha256 char(64)`, `recorded_at`, `recorded_by`, `commit_id uuid fk`; pk `(collection_id, rel_path_key)` |
-| `commits` | `id uuid pk`, `collection_id uuid fk`, `base_version int`, `new_version int`, `adds int`, `removes int`, `host text`, `actor text`, `created_at` |
-| `schemas` | `id uuid pk`, `organization_id uuid fk null`, `name text`, `version int`, `extends_id uuid fk schemas null`, `document jsonb`, `created_at`, `created_by`; unique `(organization_id, name, version)` nulls not distinct |
-| `grants` | `id uuid pk`, `scope_type text check in (platform, organization, catalog)`, `scope_id uuid null`, `role text check in (platform_admin, org_admin, catalog_admin, contributor, reader)`, `ldap_group text`, `created_at`, `created_by`; unique `(scope_type, scope_id, role, ldap_group)` nulls not distinct; check `(scope_type = 'platform') = (scope_id is null)`; check role matches scope |
-| `audit` | `id bigint generated always as identity pk`, `at timestamptz`, `actor text`, `action text`, `object_type text`, `object_id uuid`, `catalog_id uuid null`, `organization_id uuid null`, `detail jsonb` |
-| `signing_keys` | `kid text pk`, `private_pem text`, `public_jwk jsonb`, `created_at`, `retired_at null` |
+Use `tx.lock_catalog(id)` and the [adapter's lock key](src/huron/core/metastore/postgres.py) across catalog writers.
+Keep catalog locks before collection row locks. Include bootstrap and authorization locks in one consistent order.
+An authority change must participate in that order even if no target grant row exists.
+A second privilege check alone leaves a race after the check. Avoid exclusive organization locks on unrelated edits.
 
-Indexes: `collections (catalog_id, state)`, `collections using gin (metadata jsonb_path_ops)`,
-`namespaces (catalog_id, parent_id)`, `audit (object_id, id desc)`, `audit (catalog_id, id desc)`,
-`grants (ldap_group)`, `files (collection_id, rel_path_key)` (the pk).
-
-Triggers: `sibling_exclusion` refuses a namespace whose `(catalog_id, parent_id, name)` matches a
-collection's `(catalog_id, namespace_id, name)` and the reverse, so the uniqueness in D-1 holds across the
-two tables.
-
-Locking: writes to a collection take `SELECT … FOR UPDATE` on its row. Catalog-wide changes (schema
-assignment and recompute, namespace creation and deletion) take `pg_advisory_xact_lock(hashtext('catalog:'
-|| catalog_id))`. Lock order is always catalog, then collection, then files. Startup's `bootstrap()`
-takes `tx.lock_bootstrap()`, a transaction-scoped advisory lock of its own key, before it seeds or
-reconciles anything (the 2026-10-31 amendment in section 3), so concurrent replicas run it one after
-the other.
-
-Declared organizations add no table and no column: `declared`, `root`, `path`, `export` and
-`share_root` in the API's views come from the configuration. The organization-wide role groups do
-need one migration, `0002_organization_catalog_roles`: it widens the `grants` check
-`ck_grants_role_scope` so `catalog_admin`, `contributor` and `reader` are allowed at `organization`
-as well as `catalog` scope (its downgrade deletes those rows and restores the version-1 rule).
-
-`core.metastore.store.Store` exposes one attribute per area, each a reader-and-writer object implementing
-that area's port, and `Store.transaction()` yields a `Transaction` whose area objects share one connection.
-The in-memory `Store` has the same shape over `core.metastore.memory.MemoryRoot`, with copy-on-commit so a
-failed transaction leaves nothing behind.
+Keep PostgreSQL full-text search and `pg_trgm` for lexical search. Test pgvector separately when enabled.
+Give migration roles and runtime roles only the necessary privileges. Restrict database `CREATE` to the migration window.
+If services share one database, give each its own schema owner and separate runtime login.
+Keep extension operators visible to both Huron roles through a trusted search path.
+Preserve ownership and grants on restore. Test application reconnects, reads and new writes against the restored database.
 
 ## 8. API surface
 
-Base path `/api/v1`. Authentication: `Authorization: Bearer <huron token>` on everything except discovery,
-health and the exchange. Errors are `application/problem+json` with `type`, `title`, `status`, `detail`,
-`code` and `context`. Lists are paged with `?cursor=&limit=` (limit 1–500, default 100) and return
-`{items, next_cursor}`. Collection responses carry `ETag: "<version>"`; writes to a collection require
-`If-Match` and answer 428 `PRECONDITION_REQUIRED` without it and 412 `VERSION_CONFLICT` on a mismatch.
+The deployed contract starts with [docs/openapi.json](docs/openapi.json) under `/api/v1`.
+Use bearer authentication for protected operations and stable `application/problem+json` errors.
+Keep the existing exchange, discovery and health exceptions. Preserve existing metadata-only clients and public identifiers.
+Apply the remote paging rules only to new continuations that depend on a backend binding.
+
+| Contract | Required behavior |
+| --- | --- |
+| Capabilities | Authenticated deployment features and assignment sources. Check the caller and resource separately. Omit credentials and private endpoints. |
+| Edits | Keep the original strong tag for organization, catalog and namespace edits, and the collection version tag for collection writes. Compare the prior direct group set on replacement. |
+| Precondition errors | Return 428 for a missing required tag, 412 for a stale tag and 409 for a changed group set or conflicting claim. Preserve the current optional inputs until a documented client transition. |
+| Authority | Return 404 for hidden or missing resources and 403 for a denied action on a visible one. Never apply a waiting write to a replacement ID. |
+| Remote reads | Check visibility before dispatch and again before responding. Match original ID, binding and revision. Reject changed bindings. Distinguish disabled, unlinked, empty and unavailable. |
+| Paging | Bind continuations to operation, local scope, deployment, realm, native target and identity, revision, kind, namespace tuple, filters and order. Reject mismatches before remote calls. |
+| Discovery | Apply current visibility before ranking, pagination, suggestions, counts and facets. Require both endpoints for relationship results, traversal and export. |
+
+Bound remote response sizes, page sizes and elapsed time. Preserve large native identifiers exactly.
+Allow only reviewed response fields. Never translate an upstream service failure into a user sign-in failure or an empty page.
 
 **Accepted amendment (2026-11-01, browse sorting).** Catalog lists, namespace children and namespace
 collection lists accept `sort=name|created_by|created_at` and `order=asc|desc`, defaulting to name
@@ -956,279 +617,307 @@ Existing name-ascending cursors remain compatible. Visibility and draft filterin
 the page limit. The API retains its existing limit range and default; the web's browse tables
 request 20 rows.
 
-| Method and path | Minimum privilege | Notes |
-| --- | --- | --- |
-| `GET /.well-known/openid-configuration`, `GET /jwks.json` | none | Huron issuer discovery. |
-| `GET /healthz`, `GET /readyz` | none | `healthz` returns `{status, instance_id, version, organizations_managed}` (the last since the 2026-10-31 amendment: whether the configuration declares the organizations); `readyz` checks the pool and the key ring. |
-| `POST /auth/exchange` | none | `{company_token}` → `{huron_token, expires_at, subject, groups, roles}`. 401 `TOKEN_INVALID`, 503 `GROUP_DIRECTORY_UNAVAILABLE`. |
-| `GET /auth/whoami` | authenticated | Subject, groups, effective `(scope, role)` list. |
-| `GET /organizations` | visibility | Organizations the actor can see. |
-| `POST /organizations` | `ORGANIZATION_CREATE` | `{name, display_name, description}`. 409 `NAME_TAKEN`; 409 `ORGANIZATIONS_MANAGED` in managed mode (D-28). |
-| `GET /organizations/{org}` | `ORGANIZATION_READ` | Body includes `catalog_count`, and `declared` (bool), `root` (the configured root or `null`), `path` (`root/name`, `null` without a root) and `export` (or `null`); the list rows carry the same four. |
-| `DELETE /organizations/{org}` | `ORGANIZATION_DELETE` | 409 `ORGANIZATION_NOT_EMPTY` while catalogs exist; 409 `ORGANIZATION_DECLARED` for a declared organization. |
-| `GET /organizations/{org}/grants` | `ORGANIZATION_READ` | `{org_admin: [...], catalog_admin: [...], contributor: [...], reader: [...]}`: the organization-scope groups of each role. |
-| `PUT /organizations/{org}/grants/{role}` | `ORGANIZATION_GRANT` for `org_admin`; `CATALOG_GRANT_ADMIN` at the organization (Org Admin or Platform Admin) for `catalog_admin`, `contributor` and `reader` (section 5.2) | `role` is `org_admin`, `catalog_admin`, `contributor` or `reader`; body `{ldap_groups: [...]}` replaces the organization-scope set, with the same change response as the catalog `PUT`. 409 `ORGANIZATION_DECLARED` for a declared organization, whose four sets are its configured `groups`. |
-| `GET /organizations/{org}/schemas` | `ORGANIZATION_READ` | Registry entries of the organization, newest version first. |
-| `POST /organizations/{org}/schemas` | `SCHEMA_PUBLISH` | `{name, extends_id, document}` → new version. 422 `SCHEMA_INVALID`, `SCHEMA_INCOMPATIBLE`, `SCHEMA_SCOPE`. |
-| `GET /schemas/{id}`, `GET /schemas/{id}/resolved` | visibility of its scope | Platform entries are visible to every authenticated actor. |
-| `POST /platform/schemas` | `PLATFORM_SCHEMA_PUBLISH` | New version of a platform-scoped entry. |
-| `GET /platform/grants`, `PUT /platform/grants/platform_admin` | `ORGANIZATION_GRANT` | The configured group is always present and cannot be removed. |
-| `GET /catalogs` | visibility | `?organization=` filter. Iceberg-shaped: `{items: [{name, organization, share_root, …}]}`. |
-| `POST /organizations/{org}/catalogs` | `CATALOG_CREATE` | `{name, display_name, description, schema_id?}`; default schema is `huron-base` latest. |
-| `GET /catalogs/{catalog}` | `CATALOG_READ` | Includes `schema` (id, name, version), counts and `share_root` (section 6.1). |
-| `DELETE /catalogs/{catalog}` | `CATALOG_DELETE` | 409 `CATALOG_NOT_EMPTY` while namespaces exist. |
-| `GET /catalogs/{catalog}/grants` | `CATALOG_READ` | Effective groups by role, including inherited platform groups, the organization's `org_admin` groups and its organization-scope catalog-role groups (section 6.2). The shape is unchanged by the 2026-10-31 amendment. |
-| `GET /catalogs/{catalog}/grants/sources` | `CATALOG_READ` | `{items: [{role, group, scope}]}`, `scope` one of `platform`, `organization`, `catalog`: one row per (role, group, scope), sorted by role then group, so a group held both through the organization and on the catalog has two rows (amendment 2026-10-31). |
-| `PUT /catalogs/{catalog}/grants/{role}` | `CATALOG_GRANT_ADMIN` for `catalog_admin`, `CATALOG_GRANT_MEMBER` for `contributor` and `reader` | `{ldap_groups}` replaces the set. Audit `catalog.grant`/`revoke` per change. |
-| `PUT /catalogs/{catalog}/schema` | `SCHEMA_ASSIGN` | `{schema_id}`; triggers recompute; answers `{assigned, recompute: {incomplete, active}}`. |
-| `GET /catalogs/{catalog}/schema` | `CATALOG_READ` | The resolved document. |
-| `GET /catalogs/{catalog}/namespaces?parent=` | `CATALOG_READ` | Children of `parent` (dotted path, empty for the root). |
-| `POST /catalogs/{catalog}/namespaces` | `NAMESPACE_CREATE` | `{parent, name, collections_allowed}`. 404 for a missing parent; 409 `NAME_TAKEN`; 422 `NAME_INVALID`. |
-| `GET /catalogs/{catalog}/namespaces/{path}` | `CATALOG_READ` | Includes `collections_allowed`, child counts, `path` (the dotted path), `disk_path` (relative to the root) and `share_root`. |
-| `PATCH /catalogs/{catalog}/namespaces/{path}` | `NAMESPACE_CONFIGURE` | `{collections_allowed}`; refuses `false` while collections exist (409 `NAMESPACE_NOT_EMPTY`). |
-| `DELETE /catalogs/{catalog}/namespaces/{path}` | `NAMESPACE_DELETE` | 409 `NAMESPACE_NOT_EMPTY` while children or collections (including drafts) exist. |
-| `GET /catalogs/{catalog}/namespaces/{path}/collections` | `CATALOG_READ` | Drafts are shown only to actors holding `COLLECTION_CREATE`. |
-| `POST /catalogs/{catalog}/namespaces/{path}/collections` | `COLLECTION_CREATE` | `{name, metadata?}` → draft. 409 `COLLECTIONS_NOT_ALLOWED`, `NAME_TAKEN`. |
-| `GET /catalogs/{catalog}/collections/{identifier}` | `COLLECTION_READ` | Resolve by identifier; answers the same body as `GET /collections/{id}`. |
-| `GET /collections/{id}` | `COLLECTION_READ` | Body: identifier, organization, catalog, state, version, metadata, schema_override, schema (the resolved `SchemaRef`), file_count, created_by, timestamps, `path` (relative to the root, `null` for drafts), `share_root` (the owning organization's root or `null`; section 6.1), validation `problems` (for drafts and incomplete). |
-| `PATCH /collections/{id}` | `COLLECTION_WRITE_METADATA` | `If-Match`; `{metadata?, schema_override?}` (merge patch; `null` override clears). 422 `METADATA_INVALID`. |
-| `POST /collections/{id}/activate` | `COLLECTION_WRITE_METADATA` | `If-Match`. 409 `STATE_CONFLICT` unless draft; 422 `METADATA_INVALID`. |
-| `DELETE /collections/{id}` | `COLLECTION_DELETE_OWN` or `COLLECTION_DELETE_ANY` | `If-Match`. 409 `COLLECTION_NOT_EMPTY`. |
-| `GET /collections/{id}/schema` | `COLLECTION_READ` | Resolved schema for this collection. |
-| `GET /collections/{id}/metadata.json` | `COLLECTION_READ` | The canonical sidecar rendering (section 5.3, D-17). |
-| `GET /collections/{id}/files` | `COLLECTION_READ` | Paged by `rel_path_key`. |
-| `POST /collections/{id}/commits[?dry_run=true]` | `COLLECTION_WRITE_FILES` | Section 5.4. 409 `BASE_VERSION_CONFLICT` carries `current_version`. With `dry_run=true` (amendment 2026-10-31) every check runs and the answer is the would-be result with `commit_id: null`; nothing is written or audited, no `ETag` is set, and adds may leave out `sha256`. |
-| `GET /collections/{id}/commits` | `COLLECTION_READ` | Paged, newest first. |
-| `GET /collections/{id}/log`, `GET /catalogs/{catalog}/log` | `AUDIT_READ` | Audit entries, newest first. |
-| `GET /catalogs/{catalog}/search?q=&label=k:v&state=` | `CATALOG_READ` | `q` matches `title`/`description`/identifier case-insensitively; `label` repeats and matches `metadata.labels`; results are collection summaries. |
-| `GET /admin/signing-keys`, `POST /admin/signing-keys/rotate` | `SIGNING_KEY_ROTATE` | Rotation adds a key and retires the previous after `settings.key_overlap`. |
+## 9. CLI and web
 
-Error codes (`huron.pkg.errors.ErrorCode`, HTTP status): `UNAUTHENTICATED` 401, `TOKEN_INVALID` 401,
-`FORBIDDEN` 403, `NOT_FOUND` 404, `NAME_INVALID` 422, `NAME_TAKEN` 409, `STATE_CONFLICT` 409,
-`VERSION_CONFLICT` 412 (`If-Match`), `BASE_VERSION_CONFLICT` 409 (commit), `PRECONDITION_REQUIRED` 428, `ORGANIZATION_NOT_EMPTY`
-409, `ORGANIZATIONS_MANAGED` 409, `ORGANIZATION_DECLARED` 409, `CATALOG_NOT_EMPTY` 409, `NAMESPACE_NOT_EMPTY` 409, `COLLECTION_NOT_EMPTY` 409,
-`COLLECTIONS_NOT_ALLOWED` 409, `METADATA_INVALID` 422, `SCHEMA_INVALID` 422, `SCHEMA_INCOMPATIBLE` 422,
-`SCHEMA_SCOPE` 422, `COMMIT_INVALID` 422, `FILE_NOT_RECORDED` 422, `COMMIT_TOO_LARGE` 413,
-`REQUEST_INVALID` 422 (body or query shape), `INVALID_CURSOR` 400, `GROUP_DIRECTORY_UNAVAILABLE` 503,
-`DEPENDENCY_UNAVAILABLE` 503. `tests/unit/test_error_contract.py` asserts that every raised code is
-registered exactly once and that `docs/api-errors.md` lists each one.
+Keep the `datalake <verb> <noun>` interface, `datalake adm`, organization and catalog selection, flags and state locations.
+Use [the CLI commands](src/huron/applications/cli/commands) and generated reference for current names.
+The October spelling changes apply only to retained commands. Preserve existing `huron` internals and OIDC client IDs.
+Keep display configuration separate from identity. The CLI never prepares collection directories.
 
-**Amendment (2026-10-31).** Declared organizations (section 3) add `declared`, `root`, `path` and
-`export` to the organization views, `share_root` to the catalog, namespace and collection views,
-and the codes `ORGANIZATIONS_MANAGED` and `ORGANIZATION_DECLARED` (both `HuronError` subclasses
-registered as `ErrorCode`s). In unmanaged mode every organization has `declared: false` and the new
-fields are `null`, so `share_root` is `null` and clients use their mount prefix as before. In managed
-mode an undeclared organization reports `declared: false` and `null` roots. The organization-wide
-role groups of the same date make `GET /organizations/{org}/grants` answer all four
-organization-scope roles (it answered `{ldap_groups}` for `org_admin` alone), let
-`PUT /organizations/{org}/grants/{role}` take the three catalog roles, merge the organization-scope
-catalog-role groups into `GET /catalogs/{catalog}/grants` without changing its shape, and add
-`GET /catalogs/{catalog}/grants/sources`. `make openapi` regenerates `docs/openapi.json`, and
-`web/src/lib/api/openapi.ts` is regenerated from it.
-
-## 9. CLI surface
-
-Executable `datalake`. The surface is oc-style, `datalake <verb> <noun>` (see the amendment below). Global
-options, given before the verb: `-o table|json|yaml`, `--api-url`, `--catalog` (overrides the
-current catalog). Exit
-codes: 0 success; 1 generic failure; 2 usage; 3 not logged in; 4 forbidden; 5 not found; 6 conflict
-(version, state, not empty); 7 validation (metadata, schema, names); 8 storage (mount or ACL); 130
-interrupted.
-
-`datalake --help` keeps Typer's rich help and groups the commands into boxed panels with
-`rich_help_panel=`, titled exactly, in this order (amended 2026-10-31): **Catalog** (`org`, `catalog`,
-`get`, `describe`, `tree`, `search`, `checkout`: find, navigate, search, check out), **Collection**
-(`status`, `add`, `rm`, `pull`, `push`, `edit`, `validate`, `publish`, `activate`: work on the
-checked-out collection), **Manage** (`create`, `delete`, `set`, `unset`), **Administration** (`adm`)
-and **Settings** (`login`, `logout`, `whoami`, `config`). The order lives in one place, `LAYOUT` in
-`src/huron/applications/cli/commands/__init__.py`, from which `PANELS`, `VERBS` and each verb's panel
-are derived. The table follows the same grouping.
-Identifiers are relative to the current catalog (section 5.1); "current collection" is the checked-out
-one. A command that looks up an existing namespace or collection tries the identifier relative to the
-current catalog first and, when that is not found, as written, so a full identifier printed for
-another catalog (`datalake --catalog other tree`) works too; a not-found error names every identifier
-tried (``the API found no collection <c>.<identifier> or <identifier>``), and its hint names a command
-that works where the user is: for the relative reading, ``identifiers are relative to the current
-catalog <c>. To see that catalog, run `datalake tree` `` (with a `--catalog <c>` override that is not
-the saved catalog, ``identifiers are relative to catalog <c>, which `--catalog` selects. To see that
-catalog, run `datalake --catalog <c> tree` ``); for a full identifier of another catalog, ``to see
-catalog <x>, run `datalake --catalog <x> tree` `` when the API finds catalog `<x>`, else ``the API found
-no catalog <x>. To list the catalogs, run `datalake get catalogs -A` ``. A verb typed without its noun prints its help and exits 2 with no error line.
-
-| Panel | Command | Needs API | Needs mount | Minimum role | Behavior |
-| --- | --- | --- | --- | --- | --- |
-| Catalog | `datalake org [name]` | ✓ | | Reader | Like `oc projects` and `oc project` for organizations. Without a name: the organizations the caller can see, with a leading `CURRENT` column (`*` on the current one) and the columns of `get orgs` (`PATH` included), then `The current organization is <o> on <api_url>`, or, with none set, `There is no current organization on <api_url>` and the hint ``To select an organization, run `datalake org <name>` ``, or, when the saved one is not among those listed (deleted or hidden), `The current organization <o> no longer exists, or you cannot see it` and the same hint; with none visible it prints `You can see no organizations` (json and yaml: `{organization, api_url, organizations}` with the API rows). With a name: verifies the organization through the API (not found is exit 5), records it in config and prints `The current organization is now <name> on <api_url>`; a current catalog of another organization (or one that can no longer be found) is cleared with the line `There is no current catalog now, because catalog <c> belongs to <o>` (or `because you cannot see catalog <c>`), followed by ``To list the catalogs, run `datalake catalog` ``. The checked-out collection is left alone. json and yaml print the same mapping as without a name. |
-| Catalog | `datalake catalog [name]` | ✓ | | Reader | Like `oc projects` and `oc project`. Without a name: the catalogs of the current organization (every catalog when none is set; with `--catalog C`, the organization of `C`) with a leading `CURRENT` column (`*` on the current catalog) and the columns of `get catalogs`, then `The current catalog is <c> in organization <o> on <api_url>` (the organization part only when the catalog is in the listing), or, with no catalog set, `There is no current catalog on <api_url>` and the hint ``To select a catalog, run `datalake catalog <name>` ``; then the checked-out collection (`Current collection: <identifier> (version N)`, or ``There is no current collection. To choose one, run `datalake checkout` ``), and exit 0. An organization with no visible catalogs prints ``Organization <o> has no catalogs that you can see. To see the catalogs of all organizations, run `datalake get catalogs -A` ``; a saved organization the API no longer finds is exit 5 with the hint ``the current organization <o> no longer exists, or you cannot see it. To select an organization, run `datalake org <name>` ``. json and yaml: `{organization, catalog, api_url, collection, catalogs}` with the API rows. With a name: verifies the catalog through the API, records it and its organization in config, prints `The current catalog is now <name> on <api_url>` (and `The current organization is now <o>` when the organization changed), and mentions a checked-out collection that belongs to another catalog (``Current collection: <identifier> (version N), in catalog <c>. To choose one in this catalog, run `datalake checkout` ``). A catalog the API does not find is exit 5 with the hint ``to list the catalogs, run `datalake get catalogs -A` ``, as for `describe catalog` and `delete catalog`. |
-| Catalog | `datalake get orgs` | ✓ | | Reader | Organizations the caller can see. The table has a `PATH` column: the organization's `path`, or `<mount_prefix>/<org>` marked `(prefix)` when it has no root. json and yaml print the API rows unchanged. |
-| Catalog | `datalake get catalogs [--org O \| -A\|--all-orgs]` | ✓ | | Reader | The catalogs of the current organization when one is set, else of every organization; `--org` names another, `-A` lists every organization's, and `--org` with `-A` is a usage error. Table has a leading `CURRENT` column with `*` on the current catalog, like `oc get projects`; an empty listing scoped by the current organization adds a line naming it and `-A`; a saved organization the API no longer finds is exit 5 with the hint `datalake org <name>`. json and yaml print the API rows unchanged. |
-| Catalog | `datalake get namespaces [parent]` | ✓ | | Reader | Children of `parent`, or the top level of the current catalog. The table ends with ``To list the collections in a namespace, run `datalake get collections <namespace>`. To see the full tree, run `datalake tree` ``; an empty one prints ``There are no namespaces here. To create one, run `datalake create namespace <identifier>` `` instead. Here and in every hint below, `datalake tree` reads `datalake --catalog <c> tree` when the listed catalog `<c>` is not the saved current catalog (a `--catalog` override or a full identifier of another catalog), because `datalake tree` alone shows only the saved one. |
-| Catalog | `datalake get collections [namespace]` | ✓ | | Reader | With a namespace, the collections directly in it; without one, every collection in the current catalog (search over every state). The table ends with ``To select a collection, run `datalake checkout <COLLECTION>` ``; an empty one prints ``There are no collections here. To see the full catalog, run `datalake tree`. To create a collection, run `datalake create collection <identifier>` `` instead. |
-| Catalog | `datalake get files [identifier]`, `datalake get log [identifier]` | ✓ | | Reader | Recorded files and audit entries of the collection (default the current one). Paged output. |
-| Catalog | `datalake get schemas [org]` | ✓ | | see section 8 | Registry entries, newest version first. |
-| Catalog | `datalake get grants [--org O \| --catalog C]` | ✓ | | Reader for a catalog; `--org`: see section 8 | `--org`: the organization's groups for each of `org_admin`, `catalog_admin`, `contributor` and `reader`. A catalog (default the current one; the sub-option wins over the global `--catalog`): `ROLE`, `GROUP`, `SOURCE` from `GET /catalogs/{catalog}/grants/sources`, the source `platform`, `organization <o>` or `catalog`; json and yaml print the `items` (amendment 2026-10-31). |
-| Catalog | `datalake get meta [identifier]` | ✓ | | Reader | The collection's metadata, its schema override and the local draft when one exists. |
-| Catalog | `datalake describe org <name>`, `describe catalog [name]`, `describe namespace <identifier>`, `describe collection [identifier]`, `describe schema <id> [--resolved]` | ✓ | | Reader; schemas per section 8 | One object in detail. `catalog` defaults to the current catalog, `collection` to the current collection. |
-| Catalog | `datalake tree [namespace]` | ✓ | | Reader | The namespace tree of the current catalog (or the subtree under `namespace`, hung from one branch named by its path), rooted at the catalog's name, with collections as leaves: a namespace shows whether it allows collections, a collection shows its full identifier, ready for `datalake checkout`, and its state. A rich tree in table mode, a nested structure in json and yaml. Fetches no files. |
-| Catalog | `datalake search [-q] [-l k=v]... [--state]...` | ✓ | | Reader | Searches the current catalog (the global `--catalog` overrides). Paged output. |
-| Catalog | `datalake checkout [identifier]` | ✓ | | Reader | Records a working copy (collection id, identifier, version, path) and makes it current. Several working copies may exist; `checkout` switches. Without an identifier, an interactive picker walks the current catalog: child namespaces (shown as `name/`), the collections directly in the namespace, and `..` below the top, until a collection is chosen. Without a terminal, or with `-o json\|yaml`, the picker refuses with the usage error `` `datalake checkout` needs a collection identifier when it cannot ask you to choose one `` and the hint ``to see the collections, run `datalake tree`. Then run `datalake checkout <identifier>` ``. |
-| Collection | `datalake status [--all]` | ✓ | optional | Reader | Always works. Without a checked-out collection: the organization, the catalog, the API url, `collection: null` and ``There is no current collection. To choose one, run `datalake checkout` `` (with no catalog selected, ``There is no current catalog. To list the catalogs, run `datalake catalog`. Then run `datalake catalog <name>` ``), exit 0. With one, in table mode: the line `On collection <identifier> (version N, up to date \| version N, behind the service's version M) in catalog <c>[, organization <o>]`; a table of staged changes, `STAGED` (`add`\|`remove`), `PATH`, `SIZE` (binary units, `-` for removes), `FROM` (the local source, `-` for removes); `Unrecorded files on the share: a, b` when the mount is present and there are any, or `The share is not mounted on this machine. The CLI did not check for unrecorded files`, and ``Your working copy is behind the service. Run `datalake pull` `` when behind; then the next step: ``Nothing is staged. To stage files, run `datalake add <file>` ``, or ``To push, run `datalake push -m "<message>"`. To unstage a path, run `datalake rm <path>` ``. json and yaml keep every key they had and add `staged: [{action, rel_path, size, source}]`. `--all` reads every working copy under `$XDG_STATE_HOME/huron/collections/*` (`StateDir.working_copies()`, from `copy.json` and `stage.json`), one section each with `*` on the checked-out one, only those with something staged unless none are, then `Nothing is staged in any working copy` (with no working copy at all, ``There are no working copies on this machine. To make one, run `datalake checkout <identifier>` ``); only the checked-out copy is compared with the service and the share, so the others show `(version N)` and ``To push or unstage these changes, run `datalake checkout <identifier>` first``. With `-o json\|yaml`, `--all` is a list of reports, each with `current`, and `null` for the fields that need the API on the others. |
-| Collection | `datalake add <path>... [--as rel_path] [--recursive]` | | | Contributor | Stages local files or directories for the current collection; a directory is staged with its relative layout. |
-| Collection | `datalake rm <rel_path>...` | ✓ | | Contributor | Stages removals; refuses paths not recorded. |
-| Collection | `datalake pull` | ✓ | | Reader | Refreshes version and file list; drops staged removes of files no longer recorded with a warning. |
-| Collection | `datalake push [-m message]` | ✓ | ✓ | Contributor | D-23. Before it mounts the share or copies a byte, a preflight `POST /collections/{id}/commits?dry_run=true` with the staged sizes (and a `sha256` only where a resumed push already knows it) lets the service refuse the push (`FORBIDDEN` exit 4, `BASE_VERSION_CONFLICT` exit 6, `FILE_NOT_RECORDED`, …), leaving the share and the stage untouched. Then progress per file; summary of the commit; exit 6 on `BASE_VERSION_CONFLICT` with the hint ``run `datalake pull` ``. |
-| Collection | `datalake edit meta [identifier] [--from-scratch \| --file <doc.json>]` | ✓ | | Contributor | Starts from the local draft or the published metadata (with `--from-scratch`, from an empty document), walks the resolved schema's fields and saves a local draft. With `--file` nothing is asked: the JSON document becomes the local draft as it is, and the same validation summary is printed (``Draft saved with N problems. To publish it, run `datalake publish meta` ``); `--file` with `--from-scratch` is a usage error. |
-| Collection | `datalake validate meta [identifier]` | ✓ | | Contributor | Validates the draft against the resolved schema. |
-| Collection | `datalake publish meta [identifier]` | ✓ | ✓ | Contributor | Sends the patch with `If-Match` and writes the sidecar. |
-| Collection | `datalake activate collection [identifier]` | ✓ | ✓ | Contributor | For drafts created with `--draft`; re-running it repairs a missing directory. |
-| Manage | `datalake create org <name> [--display-name] [--description]` | ✓ | ✓ | Platform Admin | Unmanaged mode only: records the organization, then creates `<prefix>/<org>` with its ACL plan. In managed mode the API's 409 `ORGANIZATIONS_MANAGED` is exit 6 with the hint ``the service configuration declares the organizations. To prepare their directories, run `datalake adm provision-orgs` ``. |
-| Manage | `datalake create catalog <name> [--org <org>] [--schema id] [--display-name] [--description]` | ✓ | ✓ | Org Admin | `--org` defaults to the current organization; with neither, a usage error hints `--org <org>` or `datalake org <name>`; a saved organization the API no longer finds is exit 5 with the hint `datalake org <name>`. Row first, then directory and ACLs. Idempotent on disk. |
-| Manage | `datalake create namespace <identifier> [--allow-collections] [--parents]` | ✓ | ✓ | Catalog Admin | `--parents` creates missing ancestors one by one. Directory creation is idempotent, so re-running it repairs a missing directory. |
-| Manage | `datalake create collection <identifier> [--metadata file] [--draft]` | ✓ | ✓ unless `--draft` | Contributor | Reserves the draft, runs the walkthrough unless `--metadata`, then activates: directory, ACLs, `activate`, sidecar. `--draft` stops after the walkthrough. |
-| Manage | `datalake delete org <name>`, `delete catalog <name>`, `delete namespace <identifier>` | ✓ | ✓ | Platform Admin (org), Org Admin (catalog), Catalog Admin (namespace) | Removes the empty directory after the API accepts. Deleting the current organization clears it from config. A declared organization's 409 `ORGANIZATION_DECLARED` is exit 6 with a hint in the same style (remove it from the service configuration first). For an organization with a root, `delete org` never removes `<root>/<org>`, which belongs to the storage administrator; it prints a hint naming the directory instead. |
-| Manage | `datalake delete collection <identifier> [--yes]` | ✓ | ✓ | per D-11 | Commits the removal of every file, unlinks them, deletes the row, removes the directory. |
-| Manage | `datalake set override <file> [identifier]`, `datalake unset override [identifier]` | ✓ | | Contributor | Sets or clears the collection's schema override together with the current metadata draft. |
-| Manage | `datalake set namespace <identifier> --allow-collections/--no-allow-collections` | ✓ | ✓ | Catalog Admin | Changes `collections_allowed` and re-applies the directory's ACL plan. |
-| Administration | `datalake adm grant <role> <group> [--org O \| --catalog C]`, `datalake adm revoke <role> <group> [...]` | ✓ | | Platform Admin for `org_admin`; Org Admin for `catalog_admin`, and for every catalog role with `--org`; Catalog Admin for `contributor` and `reader` with `--catalog` | `--org O` takes `org_admin`, `catalog_admin`, `contributor` or `reader` (the catalog roles then hold in every catalog of `O`); `org_admin` needs `--org`; otherwise the catalog roles use `--catalog`, else the global or current catalog; any other role is a usage error. For a declared organization every `--org` change is refused with 409 `ORGANIZATION_DECLARED`, and the hint says to edit `groups.<role>` in the service configuration. Edits the group set and, for a catalog or an organization-scope catalog role (all catalogs of the organization), prints a reminder to run `datalake adm apply-acl <catalog> --recursive` where plans changed. |
-| Administration | `datalake adm check [--catalog name] [--hash]` | ✓ | ✓ | Reader | Section 6.4, including the organization findings `org_dir_missing`, `org_marker_missing`, `org_marker_mismatch`, `org_acl_drift` (`posix` backend only) and, in managed mode, `org_undeclared` (a warning instead of a refusal when an undeclared organization's directory cannot be located). |
-| Administration | `datalake adm apply-acl <identifier> [--recursive\|-R]` | ✓ | ✓ | owner of the directories | Section 6.2. |
-| Administration | `datalake adm verify-mounts` | ✓ | ✓ | any | One row per organization the caller can see: `ORG`, `PATH`, `STATE` (`ok`, `missing`, `no marker`, `wrong instance`, `wrong org`, `undeclared`); checks the per-organization marker, or the root marker for an organization that is neither declared nor rooted, against `GET /healthz`. In managed mode an organization the configuration does not declare is `undeclared` (path marked `(undeclared)`) and does not count. Exit 1 when any other row is not `ok`; the hint names `provision-orgs` for organization markers and `scripts/init-root.sh` for the root marker. Replaces `adm verify-root`. |
-| Administration | `datalake adm provision-orgs [--org O] [--dry-run] [--emit-script]` | ✓ | ✓ | Platform Admin, run by the storage administrator | Section 6.1: for each declared organization (or only `O`), requires its root, creates `<root>/<org>`, applies the organization ACL plan (modes only with `acl_backend: none`) and writes the per-organization marker; refuses a marker naming another instance or organization; idempotent. `--dry-run` prints the steps; `--emit-script` prints an equivalent shell script (`mkdir`, `chmod`, `chgrp`, `setfacl`, the marker write) for roots only `root` can write, and touches nothing. In the **Share** group of `datalake adm --help`, beside `check` and `verify-mounts`. |
-| Administration | `datalake adm publish schema <org\|platform> <name> <file> [--extends id]` | ✓ | | see section 8 | Publishes a new version of an organization or platform entry. |
-| Administration | `datalake adm assign schema <schema_id> [--catalog C]` | ✓ | | see section 8 | Assigns the entry to the catalog (default the current one) and prints the recompute counts. |
-| Settings | `datalake login [--device\|--browser]`, `logout`, `whoami` | ✓ | | any | Device grant by default; loopback PKCE with `--browser`; exchange; tokens at `$XDG_STATE_HOME/huron/tokens.json` mode 0600. |
-| Settings | `datalake config show\|set <key> <value>` | | | any | `api_url`, `issuer`, `client_id`, `mount_prefix` (where organizations without a root live, and the root marker), `acl_backend` (`posix` in production; `none` applies modes only, for machines whose filesystem lacks ACL support). |
-
-Working-copy state lives in `$XDG_STATE_HOME/huron/collections/<uuid>/`: `copy.json` (identifier, version,
-path, checked_out_at), `stage.json` (adds as `{rel_path, source, size}`, removes), `metadata.draft.json`.
-The current organization, catalog and collection are in `$XDG_CONFIG_HOME/huron/config.yaml`
-(`current_organization`, `current_catalog`, `current_collection`; none is a `config set` key). The CLI never writes
-anything but `metadata.json`, data files and `.huron-part` files into the share.
-
-### Amendment (2026-10-31): the oc-style CLI surface
-
-- **The table above replaces the CLI surface the plan first specified**, decided with the user on
-  2026-10-31. It supersedes every older verb spelling elsewhere in this plan: the milestone text in
-  section 11 is history and keeps the spellings it was built with.
-- **Shape.** Commands read `datalake <verb> <noun>`, after `oc`: `get`, `describe`, `create`, `delete`,
-  `activate`, `edit`, `validate`, `publish`, `set` and `unset` take a noun; administration lives under
-  one sub-command, `datalake adm`. Under `get`, the nouns are plural (`get catalogs`), with the singular
-  registered as a hidden alias; under `describe`, they are singular.
-- **The old spellings are removed, with no aliases**, because Huron is pre-release. The mapping:
-  `org list` → `get orgs`; `catalog list` → `get catalogs`; `catalog use <name>` → `catalog <name>`;
-  `catalog describe` → `describe catalog`; `org grants`, `catalog grants` → `get grants`;
-  `org create`, `catalog create <org> <name>` → `create org`, `create catalog <name> --org <org>`;
-  `org delete`, `catalog delete` → `delete org`, `delete catalog`;
-  `org grant|revoke <org> org_admin <group>` → `adm grant|revoke org_admin <group> --org <org>`;
-  `catalog grant|revoke <catalog> <role> <group>` → `adm grant|revoke <role> <group> --catalog <catalog>`;
-  `namespace list` → `get namespaces`; `namespace create|delete` → `create|delete namespace`;
-  `namespace configure` → `set namespace`; `schema list|show` → `get schemas`, `describe schema`;
-  `schema publish|assign` → `adm publish schema`, `adm assign schema <id> [--catalog C]`;
-  `collection list` → `get collections`; `collection describe` → `describe collection`;
-  `collection create|delete` → `create|delete collection`; `collection activate` →
-  `activate collection`; `meta show` → `get meta`; `meta edit` → `edit meta`; `meta init` →
-  `edit meta --from-scratch`; `meta validate|publish` → `validate|publish meta`;
-  `meta override set|clear` → `set|unset override`; `files`, `log` → `get files`, `get log`;
-  `search <catalog>` → `search` over the current catalog; `check` → `adm check`; `acl apply` →
-  `adm apply-acl`; `platform verify-root` → `adm verify-root`.
-- **New commands.** `datalake org` and `datalake catalog` work as `oc projects` and `oc project` do:
-  without a name they list the organizations, or the current organization's catalogs, with `*` on
-  the current one; with a name they switch. The current organization is new config
-  (`current_organization`): `datalake org <name>` sets it, and clears a current catalog of another
-  organization; `datalake catalog <name>` sets it to the catalog's organization. It scopes
-  `datalake catalog` and `datalake get catalogs` (`--org` names another, `-A` lists every one) and is the
-  default `--org` of `datalake create catalog`; `get grants --org` and `get schemas [org]` stay explicit.
-  `datalake delete org` clears it when it deletes the current one, a saved organization that is gone
-  or hidden draws the hint `datalake org <name>`, and `--catalog C` shows `C`'s organization in
-  `datalake catalog` and `datalake status` without changing the saved one;
-  `datalake tree` shows the namespace tree with collections as leaves; `datalake describe namespace`
-  reads `GET /catalogs/{catalog}/namespaces/{path}`; `datalake get collections` without a namespace
-  lists the whole current catalog; `datalake checkout` without an identifier opens a picker
-  (`Prompter` gains a way to tell whether it can prompt, and the scripted fake follows); and
-  `datalake status` works without a checked-out collection.
-- **Help.** Grouping uses Typer's own boxed panels (`rich_help_panel=`), not a hand-written help
-  screen; the panel titles are those in the table. Regrouped later on 2026-10-31 into five panels,
-  **Catalog**, **Collection**, **Manage**, **Administration** and **Settings** (section 9's
-  introduction lists their verbs); the panels **Basic Commands**, **Context**, **Working Copy** and
-  **Create and Change** are gone. No command spelling changed.
-- **`datalake status [--all]`** (decided later the same day). With a checked-out collection the table
-  mode prints a header line, a `STAGED`/`PATH`/`SIZE`/`FROM` table, the unrecorded files and the next
-  step, as the table row says; json and yaml add `staged`. `--all` lists every working copy on the
-  machine from its state files and asks the API about the checked-out one only. `StateDir` gains a
-  public `working_copies()`.
-- **`datalake edit meta --file <doc.json>`** stores a JSON document as the local draft without the
-  walkthrough, then `datalake publish meta` publishes it.
-- **Push preflight** (a defect found by the NOAA verifier: a Reader's `datalake push` copied files onto
-  the share and left them unrecorded before the service refused the commit with 403). `datalake push`
-  now sends the commit as a dry run (section 5.4, section 8) before it copies anything, so a refused
-  push leaves the share untouched.
-- **Hints.** Every hint the CLI prints, and every command the web shows (`web/src/lib/cli.ts`),
-  uses the new spellings.
-
-### Amendment (2026-10-31): organizations declared in the service configuration
-
-- **Decided with the user on 2026-10-31**, with the section 3 amendment of the same date. The rows
-  of `get orgs`, `datalake org`, `create org`, `delete org`, `adm grant`, `adm check`,
-  `adm verify-mounts`, `adm provision-orgs` and `config` above carry it.
-- **Paths per organization.** The CLI resolves every absolute path through `Mount`, by the
-  organization of the first segment: its `root` from `GET /api/v1/organizations/{org}`, cached for
-  the command, or `mount_prefix` when the root is `null` (section 6.1). The marker check lives inside
-  `Mount`, so no command can skip it.
-- **Renamed, without an alias**: `adm verify-root` → `adm verify-mounts`, which reports every
-  organization instead of the one root. The old amendment's mapping `platform verify-root` →
-  `adm verify-root` now ends at `adm verify-mounts`.
-- **New**: `adm provision-orgs`, the storage administrator's verb, in the `Share` group of
-  `datalake adm --help`.
-- **Hints.** In managed mode `create org` and the refusals of `delete org` and `adm grant … --org`
-  name the service configuration (for a grant, the `groups.<role>` key to edit) and
-  `datalake adm provision-orgs`; storage errors below a rooted
-  organization name its path and, when configured, its `export`.
+Follow [docs/web-design.md](docs/web-design.md) and its accepted amendments.
+Use server-side sessions and named actions. Keep Huron tokens server-side.
+Use the same API checks for CLI and web writes. Preserve drafts after conflicts and display the latest revision for comparison.
+Expose capabilities separately from permitted actions. Label counts by kind and distinguish incomplete results from an empty catalog.
+Preserve accessible navigation, bounded rendering, safe serialization and the public documentation routes.
 
 ## 10. Plan-wide rules
 
-- **Gate.** Every task runs this from the repository root and every command must exit 0; `radon`
-  commands must also print nothing.
+Run commands from the repository root unless a task names another directory.
+Use an isolated PostgreSQL 18 server and a test login with database creation rights.
+Set `HURON_TEST_DATABASE_URL` for a dedicated server or use the default `postgres:18` container.
+The [test fixture](tests/support/postgres.py) checks the actual server major version.
+Use disposable resources for database, storage and deployment trials. Leave the developer's stacks and volumes untouched.
 
-  ```text
-  uv run ruff check src tests
-  uv run ruff format --check src tests
-  uv run mypy
-  uv run ty check
-  uv run lint-imports
-  uv run pytest -m "not contract and not integration" --cov=src/huron --cov-report=term-missing
-  uv run radon cc src --min C
-  uv run radon mi src --min B
-  uv run complexipy src --max-complexity-allowed 15
-  uv run python scripts/check_schema_map.py        # from M4 onward
-  ```
+| Change | Required checks |
+| --- | --- |
+| Every task | `git diff --check`, `make gate`, the task's verification and independent review. Check new files too. |
+| PostgreSQL or service boundary | `make test-contract` and `make test-integration`. Require nonempty selections and report skipped features. |
+| API contract | `make openapi`, `uv run pytest tests/unit/api/test_openapi_snapshot.py`, then `npm run generate:api` in `web/`. Check generated clients in the same change. |
+| Web | From `web/` run `npm run check`, `npm test`, `npm run lint`, `npm run build` and `npm run test:e2e`. Apply [visual QA](AGENTS.md#visual-qa). |
+| Deployment | `docker compose config --quiet`, `docker compose -f docker-compose.app.yml config --quiet` and `make check-deployments`. Check runtime behavior separately. |
+| Documentation and user text | `make docs-check`, `uv run python scripts/ste_check.py` and `uv run python scripts/check_links.py IMPLEMENTATION_PLAN.md`. |
 
-  Coverage floor: `fail_under = 90` overall, and every source file a task creates or changes at 100 %
-  line coverage unless its `Execution notes` say why a line cannot be reached in a unit test (an OS error
-  branch in `pkg.fs`, for instance). Contract and integration tiers run where the task says so:
-  `uv run pytest -m contract` (needs Docker or Podman for testcontainers) and `uv run pytest -m
-  integration`. Run them in the background and poll; they take minutes.
-- **Status discipline.** `pending` → `in progress` → `complete`. A verifier, not the implementer, writes
-  `complete`. Nothing is complete with a failing gate, a skipped verification command or a TODO in code.
-- **Testing standard.** Every public function and class has direct tests covering the happy path,
-  boundaries, empty inputs and every error it raises. Tests assert behavior, not implementation. Fakes
-  for stores and storage; mocks only at subprocess, network and clock boundaries. Test names describe the
-  behavior and never mention task numbers. Fixtures are shared through `tests/support` and `conftest.py`.
-- **Conventions test.** `tests/unit/test_conventions.py` (M0) walks `src/` and `tests/` and fails on any
-  directory containing an underscore, any directory named `_impl`, `internal` or `private`, and any module
-  where an underscore-prefixed top-level `def` or `class` precedes a public one. It is part of the gate
-  from M0 onward.
-- **Containers.** Contract and integration tests start `postgres:16` through testcontainers. Never start
-  or stop the developer's own `make up` stack from a task; validate `docker-compose.yml` with `docker
-  compose config --quiet`.
-- **Documentation.** `docs/` is plain Markdown; `make docs-check` runs a link check only. Every public
-  route is in the OpenAPI document that `make openapi` regenerates into `docs/openapi.json`;
-  `tests/unit/test_openapi_snapshot.py` fails when the app's document differs from the committed file.
-- **Secrets.** Signing keys live in the `signing_keys` table; the database URL and the OIDC client
-  settings come from environment variables; nothing secret is committed, and `dev.env` holds development
-  values only.
-- **Commits.** One task per commit, message `M<n>.<m>: <task title>`, body listing the files created and
-  the verification run. Branch `fresh-start` until M10 merges it.
+The [Makefile](Makefile) defines the gate. It includes static checks, CLI reference, writing checks, non-integration tests with coverage, complexity and schema comparison.
+Keep the 90% coverage floor and 100% line coverage on new or changed Python files in `src/huron`.
+The verifier can document an exception for an unreachable line with the reason.
+Both radon commands must print nothing. Report a skipped optional check separately. A skip cannot establish acceptance for that feature.
+Follow [testing standards](AGENTS.md#testing-standard). Test public behavior with fakes, real PostgreSQL transactions and deterministic synchronization.
+Keep test names free of task numbers. Keep secrets out of source and evidence. When committing, use one task per commit.
+Use `M<n>.<m>: <task title>` and summarize the changes and checks in the body.
 
 ## 11. Milestones
+
+Only the tasks in this table form the execution queue. Skip completed tasks. No task depends on the historical backlog.
+Paths under `core/` and `applications/` below are relative to `src/huron/`.
+New test files named below are deliverables. Run their commands after adding the tests.
+
+| Milestone | Tasks | Outcome |
+| --- | --- | --- |
+| M11 | M11.1–M11.2 | Tests and fresh installations use PostgreSQL 18 |
+| M12 | M12.1–M12.3 | Writes respect identity, revocation and current configuration |
+| M13 | M13.1–M13.3 | One hierarchy supports independent backends and descriptive records |
+| M14 | M14.1–M14.3 | Polaris persistence, protected metadata reads and hierarchy operations |
+| M15 | M15.1–M15.3 | Direct tool access, management clients and discovery |
+| M16 | M16.1 | Verification and deployment guidance for each enabled combination |
+
+### Milestone 11 — PostgreSQL 18
+
+#### M11.1 PostgreSQL 18 test baseline
+
+- Dependencies: None. This is the first task on `develop`.
+- Intent: Make the standard test path reproduce the successful PostgreSQL 18.6 trial.
+- Scope: Update `tests/support/postgres.py`, `scripts/check_schema_map.py`, `docs/contributing.md` and the test instructions in `AGENTS.md`.
+  Preserve the server URL override. Change the default disposable image to `postgres:18`.
+  In the shared `server_url()` path, check `server_version_num` on the connected server before creating a database or running migrations.
+  Cover both paths and the wrong-major diagnostic in `tests/contract/test_migration.py`.
+- Acceptance: Both paths report major version 18, migrate an empty database and exercise `pg_trgm`.
+  Schema comparison and downgrade pass. A wrong major gives a clear test diagnostic.
+  Record the image and extension versions. Keep the optional pgvector test visible.
+- Verification: Run the following twice, with a disposable 18 server URL and with the variable unset in an isolated shell.
+  For an offline run, check that the exact `postgres:18` tag and the testcontainers helper images are available.
+  Run §10. Leave the developer's stack alone.
+
+  ```sh
+  uv run pytest -rs tests/contract/test_migration.py tests/contract/test_indexing.py
+  uv run python scripts/check_schema_map.py
+  make test-integration
+  ```
+
+- Status: complete
+- Execution on 2026-12-18 used the working tree on `develop` at `a073409e`, Linux, Python 3.12.4 and testcontainers 4.15.0.
+  - The URL override used a disposable `postgres:18.6` server. With the variable unset, testcontainers started `postgres:18`.
+    Both local tags had image ID `sha256:8bca9649e52d948114ccc8164b55b7ab26b64e729893e420114bb5c87bf7c7cc`.
+    The local helper was `testcontainers/ryuk:0.8.1` (image ID `e1c72b0438b5`).
+  - Each run reported PostgreSQL 18.6 and `pg_trgm` 1.6. Fresh migrations, lexical search, schema comparison and downgrade passed.
+    Each run passed 11 migration and indexing tests and all 4 integration tests.
+    Simulated PostgreSQL 16 and 19 responses stopped setup before callers received a URL.
+  - Both runs skipped the optional semantic search test. The image lacks `pgvector`, so these results cover lexical search only.
+  - The first gate found three obsolete `_impl` directories under `src/huron/core/` that contained only ignored bytecode.
+    Moving those caches outside `src/` resolved the failure. All six convention tests then passed.
+  - `make gate` passed with 1,069 tests and 97.47% coverage. `make test-contract` passed 68 tests.
+    Both skipped only the optional `pgvector` case. Both radon checks produced no output.
+    `git diff --check`, `make docs-check`, the writing check and the plan link check passed.
+- Independent review on 2026-12-18 confirmed both server paths and the gate results.
+  The reviewer reran both rejection tests and verified that setup stops before database creation.
+
+#### M11.2 Development stacks and deployment templates
+
+- Dependencies: M11.1.
+- Scope: Update both Compose files, `deploy/argocd/postgres.yaml`, deployment checks and current guidance under `deploy/` and `docs/`.
+  Use new volume names and mount at `/var/lib/postgresql`. Preserve existing volumes and historical benchmark reports.
+  Check the supported CloudNativePG chart and image combination before changing the example.
+- Acceptance: Fresh isolated stacks report major 18. Data survives container recreation.
+  Existing 16 data stays intact. Document how to recognize an old volume, stop a rollout and retain the original cluster.
+  Never attach a 16 data directory to an 18 process or silently present an empty catalog as an upgrade.
+- Verification: Run §10 deployment checks. In a disposable project, create a catalog, recreate the database container with its volume and read the same ID.
+  Check extension availability, migrations and readiness. Simulate a project with only the old volume.
+  Require a stop or an explicit choice of a fresh installation. Defer the existing-cluster rehearsal to §12.
+- Status: pending
+
+### Milestone 12 — Identity and write safety
+
+#### M12.1 Protect original identities and revisions
+
+- Dependencies: M11.2.
+- Scope: Start in `core/lake/catalogs/operations.py`. Use the existing catalog update as the comparison case.
+  Cover deletion, assignment and preview, namespace policy and affected collection creation paths.
+  Check IDs after waiting, including the parent. Require exactly one affected row for a mutation.
+- Acceptance: Pause a schema assignment. Delete and recreate the catalog through separate API calls.
+  Both tagged and untagged attempts leave the replacement, its grants, versions and audit history untouched.
+  A stale tag on a visible replacement yields 412. A missing original can never authorize a write by name.
+  Two valid assignments advance versions from 1 to 2 to 3. Each audit event names the actual prior schema.
+- Verification: Extend and run `uv run pytest tests/contract/test_postgres_races.py tests/unit/api/test_catalog_edits.py tests/integration/test_api_postgres.py`.
+  Check stale previews and successful controls.
+- Status: pending
+
+#### M12.2 Order grant changes and protected mutations
+
+- Dependencies: M12.1.
+- Scope: Update `core/lake/transaction.py`, store adapters, grant administration and protected writers.
+  Inventory every privilege check that precedes a wait. Include bootstrap and direct account operations.
+  Document one lock order and the point at which each operation takes effect. Use the same order on all paths.
+- Acceptance: Force both commit orders with independent connections and API requests.
+  Exercise catalog deletion and grant delegation in `directory`, `internal` and `oidc_groups` with their supported grant sources.
+  Cover inherited authority, platform revocation, demotion and surviving independent grants.
+  Assert 404 or 403 after loss, no state change and no success audit. When the writer wins, its audit precedes revocation.
+  Preserve exact group replacement and 409 on a stale prior list. Check for deadlocks and unrelated organization blocking.
+- Verification: Add `tests/integration/test_authorization_order.py`. Use barriers and observed lock waits instead of sleeps.
+  Run `uv run pytest tests/integration/test_authorization_order.py tests/contract/test_postgres_races.py tests/unit/api/test_user_grants.py tests/unit/api/test_management.py`.
+- Status: pending
+
+#### M12.3 Keep stale replicas from restoring grants
+
+- Dependencies: M12.2.
+- Scope: Cover `core/lake/bootstrap.py`, `core/lake/organizations/reconcile.py`, API startup, `applications/api/authorization/actors.py`, settings and deployment inputs.
+  Select a single reconciliation writer or a durable ordered configuration revision. Document startup, deliberate rollback and rotation of platform groups and accounts.
+- Acceptance: Replay old, new, new, old configuration. The repeated revision writes nothing. The stale startup cannot restore access.
+  Send requests to a running replica with old settings after rotating the configured administrator. Deny actions that depended on the old setting. Preserve independent grants.
+  Explicit rollback follows a new authorized change and leaves an audit trail. Preserve undeclared organizations and inactive grants.
+- Verification: Extend and run `uv run pytest tests/contract/test_postgres_bootstrap.py tests/unit/api/test_managed_organizations.py tests/unit/api/test_settings.py`.
+  Include simultaneous startups and failed reconciliation.
+- Status: pending
+
+### Milestone 13 — One catalog and explicit backend bindings
+
+#### M13.1 Deployment capabilities and directory dispatch
+
+- Dependencies: M12.3.
+- Scope: Update API settings, runtime composition, `GET /api/v1/capabilities`, `core/lake/storage/operations.py` and hierarchy creation.
+  Distinguish feature availability, actual binding, readiness and user privileges. Retain legacy Raw configuration and metadata-only behavior.
+- Acceptance: Exercise filesystem only, Polaris only and combined settings with instrumented fakes.
+  No disabled adapter receives calls. A Polaris-only namespace never queues a directory or waits on an unrelated filesystem parent.
+  Existing bound collections still require ready storage to activate. Disabled backends keep their records and pending work.
+- Verification: Extend and run `uv run pytest tests/unit/api/test_settings.py tests/unit/api/test_raw_storage.py tests/unit/api/test_management.py tests/integration/test_storage_owner.py`.
+  Check the capability response for secrets and preserve old clients.
+- Status: pending
+
+#### M13.2 Bind logical and native resources
+
+- Dependencies: M13.1. Settle the mapping choices in §12 before defining the database constraints.
+- Scope: Add binding ports, memory and PostgreSQL stores, a forward migration, audit actions and authorized management operations.
+  Record native targets and revisions independently of display names. Use the catalog lock and the mutation rules from M12.
+- Acceptance: Multiple unlinked catalogs coexist. Two simultaneous claims to the same target produce one link and one success audit.
+  Return 409 for the losing claim. Reject stale edits, cross-organization parents and silent retargeting.
+  Unlinking invalidates old responses and never deletes remote data. Upgrading leaves existing objects unlinked.
+- Verification: Add and run `uv run pytest tests/contract/test_backend_bindings.py`.
+  Run the same store cases in memory. Test migration on a populated database, including restoration of preexisting catalog records.
+- Status: pending
+
+#### M13.3 Descriptive records and relationships
+
+- Dependencies: M13.2. Settle the descriptive scope in §12.
+- Scope: Extend the registry, domain records, relationship stores and API representations for the selected analytical metadata policy.
+  Keep native array and table schemas separate. Version the mapping from descriptive fields to concept IDs.
+- Acceptance: Represent one file collection, an equivalent Icechunk representation, a calibrated derivative and a related Iceberg summary.
+  Preserve the original references after renaming a field in a later schema. Retain the author and evidence for each relationship.
+  Hide a relationship whenever the caller lacks access to either endpoint. Test each endpoint separately.
+- Verification: Add `tests/contract/test_asset_metadata.py`. Run `uv run pytest tests/contract/test_asset_metadata.py tests/contract/test_schema_adoption.py tests/unit/api/test_collection_schema_pin.py`.
+  Use local mappings. Live Ossie validation is separate.
+- Status: pending
+
+### Milestone 14 — Polaris integration
+
+#### M14.1 Provision isolated service identities
+
+- Dependencies: M13.2. Record the selected database and realm topology in §12.
+- Scope: Add an opt-in deployment and disposable integration fixture. Pin the companion Polaris build and record the supported Icechunk endpoints.
+  Use separate migration and runtime credentials. Configure storage, extensions and startup independently of filesystem-only deployments.
+- Acceptance: Both services create and read their records after restart. Deny cross-schema reads and writes, runtime DDL and public schema creation.
+  For a shared database, restore into a fresh database. Compare migration versions, identities, counts, owners, extension ownership and grants.
+  Check that writes reach only the restored database.
+- Verification: Add and run `uv run pytest tests/integration/test_polaris_persistence.py` with the isolated services.
+  Record images, privileges, restart and restore results. Run §10 deployment checks.
+- Status: pending
+
+#### M14.2 Read Icechunk and Iceberg metadata
+
+- Dependencies: M14.1. Apply the visibility and continuity policy from §12.
+- Scope: Add typed metadata ports, a server-side Polaris client and bounded list and detail routes.
+  Use the fork's repository interface for Icechunk and the table interface for Iceberg.
+  Keep provisioning and data delegation credentials unavailable to the browser and metadata reader.
+- Acceptance: Test namespace listing separately from object detail. Restrict hidden names, counts and pages before exposure.
+  Reject reused cursors, delayed responses after revocation or relinking, and same-name replacements.
+  Cover reserved characters, identifiers above 2^53, empty pages with continuations, timeouts and malformed responses.
+  Return a clear unavailable state for the affected backend while filesystem operations still work.
+- Verification: Add and run `uv run pytest tests/integration/test_polaris_metadata.py`.
+  Exercise two organizations and both formats. Demonstrate denied vending, refresh, mutation and access to unauthorized siblings.
+- Status: pending
+
+#### M14.3 Manage remote hierarchy operations
+
+- Dependencies: M14.2. Use the adoption and provisioning policy from §12.
+- Scope: Add a restricted worker, durable requests, status and retry operations for the approved hierarchy changes.
+  Record desired and observed state. Keep adoption explicit. Use the dispatch rules in §6.2.
+  Keep the provisioner unable to request or delegate data credentials.
+- Acceptance: Interrupt before dispatch, after registration, on a lost response and before recording completion.
+  Revoke before dispatch and after remote success but before local completion. Assert no call in the first case.
+  In the second case, reconcile the result once without replay or disclosure to the former caller.
+  Recover a proven registration once. Block ambiguous identity or conflicting state. Preserve data through unlinking, disablement and restart.
+  An Icechunk registration alone cannot establish that an engine initialized the repository.
+- Verification: Add and run `uv run pytest tests/integration/test_polaris_provisioning.py` with a restricted principal.
+  Use a separate fixture identity to reproduce successful creation followed by failed vending.
+  Assert no duplicate, accidental adoption or destructive retry.
+- Status: pending
+
+### Milestone 15 — Tools, clients and discovery
+
+#### M15.1 Authorize direct tool access
+
+- Dependencies: M14.2 and the identity and expiry decisions in §12. Use operator-prepared fixtures independently of M14.3.
+- Scope: Map approved user and workload identities to Polaris privileges. Test initial issue, renewal and expiry on the intended provider.
+  Keep the tool-to-storage path direct and the controller's metadata principal separate.
+- Acceptance: Prove a native Iceberg commit and an Icechunk snapshot with authorized tools.
+  A reader cannot write. Neither principal can access unauthorized siblings of either format.
+  Check identity on issue and renewal, even when the caller retains its privileges.
+  Recreate each target under the same name at the same location and at a different prefix. Exercise the original refresh URL.
+  Block access through the old binding unless trusted evidence proves continuity. Disable access if reuse cannot be detected or prevented.
+  Measure grant propagation and outstanding credential lifetime together. Meet the approved revocation bound.
+  Handle disabled vending, empty credentials and failures without fallback to a broader principal.
+- Verification: Add and run `uv run pytest tests/integration/test_polaris_access.py`. Record timings without credentials.
+  Include both existing and fresh sessions, wrong scopes and revoked grants.
+- Status: pending
+
+#### M15.2 Expose the hierarchy in the CLI and web
+
+- Dependencies: M13.3 and M14.3. Direct tool credentials are independent of browsing.
+- Scope: Update API contracts, CLI commands and help, generated web types, server actions, navigation, detail views and accessible error states.
+  Respect the existing web session boundary. Reflect deployment capabilities, caller permissions and backend status separately.
+- Acceptance: In all three deployments, browse and manage permitted records through the same API.
+  Preserve deep links, original tags, conflict drafts, keyboard navigation and no-script paths.
+  Check unbound, disabled, empty, pending, blocked and unavailable states. No browser request carries Polaris credentials.
+- Verification: Run `uv run pytest tests/unit/cli tests/unit/api`, the generated contract checks and the full web gate in §10.
+  Include role changes during navigation and cross-organization denial.
+- Status: pending
+
+#### M15.3 Keep discovery consistent with permissions
+
+- Dependencies: M13.3 and M14.2.
+- Scope: Extend the PostgreSQL discovery queries, indexing worker and results in both clients.
+  Keep the authoritative query available when a projection lacks the revisions necessary to answer a request.
+- Acceptance: Use the four records from M13.3 and a draft. Revoke access to the summary and draft while the index lags.
+  A two-result page still fills from visible hits. Reject the old cursor and suppress hidden suggestions, edges and facet counts.
+  Change a matching field away and back. Detect newly missing matches and compare both rebuilds against the authorized result.
+- Verification: Extend and run `uv run pytest tests/contract/test_indexing.py tests/contract/test_search_upgrade.py tests/unit/api/test_management.py`.
+  Check rebuilds and fallback without Solr. Include the web gate when clients change.
+- Status: pending
+
+### Milestone 16 — Release readiness
+
+#### M16.1 Check the three deployments
+
+- Dependencies: M15.1, M15.2 and M15.3 for the full controller release. Keep independent deployment profiles usable throughout.
+- Scope: Align CI, configuration examples, release checks, rollback instructions and the operator and user guides.
+  Preserve existing deployment and OpenShift capacity requirements. Check the previous M10.4–M10.7 coverage against current behavior.
+- Acceptance: Run a clean startup, a populated application-schema upgrade, an application restart and a reversible configuration change per profile.
+  Check readiness, degraded behavior, identity continuity, grant revocation, audit and secret handling.
+  CI runs the complete gate and a nonempty integration suite. Replace the unused nightly unit marker with the actual unit test selection.
+- Verification: Run §10 for all areas. Record evidence per profile, remaining deployment conditions and the tested recovery path in §13.
+- Status: pending
+
+### Historical milestones M0–M10
+
+These entries preserve the earlier implementation record. No step here is eligible for execution.
+The four unfinished entries retain their recorded status. Their current disposition is as follows.
+
+| Earlier task | Disposition |
+| --- | --- |
+| M10.4 | Keep existing declarations and grants. M12.3 covers stale startup and rollback. |
+| M10.5 | Retire CLI root selection and mount checks. M13.1 covers explicit filesystem dispatch. |
+| M10.6 | Keep the existing configuration and deployment assets. M11.2 and M16.1 check the current platforms. |
+| M10.7 | Retire legacy CLI mount hints. M15.2 and M16.1 cover current clients and documentation. |
+
+<details>
+<summary>Original milestone specifications and recorded statuses</summary>
 
 | Milestone | Delivers | Depends on |
 | --- | --- | --- |
@@ -1280,7 +969,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
 - Verification: `make gate`; `git status --porcelain` is empty after the commit; `git ls-files | wc -l`
   is below 400 (the skills dominate).
 - Dependencies: none.
-- Status: complete
+- Recorded status: complete
 
 #### M0.2 Conventions test and agent instructions
 
@@ -1304,13 +993,13 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
   `tmp_path`) containing `a_b/` and a module with a private function before a public one.
 - Verification: `make gate`.
 - Dependencies: M0.1.
-- Status: complete
+- Recorded status: complete
 
 #### M0.3 Development stack
 
 - Intent: a local PostgreSQL and a local OIDC provider for `make up`, validated without starting them.
 - Create:
-  - `docker-compose.yml`: `postgres` (`postgres:16`, database `huron`, healthcheck), `keycloak`
+  - `docker-compose.yml`: `postgres` (`postgres:18`, database `huron`, healthcheck), `keycloak`
     (`quay.io/keycloak/keycloak`, `start-dev --import-realm`, realm file mounted), both with named
     volumes. The `api` and `groups` services arrive in M5.5 behind the `app` profile.
   - `scripts/keycloak/company-realm.json`: realm `company`, public client `huron-cli` with the device
@@ -1324,7 +1013,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
 - Acceptance: `docker compose config --quiet` passes; `bash -n scripts/check-stack.sh` passes.
 - Verification: `make gate`; the two commands above.
 - Dependencies: M0.1.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 1 — Foundations
 
@@ -1356,7 +1045,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
   raises `InvalidCursor`; `sha256_copy` on an empty stream returns `(0, <sha256 of empty>)`.
 - Verification: `make gate`; `uv run lint-imports` reports 1 contract kept.
 - Dependencies: M0.2.
-- Status: complete
+- Recorded status: complete
 
 #### M1.2 `huron.pkg.fs`: POSIX operations and ACLs
 
@@ -1386,7 +1075,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
 - Verification: `make gate`; `uv run pytest -m acl` on Linux with `acl` installed passes or is skipped
   with the reason printed.
 - Dependencies: M1.1.
-- Status: complete
+- Recorded status: complete
 
 #### M1.3 `huron.schema.naming`
 
@@ -1405,7 +1094,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
   - import-linter contract 2.
 - Verification: `make gate`.
 - Dependencies: M1.1.
-- Status: complete
+- Recorded status: complete
 
 #### M1.4 `huron.schema`: documents, validator and composition
 
@@ -1430,7 +1119,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
     `tests/unit/schema/test_documents.py` (every document in `documents/` passes `check_schema`).
 - Verification: `make gate`.
 - Dependencies: M1.3.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 2 — Security
 
@@ -1462,7 +1151,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
   - import-linter contract 3.
 - Verification: `make gate`.
 - Dependencies: M1.4.
-- Status: complete
+- Recorded status: complete
 
 #### M2.2 Huron tokens: key ring, issuer, verifier, JWKS and discovery
 
@@ -1483,7 +1172,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
     `overlap` and refuses it after.
 - Verification: `make gate`.
 - Dependencies: M2.1.
-- Status: complete
+- Recorded status: complete
 
 #### M2.3 Company token verification, group directory and the exchange
 
@@ -1509,7 +1198,7 @@ anything but `metadata.json`, data files and `.huron-part` files into the share.
     the Huron token carries exactly the directory's groups).
 - Verification: `make gate`.
 - Dependencies: M2.2.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 3 — Domain over in-memory stores
 
@@ -1537,7 +1226,7 @@ memory store in the unit tier.
   - import-linter contracts 4 and 5.
 - Verification: `make gate`.
 - Dependencies: M2.3.
-- Status: complete
+- Recorded status: complete
 
 #### M3.2 Organizations and grants
 
@@ -1567,7 +1256,7 @@ memory store in the unit tier.
     binds it to the memory store.
 - Verification: `make gate`.
 - Dependencies: M3.1.
-- Status: complete
+- Recorded status: complete
 
 #### M3.3 Schema registry
 
@@ -1588,7 +1277,7 @@ memory store in the unit tier.
   - Contract scenarios for schemas in `tests/contract/suite.py`.
 - Verification: `make gate`.
 - Dependencies: M3.2.
-- Status: complete
+- Recorded status: complete
 
 #### M3.4 Catalogs and namespaces
 
@@ -1622,7 +1311,7 @@ memory store in the unit tier.
   - Contract scenarios for catalogs and namespaces.
 - Verification: `make gate`.
 - Dependencies: M3.3.
-- Status: complete
+- Recorded status: complete
 
 #### M3.5 Collections: lifecycle, metadata, overrides and completeness
 
@@ -1658,7 +1347,7 @@ memory store in the unit tier.
   - Contract scenarios for collections, including search by label and `q`.
 - Verification: `make gate`.
 - Dependencies: M3.4.
-- Status: complete
+- Recorded status: complete
 
 #### M3.6 Files and commits
 
@@ -1683,7 +1372,7 @@ memory store in the unit tier.
     interleaving through the transaction snapshot; PostgreSQL tests the real race in M4.3).
 - Verification: `make gate`.
 - Dependencies: M3.5.
-- Status: complete
+- Recorded status: complete
 
 #### M3.7 Bootstrap and the composed domain
 
@@ -1700,7 +1389,7 @@ memory store in the unit tier.
 - Verification: `make gate`; `uv run pytest tests/unit/metastore/test_memory_contract.py` runs every
   contract scenario green.
 - Dependencies: M3.6.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 4 — PostgreSQL
 
@@ -1712,15 +1401,16 @@ memory store in the unit tier.
     `src/huron/core/metastore/tables.py`.
   - `migrations/env.py` (async engine, `target_metadata`), `migrations/versions/0001_huron.py` creating
     the schema, tables, indexes, checks and the `sibling_exclusion` trigger function and triggers.
-  - `scripts/check_schema_map.py`: starts `postgres:16` with testcontainers, runs `alembic upgrade
-    head`, compares the live schema with the Core metadata through `alembic.autogenerate.compare_metadata`
-    and exits 1 on any difference; also runs `downgrade base` and asserts the schema is empty.
+  - `scripts/check_schema_map.py` uses the PostgreSQL 18 test server from section 10.
+    It runs `alembic upgrade head` and compares the live schema with the Core metadata through
+    `alembic.autogenerate.compare_metadata`. It exits 1 on any difference.
+    It also runs `downgrade base` and checks that the schema is empty.
   - `tests/support/postgres.py`: session-scoped container fixture, `migrated_dsn`, per-test truncation.
   - `tests/contract/test_migration.py` marked `contract`: upgrade, compare, downgrade.
 - Verification: `make gate`; `uv run python scripts/check_schema_map.py`; `uv run pytest -m contract
   tests/contract/test_migration.py`.
 - Dependencies: M3.7.
-- Status: complete
+- Recorded status: complete
 
 #### M4.2 PostgreSQL adapters: pool, organizations, grants, schemas, audit, keys
 
@@ -1737,7 +1427,7 @@ memory store in the unit tier.
     store for the areas delivered so far.
 - Verification: `make gate`; `uv run pytest -m contract` green.
 - Dependencies: M4.1.
-- Status: complete
+- Recorded status: complete
 
 #### M4.3 PostgreSQL adapters: catalogs, namespaces, collections, files, commits
 
@@ -1759,7 +1449,7 @@ memory store in the unit tier.
 - Verification: `make gate`; `uv run pytest -m contract` green twice in a row (races are treated as
   deterministic: an intermittent failure fails the task).
 - Dependencies: M4.2.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 5 — API
 
@@ -1792,7 +1482,7 @@ memory store in the unit tier.
 - Verification: `make gate`; `uv run uvicorn huron.applications.api.main:app` starts with
   `HURON_STORE=memory` and answers `/healthz` (checked in the task with `curl`, then stopped).
 - Dependencies: M4.3.
-- Status: complete
+- Recorded status: complete
 
 #### M5.2 Organizations, platform grants and schema routes
 
@@ -1802,7 +1492,7 @@ memory store in the unit tier.
   organizations and the paged list with `next_cursor`.
 - Verification: `make gate`.
 - Dependencies: M5.1.
-- Status: complete
+- Recorded status: complete
 
 #### M5.3 Catalog, catalog grant, schema assignment and namespace routes
 
@@ -1812,7 +1502,7 @@ memory store in the unit tier.
   segments, and the `recompute` counts in the assignment response.
 - Verification: `make gate`.
 - Dependencies: M5.2.
-- Status: complete
+- Recorded status: complete
 
 #### M5.4 Collection, commit, file, search, log and admin routes
 
@@ -1824,7 +1514,7 @@ memory store in the unit tier.
   `render_sidecar`, and signing-key rotation observable in `/jwks.json`.
 - Verification: `make gate`.
 - Dependencies: M5.3.
-- Status: complete
+- Recorded status: complete
 
 #### M5.5 OpenAPI snapshot, error contract, image, dev stack and integration tier
 
@@ -1846,7 +1536,7 @@ memory store in the unit tier.
 - Verification: `make gate`; `docker compose config --quiet`; `uv run pytest -m integration` green;
   `make openapi` leaves `docs/openapi.json` unchanged.
 - Dependencies: M5.4.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 6 — CLI foundation
 
@@ -1883,7 +1573,7 @@ memory store in the unit tier.
   - import-linter contract 7.
 - Verification: `make gate`; `uv run huron --help` lists the verb groups.
 - Dependencies: M5.5.
-- Status: complete
+- Recorded status: complete
 
 #### M6.2 API client
 
@@ -1895,7 +1585,7 @@ memory store in the unit tier.
   three pages.
 - Verification: `make gate`.
 - Dependencies: M6.1.
-- Status: complete
+- Recorded status: complete
 
 #### M6.3 Login, logout and whoami
 
@@ -1916,7 +1606,7 @@ memory store in the unit tier.
     refresh within the window; `whoami` without tokens → exit 3.
 - Verification: `make gate`.
 - Dependencies: M6.2.
-- Status: complete
+- Recorded status: complete
 
 #### M6.4 Browsing and administration verbs without disk
 
@@ -1931,7 +1621,7 @@ memory store in the unit tier.
   columns.
 - Verification: `make gate`.
 - Dependencies: M6.3.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 7 — Storage
 
@@ -1959,7 +1649,7 @@ memory store in the unit tier.
     read back from itself), `test_marker.py`, `test_memory_storage.py`.
 - Verification: `make gate`.
 - Dependencies: M6.4.
-- Status: complete
+- Recorded status: complete
 
 #### M7.2 `PosixStorage`
 
@@ -1972,7 +1662,7 @@ memory store in the unit tier.
   `FakeRunner` for the ACL commands and, marked `acl`, with the real commands.
 - Verification: `make gate`; `uv run pytest -m acl`.
 - Dependencies: M7.1.
-- Status: complete
+- Recorded status: complete
 
 #### M7.3 Directory verbs: root, organizations, catalogs and namespaces
 
@@ -2003,7 +1693,7 @@ memory store in the unit tier.
     including only platform and org admin groups.
 - Verification: `make gate`.
 - Dependencies: M7.2.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 8 — Collections in the CLI
 
@@ -2027,7 +1717,7 @@ memory store in the unit tier.
     problems.
 - Verification: `make gate`.
 - Dependencies: M7.3.
-- Status: complete
+- Recorded status: complete
 
 #### M8.2 Create, activate, checkout, describe, delete
 
@@ -2050,7 +1740,7 @@ memory store in the unit tier.
     as exit 4.
 - Verification: `make gate`.
 - Dependencies: M8.1.
-- Status: complete
+- Recorded status: complete
 
 #### M8.3 Stage, status, pull and push
 
@@ -2078,7 +1768,7 @@ memory store in the unit tier.
     symlinks and of `metadata.json` at the root.
 - Verification: `make gate`.
 - Dependencies: M8.2.
-- Status: complete
+- Recorded status: complete
 
 #### M8.4 Metadata publish and schema overrides
 
@@ -2090,7 +1780,7 @@ memory store in the unit tier.
   and `override set` failing validation exits 7 before any request.
 - Verification: `make gate`.
 - Dependencies: M8.3.
-- Status: complete
+- Recorded status: complete
 
 #### M8.5 CLI end-to-end over the real service
 
@@ -2105,7 +1795,7 @@ memory store in the unit tier.
   the sidecar and `GET /files` agree.
 - Verification: `make gate`; `uv run pytest -m integration` green.
 - Dependencies: M8.4.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 9 — Check and ACL repair
 
@@ -2119,7 +1809,7 @@ memory store in the unit tier.
   fixtures per finding code and a clean tree producing none.
 - Verification: `make gate`.
 - Dependencies: M8.5.
-- Status: complete
+- Recorded status: complete
 
 #### M9.2 `huron acl apply`
 
@@ -2130,7 +1820,7 @@ memory store in the unit tier.
   `changed`/`unchanged` per directory. Tests over `MemoryStorage` with mixed ownership.
 - Verification: `make gate`.
 - Dependencies: M9.1.
-- Status: complete
+- Recorded status: complete
 
 ### Milestone 10 — Release
 
@@ -2149,7 +1839,7 @@ memory store in the unit tier.
   `python -c "import yaml,sys; [list(yaml.safe_load_all(open(p))) for p in sys.argv[1:]]"` over every
   file; `make gate`.
 - Dependencies: M9.2.
-- Status: complete
+- Recorded status: complete
 
 #### M10.2 Documentation
 
@@ -2165,7 +1855,7 @@ memory store in the unit tier.
   `docs/` and `README.md`).
 - Verification: `make docs-check`; `make gate`.
 - Dependencies: M10.1.
-- Status: complete
+- Recorded status: complete
 - **Note (2026-11-01, documentation website).** The documentation is also a website: an Astro
   Starlight site in `web/docs-site/` that the web serves at `/docs`, readable without signing in
   (docs/web-design.md §3.9). `docs/*.md` stay the only copy of the prose; the site's sync step
@@ -2184,7 +1874,7 @@ memory store in the unit tier.
 - Verification: `bash -n scripts/e2e.sh`; `make gate`; CI green on the pull request; the e2e script
   run once by the owner with its output pasted into the pull request.
 - Dependencies: M10.2.
-- Status: complete
+- Recorded status: complete
 
 #### M10.4 Declared organizations in the service
 
@@ -2215,7 +1905,7 @@ memory store in the unit tier.
 - Verification: `make gate`; `uv run pytest -m contract`; `uv run pytest tests/unit/test_openapi_snapshot.py
   tests/unit/test_error_contract.py`.
 - Dependencies: M10.3.
-- Status: pending
+- Recorded status: pending
 
 #### M10.5 Per-organization roots in the CLI
 
@@ -2234,7 +1924,7 @@ memory store in the unit tier.
   - Tests in `tests/unit/cli` and `tests/unit/storage`.
 - Verification: `make gate`.
 - Dependencies: M10.4.
-- Status: pending
+- Recorded status: pending
 
 #### M10.6 The configuration file in the stacks, the Helm chart and kustomize
 
@@ -2262,7 +1952,7 @@ memory store in the unit tier.
   default, so the chart's defaults alone do not lint); `kubectl kustomize deploy/openshift`; `docker compose -f docker-compose.app.yml
   config --quiet`; `bash -n scripts/e2e.sh`.
 - Dependencies: M10.5.
-- Status: pending
+- Recorded status: pending
 
 #### M10.7 Share roots in the web and the documentation
 
@@ -2274,35 +1964,67 @@ memory store in the unit tier.
   development configuration file and `make app`), `docs/adr/0007-declared-organizations.md`.
 - Verification: `make gate`; `make docs-check`; the web's `npm run check` and unit tests.
 - Dependencies: M10.4.
-- Status: pending
+- Recorded status: pending
 
-## 12. Risk register
+</details>
 
-| Risk | Effect | Mitigation |
+## 12. Decisions, risks and deferred validation
+
+### Choices for later tasks
+
+M11 and M12 have no outstanding policy questions. Resolve each choice before the named work depends on it.
+Record the selected policy and its evidence in §3. Keep unsupported operations disabled.
+
+| Before | Decision | Evidence and proposed starting point |
 | --- | --- | --- |
-| The NFS server does not honor POSIX ACLs over the mount (NFSv4 without POSIX mapping). | Plans cannot be applied; enforcement falls back to mode bits. | `acl_supported` probe at `verify-mounts` (formerly `verify-root`); `acl_backend: none` keeps the CLI working; an `nfs4` backend over `nfs4_setfacl` is a contained addition behind the same `Storage` port. |
-| Only owners can change ACLs, so a changed group mapping is applied unevenly. | Drift between grants and disk. | `huron check` reports `acl_drift`; `acl apply` prints what it could not change; the operator runbook names the one-time `chown` a storage admin can do. |
-| LDAP group changes propagate slowly to NFS clients and servers. | A newly granted user is refused on disk for a while. | Documented; the CLI's error on `EACCES` names the groups the plan expects. |
-| The service trusts reported hashes. | A buggy or hostile CLI can record wrong stamps. | `huron check --hash` verifies; the commit records `host` and actor; the upgrade path is HTTP ingest. |
-| Concurrent pushes to one collection. | Lost updates. | `base_version` on every commit; the working copy `flock`; the race test in M4.3. |
-| Schema assignment turning many collections `incomplete` at once. | Surprise for contributors. | The assignment response reports counts; `huron check` lists them; drafts are unaffected. |
-| Catalog names are global. | Two organizations want the same name. | Stated in D-2; organizations can prefix; revisiting it is a plan amendment. |
-| A machine mounts an organization's export at another path, or not at all (amendment 2026-10-31). | The CLI writes into the wrong tree, or fails. | Per-organization markers carry the instance and the organization and are checked inside `Mount`; `huron adm verify-mounts` lists every organization's state; hints name the configured `export`. |
-| Replicas run different configurations during a rollout. | A replica of the old configuration that restarts reconciles the database back to it until the rollout ends. | Reconciliation runs under the bootstrap advisory lock and is idempotent; the Helm chart's `checksum/config` rolls every pod to one configuration; undeclared organizations are never deleted. |
-| Loopback or device login unavailable on a cluster node. | No way to log in. | Both flows exist; `tokens.json` can be copied between machines of the same user (documented, mode checked). |
+| M13.2 | Link cardinality, namespace adoption and identity proof | Start with one optional link per catalog. Define the exclusive claim by deployment, realm and native target. Require an explicit binding and decide how to prevent undetectable reuse. |
+| M13.3 and M14.2 | Descriptive schemas and metadata visibility | Decide which profiles apply to analytical records and whether catalog visibility covers every native object. Require evidence of list and detail parity before exposing names. |
+| M14.1 | Realm and database topology | The trial supports one PostgreSQL 18 database with separate owners and runtime roles. Decide realm isolation and deployment ownership independently. |
+| M14.3 | Provisioning authority | Define which namespaces and registrations the controller may create, adopt or detach. Keep native initialization and data writes with tools. |
+| M15.1 | Direct identities and revocation delay | Specify the identity mapping, read and write privileges, and maximum time from Huron revocation to loss of storage access. Measure the whole path. |
+| M15.2 | Display terminology | Decide whether to display “File Collections” to users. Keep current labels and identifiers until then. |
+
+### What the trials established
+
+These observations guide implementation. They do not count as completed tasks.
+
+- **Authorization.** On PostgreSQL 18.6 a waiting write survived an earlier revocation. A fresh check alone still left a gap.
+  Ordering the operations blocked all four tested writes when revocation won. Platform and cross-organization contention need tests.
+- **Identity.** Recreating a local catalog fooled a name and version check. An untagged assignment changed the replacement.
+  Iceberg exposed a new table UUID. Recreating an Icechunk registration at the same name and location returned identical metadata.
+- **Vending.** Revocation in Polaris blocked the next renewal. Existing credentials still worked until expiry.
+  The trial did not measure propagation from Huron. A caller with unchanged privileges could refresh against a replacement.
+  The short test lifetime was 12 seconds. The default trial advertised about an hour. Neither value sets the production policy.
+- **Persistence.** A PostgreSQL 18.6 restore retained all 23 table owners and row counts for the two services.
+  Preparing the schema and `pg_trgm` under the intended owner preserved extension ownership too.
+  The trial retained cluster roles and object storage. It did not exercise a major upgrade.
+- **Filesystem.** A second writer could replace a private file without reading it. A previously opened handle remained writable.
+  Ensure the organization accepts the export-wide writer group before enabling direct writes.
+- **Discovery.** Filtering a stale first page hid valid later hits. Revision checks alone missed newly matching records.
+  Compare against PostgreSQL before claiming complete results.
+
+### Deferred validation
+
+These checks do not block the implementation queue or an unrelated deployment. Record results when the trigger applies.
+
+| Trigger | Required evidence |
+| --- | --- |
+| Deploy the directory owner on a real NFS export | Use disposable storage and separate identities. Test mount loss and owner takeover on another host. Prove the old owner cannot write after takeover. Interrupt before and after the inode receipt. Preserve replacements and deletions, private files and nonempty directories. |
+| Enable a live Solr projection | Compare visible pages, counts, facets, suggestions, edges and cursor rejection through lag, revocation and rebuild. PostgreSQL remains authoritative. |
+| Connect a live Ossie consumer | Agree on a compatible specification version. Exchange versioned concept and relationship mappings. Preserve earlier schema references and enforce visibility. |
+| Upgrade an existing PostgreSQL 16 cluster to 18 | Rehearse migration, restore and rollback on a copy first. Check ownership, extensions, roles, data, migration versions, reconnects and new writes. Fresh PostgreSQL 18 installs proceed independently. |
 
 ## 13. Definition of done
 
-- Every task in section 11 is `complete` with a verifier's note.
-- `make gate`, `uv run pytest -m contract` and `uv run pytest -m integration` are green on `main` after
-  the merge; CI runs all three.
-- The service deploys from `deploy/openshift` and from `deploy/helm/huron` and answers `/readyz`.
-- `scripts/e2e.sh` has been run once against the development stack with the output recorded in the
-  release pull request.
-- `docs/operator.md` and `docs/user-guide.md` describe the system as built, and every error code is in
-  `docs/api-errors.md`.
-- No directory under `src/` or `tests/` contains an underscore; no module places a private definition
-  before a public one; no `TODO`, `FIXME` or `XXX` remains in `src/`.
+An individual task is complete when its acceptance checks and §10 pass with an independent verification note.
+The full release requires all active M11–M16 tasks, their policy decisions and evidence for the selected deployments.
+The historical backlog, experimental scripts and optional services are outside this completion count.
+
+- Record revision, database version, image identifiers, enabled modules and executed test selections.
+- Demonstrate deployment from the supported manifests, readiness, authorized end-to-end workflows, failure handling and recovery.
+- Compare the generated API, CLI reference, web types and guides with the delivered behavior.
+- Record unresolved deployment checks from §12 with their triggers. Do not claim readiness for a path that still needs validation.
+- Keep prior release records intact. A verification note may link to reproducible evidence but must contain no credentials.
 
 ## 14. Execution notes (2026-10-29)
 

@@ -1,15 +1,15 @@
 """PostgreSQL for the contract and integration tiers.
 
-``HURON_TEST_DATABASE_URL`` names a server whose user may create databases (for example
-``postgresql://postgres@127.0.0.1:5432/postgres``); without it a ``postgres:16`` testcontainer is
-started. Each test session gets a fresh database migrated to head.
+Set ``HURON_TEST_DATABASE_URL`` to a disposable PostgreSQL 18 server whose user can create
+databases. Otherwise the tests start a ``postgres:18`` container. Each test session gets a
+fresh database migrated to head.
 """
 
 import asyncio
 import os
 import uuid
-from collections.abc import Iterator
-from contextlib import contextmanager
+from collections.abc import Generator
+from contextlib import ExitStack, contextmanager
 from urllib.parse import urlsplit, urlunsplit
 
 import asyncpg
@@ -22,16 +22,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 @contextmanager
-def server_url() -> Iterator[str]:
-    """A URL of a PostgreSQL server whose user may create databases."""
-    configured = os.environ.get("HURON_TEST_DATABASE_URL")
-    if configured:
-        yield configured
-        return
-    from testcontainers.postgres import PostgresContainer
+def server_url() -> Generator[str]:
+    """Verify the server version before any caller can create a database."""
+    with ExitStack() as stack:
+        url = os.environ.get("HURON_TEST_DATABASE_URL")
+        if not url:
+            from testcontainers.community.postgres import PostgresContainer
 
-    with PostgresContainer("postgres:16", driver=None) as container:
-        yield container.get_connection_url()
+            container = stack.enter_context(PostgresContainer("postgres:18", driver=None))
+            url = container.get_connection_url()
+        asyncio.run(_check_version(url))
+        yield url
 
 
 def with_database(url: str, database: str) -> str:
@@ -49,7 +50,7 @@ def alembic_config(url: str) -> Config:
 
 
 @contextmanager
-def migrated_database(server: str, revision: str = "head") -> Iterator[str]:
+def migrated_database(server: str, revision: str = "head") -> Generator[str]:
     """Create a temporary database at the requested revision."""
     name = f"huron_test_{uuid.uuid4().hex[:12]}"
     asyncio.run(_admin(server, f'create database "{name}"'))
@@ -69,6 +70,20 @@ async def truncate(url: str) -> None:
         await connection.execute(f"truncate {tables} restart identity cascade")
     finally:
         await connection.close()
+
+
+async def _check_version(url: str) -> None:
+    connection = await asyncpg.connect(url)
+    try:
+        version = int(await connection.fetchval("show server_version_num"))
+    finally:
+        await connection.close()
+    major = version // 10000
+    if major != 18:
+        raise RuntimeError(
+            f"Huron tests require PostgreSQL 18. The server runs PostgreSQL {major} "
+            f"(server_version_num={version})."
+        )
 
 
 async def _admin(url: str, statement: str) -> None:
