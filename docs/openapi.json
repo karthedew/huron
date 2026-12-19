@@ -18,6 +18,81 @@
         "title": "ApplicationContext",
         "type": "object"
       },
+      "AssetOut": {
+        "description": "An immutable description of a collection, repository or table.",
+        "properties": {
+          "catalog_id": {
+            "format": "uuid",
+            "title": "Catalog Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "collection",
+              "icechunk",
+              "iceberg"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "mapping_id": {
+            "format": "uuid",
+            "title": "Mapping Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "namespace_id": {
+            "format": "uuid",
+            "title": "Namespace Id",
+            "type": "string"
+          },
+          "reference": {
+            "title": "Reference",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "catalog_id",
+          "namespace_id",
+          "kind",
+          "level",
+          "reference",
+          "revision",
+          "mapping_id",
+          "metadata",
+          "created_at",
+          "created_by"
+        ],
+        "title": "AssetOut",
+        "type": "object"
+      },
       "AssignIn": {
         "description": "The registry entry to assign to a catalog.",
         "properties": {
@@ -473,6 +548,34 @@
           "after"
         ],
         "title": "Change",
+        "type": "object"
+      },
+      "CollectionAssetIn": {
+        "additionalProperties": false,
+        "description": "Capture metadata from the reviewed version of a settled collection.",
+        "properties": {
+          "expected_version": {
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "level": {
+            "minLength": 1,
+            "title": "Level",
+            "type": "string"
+          },
+          "mapping_id": {
+            "format": "uuid",
+            "title": "Mapping Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_version",
+          "mapping_id",
+          "level"
+        ],
+        "title": "CollectionAssetIn",
         "type": "object"
       },
       "CollectionIn": {
@@ -1204,6 +1307,102 @@
         "title": "Health",
         "type": "object"
       },
+      "MappingIn": {
+        "additionalProperties": false,
+        "description": "Map descriptive fields to concept IDs for one registry entry.",
+        "properties": {
+          "expected_version": {
+            "default": 0,
+            "description": "Latest mapping version. Zero starts a series.",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          }
+        },
+        "required": [
+          "fields"
+        ],
+        "title": "MappingIn",
+        "type": "object"
+      },
+      "MappingOut": {
+        "description": "A published field mapping.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "schema_id": {
+            "format": "uuid",
+            "title": "Schema Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "schema_id",
+          "version",
+          "fields",
+          "created_at",
+          "created_by"
+        ],
+        "title": "MappingOut",
+        "type": "object"
+      },
+      "MappingRef": {
+        "description": "The exact mapping and registry entry for a description.",
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "schema_id": {
+            "format": "uuid",
+            "title": "Schema Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "schema_id",
+          "version"
+        ],
+        "title": "MappingRef",
+        "type": "object"
+      },
       "MatchOut": {
         "description": "A single visible search match.",
         "properties": {
@@ -1378,6 +1577,64 @@
         ],
         "title": "NamespaceOut",
         "type": "object"
+      },
+      "NativeAssetIn": {
+        "additionalProperties": false,
+        "description": "Describe an analytical asset under the reviewed namespace binding.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NativeKind"
+          },
+          "level": {
+            "minLength": 1,
+            "title": "Level",
+            "type": "string"
+          },
+          "mapping_id": {
+            "format": "uuid",
+            "title": "Mapping Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "namespace_id": {
+            "format": "uuid",
+            "title": "Namespace Id",
+            "type": "string"
+          },
+          "reference": {
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "revision": {
+            "description": "Current namespace binding revision.",
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "namespace_id",
+          "revision",
+          "kind",
+          "reference",
+          "mapping_id",
+          "level",
+          "metadata"
+        ],
+        "title": "NativeAssetIn",
+        "type": "object"
+      },
+      "NativeKind": {
+        "enum": [
+          "icechunk",
+          "iceberg"
+        ],
+        "type": "string"
       },
       "OperationOut": {
         "description": "An operation reference and safe instructions for the current user.",
@@ -1812,6 +2069,103 @@
           "changed"
         ],
         "title": "RecomputeOut",
+        "type": "object"
+      },
+      "Relation": {
+        "enum": [
+          "equivalent",
+          "derived_from",
+          "related"
+        ],
+        "type": "string"
+      },
+      "RelationshipIn": {
+        "additionalProperties": false,
+        "description": "An assertion about two local asset descriptions.",
+        "properties": {
+          "evidence": {
+            "minLength": 1,
+            "title": "Evidence",
+            "type": "string"
+          },
+          "relation": {
+            "$ref": "#/components/schemas/Relation"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_id",
+          "target_id",
+          "relation",
+          "evidence"
+        ],
+        "title": "RelationshipIn",
+        "type": "object"
+      },
+      "RelationshipOut": {
+        "additionalProperties": false,
+        "description": "An assertion with its author, evidence and original mapping references.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "title": "Created By",
+            "type": "string"
+          },
+          "evidence": {
+            "minLength": 1,
+            "title": "Evidence",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "relation": {
+            "$ref": "#/components/schemas/Relation"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_mapping": {
+            "$ref": "#/components/schemas/MappingRef"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_mapping": {
+            "$ref": "#/components/schemas/MappingRef"
+          }
+        },
+        "required": [
+          "source_id",
+          "target_id",
+          "relation",
+          "evidence",
+          "id",
+          "created_at",
+          "created_by",
+          "source_mapping",
+          "target_mapping"
+        ],
+        "title": "RelationshipOut",
         "type": "object"
       },
       "Role": {
@@ -2314,6 +2668,50 @@
         "summary": "Rotate Signing Key",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}": {
+      "get": {
+        "description": "Read one local description if its source remains visible.",
+        "operationId": "get_asset_api_v1_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Asset",
+        "tags": [
+          "assets"
         ]
       }
     },
@@ -3554,6 +3952,68 @@
         ]
       }
     },
+    "/api/v1/catalogs/{catalog}/namespaces/{path}/assets": {
+      "post": {
+        "description": "Record an Icechunk or Iceberg description without contacting Polaris.",
+        "operationId": "describe_native_api_v1_catalogs__catalog__namespaces__path__assets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NativeAssetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Describe Native",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/catalogs/{catalog}/namespaces/{path}/binding": {
       "delete": {
         "description": "Remove only the local link. Send the current binding ETag in If-Match.",
@@ -4415,6 +4875,60 @@
         ]
       }
     },
+    "/api/v1/collections/{collection_id}/assets": {
+      "post": {
+        "description": "Capture the metadata of a settled collection at the specified version.",
+        "operationId": "describe_collection_api_v1_collections__collection_id__assets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "collection_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Collection Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectionAssetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Describe Collection",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/collections/{collection_id}/download": {
       "get": {
         "description": "Download a regular group-readable file from the current verified collection.",
@@ -4714,6 +5228,50 @@
         "summary": "Application Context",
         "tags": [
           "deployment"
+        ]
+      }
+    },
+    "/api/v1/mappings/{mapping_id}": {
+      "get": {
+        "description": "Read the exact field mapping by ID.",
+        "operationId": "get_mapping_api_v1_mappings__mapping_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mapping_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Mapping Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Mapping",
+        "tags": [
+          "assets"
         ]
       }
     },
@@ -5930,6 +6488,92 @@
         ]
       }
     },
+    "/api/v1/relationships": {
+      "post": {
+        "description": "Record evidence for a relationship between two visible assets.",
+        "operationId": "assert_relationship_api_v1_relationships_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RelationshipIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assert Relationship",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/relationships/{relationship_id}": {
+      "get": {
+        "description": "Read an assertion only if both assets remain visible.",
+        "operationId": "get_relationship_api_v1_relationships__relationship_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relationship_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relationship Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelationshipOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Relationship",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/schemas/{schema_id}": {
       "get": {
         "description": "One registry entry.",
@@ -6032,6 +6676,60 @@
         "summary": "Schema Changes",
         "tags": [
           "schemas"
+        ]
+      }
+    },
+    "/api/v1/schemas/{schema_id}/mappings": {
+      "post": {
+        "description": "Publish a field mapping for one version of a descriptive schema.",
+        "operationId": "publish_mapping_api_v1_schemas__schema_id__mappings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schema_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schema Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MappingIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Publish Mapping",
+        "tags": [
+          "assets"
         ]
       }
     },

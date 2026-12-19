@@ -10,6 +10,7 @@ if TYPE_CHECKING:
     import uuid
     from contextlib import AbstractAsyncContextManager
 
+    from huron.core.lake.assets.ports import AssetStore
     from huron.core.lake.audit.ports import AuditStore
     from huron.core.lake.bindings.models import BindingStore
     from huron.core.lake.catalogs.ports import CatalogStore
@@ -81,6 +82,11 @@ class Transaction(Protocol):
     @property
     def namespaces(self) -> NamespaceStore:
         """The namespaces store."""
+        ...
+
+    @property
+    def assets(self) -> AssetStore:
+        """Local asset descriptions, concept maps and relationships."""
         ...
 
     @property

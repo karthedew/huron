@@ -297,6 +297,14 @@ def test_metadata_holds_integers_of_any_size() -> None:
     assert check_metadata(document) is document
 
 
+@pytest.mark.parametrize("value", [{"key\x00": None}, {"field": ["\x00"]}])
+def test_metadata_rejects_nul_in_nested_keys_and_values(value: object) -> None:
+    with pytest.raises(MetadataInvalid, match="null character"):
+        check_metadata({"items": [value]})
+    escaped = {"text": [r"\u0000", 0, None, False]}
+    assert check_metadata(escaped) == escaped
+
+
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), "\ud800"])
 def test_metadata_refuses_values_json_cannot_hold(value: object) -> None:
     with pytest.raises(MetadataInvalid) as raised:

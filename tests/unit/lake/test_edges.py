@@ -8,7 +8,7 @@ import pytest
 from huron.core.lake.bootstrap import build_lake
 from huron.core.lake.collections.models import UNSET
 from huron.core.lake.lookups import find_collection
-from huron.core.lake.schemas import registry
+from huron.core.lake.schemas import resolver as schema_resolver
 from huron.core.lake.schemas.errors import SchemaScope
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME
 from huron.core.lake.schemas.registry import SchemaResolver
@@ -19,6 +19,7 @@ from tests.support.clock import frozen
 from tests.support.lake import CONTRIBUTOR, PLATFORM_ADMIN, SETTINGS, VALID_METADATA, World
 
 PORTS = [
+    "huron.core.lake.assets.ports",
     "huron.core.lake.organizations.ports",
     "huron.core.lake.catalogs.ports",
     "huron.core.lake.namespaces.ports",
@@ -39,7 +40,7 @@ def test_unset_has_a_readable_repr() -> None:
 
 
 async def test_resolver_caches_and_evicts(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(registry, "_CACHE_SIZE", 0)
+    monkeypatch.setattr(schema_resolver, "_CACHE_SIZE", 0)
     resolver = SchemaResolver()
     async with world.store.transaction() as tx:
         base = await tx.schemas.latest(None, BASE_SCHEMA_NAME)
@@ -48,7 +49,7 @@ async def test_resolver_caches_and_evicts(world: World, monkeypatch: pytest.Monk
         assert await resolver.resolve(tx.schemas, base.id) == first
         with pytest.raises(NotFound):
             await resolver.resolve(tx.schemas, uuid.uuid4())
-    monkeypatch.setattr(registry, "_CACHE_SIZE", 10)
+    monkeypatch.setattr(schema_resolver, "_CACHE_SIZE", 10)
     cached = SchemaResolver()
     async with world.store.transaction() as tx:
         one = await cached.resolve(tx.schemas, base.id)

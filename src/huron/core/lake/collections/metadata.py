@@ -40,7 +40,7 @@ def merge_patch(document: dict[str, Any], patch: dict[str, Any]) -> dict[str, An
 def check_metadata(document: Any) -> dict[str, Any]:
     """Return ``document`` when it is a JSON object within the size limit.
 
-    Integers of any size are allowed; NaN, infinity and lone surrogates are not.
+    Keep large integers. Reject nonfinite numbers, lone surrogates and null characters.
     """
     if not isinstance(document, dict):
         raise MetadataInvalid(
@@ -52,16 +52,23 @@ def check_metadata(document: Any) -> dict[str, Any]:
             },
         )
     try:
-        size = len(canonical_bytes(document))
+        encoded = canonical_bytes(document)
     except NotCanonicalizable as error:
         raise MetadataInvalid(
             "the metadata is not valid JSON",
             {"problems": [{"path": "/", "message": str(error), "rule": "json"}]},
         ) from error
+    size = len(encoded)
     if size > MAX_METADATA_BYTES:
         raise MetadataInvalid(
             "the metadata is larger than 1 MiB",
             {"problems": [{"path": "/", "message": f"{size} bytes", "rule": "size"}]},
+        )
+    # PostgreSQL jsonb cannot store U+0000. Check the source to allow literal escape text.
+    if b"\\u0000" in encoded and _contains_nul(document):
+        message = "remove the null character from the metadata"
+        raise MetadataInvalid(
+            message, {"problems": [{"path": "/", "message": message, "rule": "character"}]}
         )
     return document
 
@@ -82,3 +89,11 @@ def render_export(view: CollectionView) -> bytes:
         "created_at": collection.created_at.isoformat(),
     }
     return canonical_bytes(document) + b"\n"
+
+
+def _contains_nul(value: Any) -> bool:
+    if isinstance(value, dict):
+        return any("\x00" in key or _contains_nul(item) for key, item in value.items())
+    if isinstance(value, list | tuple):
+        return any(_contains_nul(item) for item in value)
+    return isinstance(value, str) and "\x00" in value

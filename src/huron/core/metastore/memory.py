@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import uuid
 
+    from huron.core.lake.assets.models import Asset, ConceptMap, Relationship
     from huron.core.lake.audit.models import AuditEntry
     from huron.core.lake.bindings.models import Binding
     from huron.core.lake.catalogs.models import Catalog
@@ -27,6 +28,9 @@ __all__ = ["MemoryState"]
 class MemoryState:
     """Every table as a dictionary keyed by primary key."""
 
+    concept_maps: dict[uuid.UUID, ConceptMap] = field(default_factory=dict)
+    assets: dict[uuid.UUID, Asset] = field(default_factory=dict)
+    relationships: dict[uuid.UUID, Relationship] = field(default_factory=dict)
     bindings: dict[uuid.UUID, Binding] = field(default_factory=dict)
     directories: dict[uuid.UUID, Directory] = field(default_factory=dict)
     organizations: dict[uuid.UUID, Organization] = field(default_factory=dict)
@@ -45,6 +49,9 @@ class MemoryState:
         """A copy whose tables can change without touching this state."""
         return replace(
             self,
+            concept_maps=dict(self.concept_maps),
+            assets=dict(self.assets),
+            relationships=dict(self.relationships),
             bindings=dict(self.bindings),
             directories=dict(self.directories),
             organizations=dict(self.organizations),

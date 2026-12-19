@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import asyncpg
 from opentelemetry import trace
 
+from huron.core.metastore.assets.store import PostgresAssets
 from huron.core.metastore.audit.postgres import PostgresAudit
 from huron.core.metastore.bindings.store import PostgresBindings
 from huron.core.metastore.catalogs.postgres import PostgresCatalogs
@@ -53,6 +54,7 @@ class PostgresTransaction:
 
     def __init__(self, connection: Db) -> None:
         self.connection = connection
+        self.assets = PostgresAssets(connection)
         self.bindings = PostgresBindings(connection)
         self.organizations = PostgresOrganizations(connection)
         self.catalogs = PostgresCatalogs(connection)

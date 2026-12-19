@@ -26,6 +26,7 @@ metadata = MetaData(
 
 def load_all() -> MetaData:
     """Import every area's tables and return the populated metadata."""
+    from huron.core.metastore.assets import tables as _assets  # noqa: F401
     from huron.core.metastore.audit import tables as _audit  # noqa: F401
     from huron.core.metastore.bindings import tables as _bindings  # noqa: F401
     from huron.core.metastore.catalogs import tables as _catalogs  # noqa: F401

@@ -7,6 +7,26 @@ export interface ApplicationContext {
 	whoami: WhoAmI;
 }
 
+/** An immutable description of a collection, repository or table. */
+export interface AssetOut {
+	/** Format: uuid. */
+	catalog_id: string;
+	/** Format: date-time. */
+	created_at: string;
+	created_by: string;
+	/** Format: uuid. */
+	id: string;
+	kind: 'collection' | 'icechunk' | 'iceberg';
+	level: string;
+	/** Format: uuid. */
+	mapping_id: string;
+	metadata: Record<string, unknown>;
+	/** Format: uuid. */
+	namespace_id: string;
+	reference: string;
+	revision: number;
+}
+
 /** The registry entry to assign to a catalog. */
 export interface AssignIn {
 	/** Format: uuid. */
@@ -117,6 +137,14 @@ export interface Change {
 	after: string;
 	before: string;
 	path: string;
+}
+
+/** Capture metadata from the reviewed version of a settled collection. */
+export interface CollectionAssetIn {
+	expected_version: number;
+	level: string;
+	/** Format: uuid. */
+	mapping_id: string;
 }
 
 /** A new draft collection. */
@@ -275,6 +303,35 @@ export interface Health {
 	version: string;
 }
 
+/** Map descriptive fields to concept IDs for one registry entry. */
+export interface MappingIn {
+	/** Latest mapping version. Zero starts a series. */
+	expected_version?: number;
+	fields: Record<string, string>;
+}
+
+/** A published field mapping. */
+export interface MappingOut {
+	/** Format: date-time. */
+	created_at: string;
+	created_by: string;
+	fields: Record<string, string>;
+	/** Format: uuid. */
+	id: string;
+	/** Format: uuid. */
+	schema_id: string;
+	version: number;
+}
+
+/** The exact mapping and registry entry for a description. */
+export interface MappingRef {
+	/** Format: uuid. */
+	id: string;
+	/** Format: uuid. */
+	schema_id: string;
+	version: number;
+}
+
 /** A single visible search match. */
 export interface MatchOut {
 	catalog: string;
@@ -320,6 +377,22 @@ export interface NamespaceOut {
 	storage?: boolean;
 	version: number;
 }
+
+/** Describe an analytical asset under the reviewed namespace binding. */
+export interface NativeAssetIn {
+	kind: NativeKind;
+	level: string;
+	/** Format: uuid. */
+	mapping_id: string;
+	metadata: Record<string, unknown>;
+	/** Format: uuid. */
+	namespace_id: string;
+	reference: string;
+	/** Current namespace binding revision. */
+	revision: number;
+}
+
+export type NativeKind = 'icechunk' | 'iceberg';
 
 /** An operation reference and safe instructions for the current user. */
 export interface OperationOut {
@@ -398,6 +471,35 @@ export interface RecomputeOut {
 	active: number;
 	changed: number;
 	incomplete: number;
+}
+
+export type Relation = 'equivalent' | 'derived_from' | 'related';
+
+/** An assertion about two local asset descriptions. */
+export interface RelationshipIn {
+	evidence: string;
+	relation: Relation;
+	/** Format: uuid. */
+	source_id: string;
+	/** Format: uuid. */
+	target_id: string;
+}
+
+/** An assertion with its author, evidence and original mapping references. */
+export interface RelationshipOut {
+	/** Format: date-time. */
+	created_at: string;
+	created_by: string;
+	evidence: string;
+	/** Format: uuid. */
+	id: string;
+	relation: Relation;
+	/** Format: uuid. */
+	source_id: string;
+	source_mapping: MappingRef;
+	/** Format: uuid. */
+	target_id: string;
+	target_mapping: MappingRef;
 }
 
 /** A fixed bundle of privileges granted to LDAP groups. */

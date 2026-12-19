@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M13.3](#m133-descriptive-records-and-relationships) on `develop`.** This is an existing application.
+**Continue with [M14.1](#m141-provision-isolated-service-identities) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -464,6 +464,23 @@ Require independent proof of the same registration before any remote use. Block 
 Use the binding tag for every change. Include the local IDs, revision and immediate parent revision.
 Unlink children first. Retain the new revision after unlinking and require a separate request to relink.
 Disabling Polaris preserves claims and allows inspection. No local request deletes a native object.
+
+### Amendment (2026-12-19) — Local descriptive records
+
+Use immutable registry versions for descriptions. Keep engine schemas and storage credentials outside these records.
+Publish each local field mapping against one exact schema ID. Give each mapping its own ID and version.
+Two successive registry documents retained different field names in the resolution trial. Map each name to the same concept explicitly.
+For a file collection, capture settled metadata with its collection ID and version.
+For Icechunk and Iceberg, validate local descriptions against an explicit profile in the catalog's permitted schema scope.
+Record an opaque reference and the exact namespace binding revision. Keep processing level independent of format.
+These records assert provenance. They cannot establish native identity or grant access.
+
+Require catalog update authority to describe an asset or assert a relationship. Check both catalogs for each assertion.
+Keep the original file description visible after metadata edits while the same settled collection remains visible.
+An analytical description requires its original namespace binding revision. Relinking hides the earlier description.
+The trial showed that access to one catalog in an organization left its sibling hidden.
+Check each endpoint independently. Hide the assertion, author and evidence if either endpoint is hidden.
+Do not expose remote names or counts until the service proves matching list and detail access.
 
 ## 4. Architecture
 
@@ -992,7 +1009,33 @@ New test files named below are deliverables. Run their commands after adding the
   Hide a relationship whenever the caller lacks access to either endpoint. Test each endpoint separately.
 - Verification: Add `tests/contract/test_asset_metadata.py`. Run `uv run pytest tests/contract/test_asset_metadata.py tests/contract/test_schema_adoption.py tests/unit/api/test_collection_schema_pin.py`.
   Use local mappings. Live Ossie validation is separate.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-19 used `develop` at `d63d6582` with M12 and earlier M13 tasks in the working tree.
+  Tests used Linux, Python 3.12.4, PostgreSQL 18.6 in disposable containers, Node 26.10.0 and Chromium.
+  - The registry first lacked field mappings. It now publishes independent versions for an exact profile.
+    Two concurrent publications produced one version and one success audit. The second writer received 412.
+    Migration 0010 retained existing claims. The schema comparison and fresh downgrade passed.
+  - Both stores preserved references for a file collection, its Icechunk equivalent, a calibrated derivative and an Iceberg summary.
+    Renaming a field and replacing a mapping preserved the original assertion, author, evidence and concept references.
+    Revocation at either endpoint hid the assertion. A waiting write failed after catalog deletion without a success audit.
+  - Independent review found a hidden mapping's 404 disclosed the schema ID. Hidden and missing mappings now return identical errors.
+    Both stores reject null characters in metadata keys or values and preserve literal escape text.
+  - All 12 selected metadata, adoption and schema pin tests passed. The contract suite passed 158 tests.
+    Semantic search skipped without `pgvector`. All 40 integration tests passed.
+    The final `make gate` passed 1,227 tests with 98.17% coverage. All 66 changed Python source files reached 100%.
+    Both radon checks were silent. Documentation, writing, link and whitespace checks passed.
+  - OpenAPI, snapshot, web client generation, lint and build passed. Web checks reported no errors or warnings.
+    Vitest passed 1,832 tests. The optional live session test skipped without a disposable Valkey URL.
+    Chromium passed 267 tests on the first attempt and one organization switcher test on retry after `ERR_NETWORK_CHANGED`.
+    Three optional tests skipped for temporary storage, rolling restarts and management page captures.
+    Catalog Activity fit all three widths in light, dark and forced colors. The offline setup lacks the Svelte autofixer.
+    Live Ossie interchange and remote visibility checks remain separate.
+- Independent review on 2026-12-19 confirmed the final gate results and full coverage of all 66 changed Python source files.
+  The reviewer repeated 269 HTTP checks against the memory store after both fixes.
+  The checks covered two catalogs within one organization and across two organizations.
+  Revoking access to either catalog hid the relationship and its evidence.
+  Recreating a collection or restoring a namespace link did not restore access to the earlier assertion.
+  The API preserved original concept references after a field rename and distinguished null characters from literal escape text.
 
 ### Milestone 14 — Polaris integration
 
@@ -2167,7 +2210,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | Before | Decision | Evidence and proposed starting point |
 | --- | --- | --- |
 | M13.2 | Link cardinality, namespace adoption and identity proof | [Explicit Polaris claims](#amendment-2026-12-19--explicit-polaris-claims) require a linked parent and independent proof before remote use. |
-| M13.3 and M14.2 | Descriptive schemas and metadata visibility | Decide which profiles apply to analytical records and whether catalog visibility covers every native object. Require evidence of list and detail parity before exposing names. |
+| M13.3 and M14.2 | Descriptive schemas and metadata visibility | [Local descriptive records](#amendment-2026-12-19--local-descriptive-records) use explicit profiles. Require separate proof for native reads. |
 | M14.1 | Realm and database topology | The trial supports one PostgreSQL 18 database with separate owners and runtime roles. Decide realm isolation and deployment ownership independently. |
 | M14.3 | Provisioning authority | Define which namespaces and registrations the controller may create, adopt or detach. Keep native initialization and data writes with tools. |
 | M15.1 | Direct identities and revocation delay | Specify the identity mapping, read and write privileges, and maximum time from Huron revocation to loss of storage access. Measure the whole path. |

@@ -9,6 +9,7 @@ from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import RuntimeDep
 from huron.applications.api.routes.v1.endpoints import (
     admin,
+    assets,
     auth,
     bindings,
     catalogs,
@@ -38,6 +39,7 @@ for module in (
     schemas,
     storage,
     bindings,
+    assets,
     catalogs,
     namespaces,
     collections,

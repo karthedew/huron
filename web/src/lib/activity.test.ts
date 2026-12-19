@@ -131,6 +131,9 @@ const CASES: ReadonlyArray<readonly [string, string, JsonObject, string, string]
 		'Configured a namespace',
 		'Now holds collections'
 	],
+	['mapping.publish', 'mapping', {}, 'Published a concept map', ''],
+	['asset.describe', 'asset', {}, 'Described an asset', ''],
+	['relationship.assert', 'relationship', {}, 'Recorded a relationship', ''],
 	[
 		'schema.publish',
 		'schema',

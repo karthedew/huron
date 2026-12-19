@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
+from huron.core.lake.assets.operations import Assets
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.audit.log import AuditLog
 from huron.core.lake.bindings.operations import Bindings
@@ -101,6 +102,7 @@ class Lake:
     catalogs: Catalogs
     explorer: Explorer
     discovery: Discovery
+    assets: Assets
     bindings: Bindings
     storage: Storage
     namespaces: Namespaces
@@ -130,6 +132,7 @@ def build_lake(
         organizations=Organizations(uow, clock, settings.organizations),
         grants=GrantAdministration(uow, clock, settings.organizations),
         discovery=Discovery(uow, search),
+        assets=Assets(uow, clock, resolver),
         bindings=Bindings(uow, clock, backends),
         storage=Storage(uow, clock, backends),
         schemas=SchemaRegistry(uow, clock, resolver),
