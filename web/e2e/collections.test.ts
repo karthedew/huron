@@ -76,6 +76,7 @@ test.describe('an active collection', () => {
 			'Metadata',
 			'Activity',
 			'Schema',
+			'Assets',
 			'CLI'
 		]);
 		await expect(tabs(page).getByRole('link', { name: 'Overview' })).toHaveAttribute(

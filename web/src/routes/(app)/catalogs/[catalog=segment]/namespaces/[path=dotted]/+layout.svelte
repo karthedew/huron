@@ -25,6 +25,11 @@
 			current: page.route.id === '/(app)/catalogs/[catalog=segment]/namespaces/[path=dotted]'
 		},
 		{
+			label: 'Assets',
+			href: resolve('/(app)/catalogs/[catalog=segment]/namespaces/[path=dotted]/assets', params),
+			current: page.route.id === '/(app)/catalogs/[catalog=segment]/namespaces/[path=dotted]/assets'
+		},
+		{
 			label: 'CLI',
 			href: resolve('/(app)/catalogs/[catalog=segment]/namespaces/[path=dotted]/cli', params),
 			current: page.route.id === '/(app)/catalogs/[catalog=segment]/namespaces/[path=dotted]/cli'

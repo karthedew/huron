@@ -1,9 +1,17 @@
+import * as assets from './asset-api';
 import type { ExchangeOut } from '$api/openapi';
 import { ORGANIZATION_LIMIT } from '$lib/organizations';
 import { exactJson } from '$lib/json';
 import type { BrowseSort } from '$lib/browse-sort';
 import { ROLES, ROLE_SCOPES } from '$api/types';
 import type {
+	BrowseKind,
+	CollectionAssetIn,
+	MappingIn,
+	NativeAssetIn,
+	PolarisTarget,
+	ProvisionIn,
+	RelationshipIn,
 	ApplicationContext,
 	CatalogExplorer,
 	ExplorerProjection,
@@ -600,6 +608,88 @@ export class HuronApi {
 			this.#json?.clear();
 			this.#text?.clear();
 		}
+	}
+
+	hierarchy(catalog: string, path?: string) {
+		return this.#get(
+			['catalogs', catalog, 'hierarchy'],
+			path ? [['path', path]] : [],
+			assets.hierarchy
+		);
+	}
+	binding(scope: AssetScope) {
+		return this.#versioned([...assetRoot(scope), 'binding'], assets.binding);
+	}
+	changeBinding(scope: AssetScope, tag: string, target?: PolarisTarget) {
+		return this.#write(
+			target ? 'PUT' : 'DELETE',
+			[...assetRoot(scope), 'binding'],
+			target,
+			assets.binding,
+			tag
+		);
+	}
+	native(scope: AssetScope, kind: BrowseKind, page: PageRequest) {
+		return this.#get(
+			['catalogs', scope.catalog, 'native'],
+			[...nativeQuery(scope, kind), ...pageQuery(page)],
+			pageOf(assets.nativeName)
+		);
+	}
+	nativeDetail(scope: AssetScope, kind: BrowseKind, name: string) {
+		return this.#get(
+			['catalogs', scope.catalog, 'native', 'detail'],
+			[...nativeQuery(scope, kind), ['name', name]],
+			assets.nativeDetail
+		);
+	}
+	provisionRequests(scope: NamespaceScope, page: PageRequest) {
+		return this.#get([...assetRoot(scope), 'provision'], pageQuery(page), pageOf(assets.provision));
+	}
+	provisionStatus(scope: NamespaceScope, id: string) {
+		return this.#get([...assetRoot(scope), 'provision', id], [], assets.provision);
+	}
+	provision(scope: NamespaceScope, tag: string, body: ProvisionIn) {
+		return this.#write('POST', [...assetRoot(scope), 'provision'], body, assets.provision, tag);
+	}
+	reviseProvision(scope: NamespaceScope, tag: string, id: string, action: 'retry' | 'cancel') {
+		const path = [...assetRoot(scope), 'provision', id];
+		return action === 'retry'
+			? this.#write('POST', [...path, 'retry'], undefined, assets.provision, tag)
+			: this.#write('DELETE', path, undefined, assets.provision, tag);
+	}
+	namespaceAssets(scope: NamespaceScope, page: PageRequest) {
+		return this.#get([...assetRoot(scope), 'assets'], pageQuery(page), pageOf(assets.asset));
+	}
+	describeNative(scope: NamespaceScope, body: NativeAssetIn) {
+		return this.#write('POST', [...assetRoot(scope), 'assets'], body, assets.asset);
+	}
+	describeCollection(id: string, body: CollectionAssetIn) {
+		return this.#write('POST', ['collections', id, 'assets'], body, assets.asset);
+	}
+	asset(id: string) {
+		return this.#get(['assets', id], [], assets.asset, { exact: true });
+	}
+	assetLocation(id: string) {
+		return this.#get(['assets', id, 'location'], [], assets.location);
+	}
+	relationships(id: string, page: PageRequest) {
+		return this.#get(['assets', id, 'relationships'], pageQuery(page), pageOf(assets.relationship));
+	}
+	relationship(id: string) {
+		return this.#get(['relationships', id], [], assets.relationship);
+	}
+	relate(body: RelationshipIn) {
+		return this.#write('POST', ['relationships'], body, assets.relationship);
+	}
+	mapping(id: string) {
+		return this.#get(['mappings', id], [], assets.mapping);
+	}
+	mappings(schema: string, page: PageRequest) {
+		return this.#get(['schemas', schema, 'mappings'], pageQuery(page), pageOf(assets.mapping));
+	}
+	publishMapping(schema: string, body: MappingIn) {
+		return this.#write('POST', ['schemas', schema, 'mappings'], body, assets.mapping);
 	}
 
 	bindStorage(organization: string, id: string, profile: string) {
@@ -1291,4 +1381,18 @@ function traceHeaders(value?: string | null): Record<string, string> {
 	const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-[a-f0-9]{2}$/.exec(value);
 	if (!match || /^0+$/.test(match[1]) || /^0+$/.test(match[2])) return {};
 	return { traceparent: value };
+}
+
+type AssetScope = { catalog: string; path?: string };
+type NamespaceScope = Required<AssetScope>;
+function assetRoot(scope: AssetScope) {
+	return ['catalogs', scope.catalog, ...(scope.path ? ['namespaces', scope.path] : [])];
+}
+function nativeQuery({ path }: AssetScope, kind: BrowseKind): Query {
+	return path
+		? [
+				['kind', kind],
+				['path', path]
+			]
+		: [['kind', kind]];
 }

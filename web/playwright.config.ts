@@ -70,7 +70,7 @@ export default defineConfig({
 			command: apiCommand(stack).join(' '),
 			cwd: '..',
 			url: `${stack.apiUrl}/readyz`,
-			env: apiEnvironment(stack),
+			env: { ...apiEnvironment(stack), HURON_POLARIS_ENABLED: 'true', HURON_POLARIS_READERS: '[]' },
 			reuseExistingServer: false,
 			timeout: 120_000
 		},

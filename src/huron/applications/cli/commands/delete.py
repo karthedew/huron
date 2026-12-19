@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from typing import Annotated
+from uuid import UUID
 
 import typer
 
@@ -15,7 +16,9 @@ from huron.applications.cli.commands.common import (
     fetch_namespace,
     say,
     services,
+    show,
 )
+from huron.applications.cli.commands.hierarchy import BindingTag, binding_headers, parent_url
 from huron.applications.cli.errors import ApiError, CliError, ExitCode
 
 __all__ = ["DECLARED_HINT", "delete_app", "register"]
@@ -26,7 +29,7 @@ DECLARED_HINT = (
 )
 
 delete_app = typer.Typer(
-    help="Delete an empty organization, catalog or namespace, or a collection.",
+    help="Delete a resource or cancel a provision request.",
     no_args_is_help=True,
 )
 
@@ -88,3 +91,20 @@ def delete_collection(
     if found.config.current_collection == collection["id"]:
         found.save_config(replace(found.config, current_collection=None))
     say(ctx, f"collection {collection['identifier']} deleted")
+
+
+@delete_app.command("provision")
+def delete_provision(
+    ctx: typer.Context,
+    catalog: str,
+    path: str,
+    request_id: UUID,
+    etag: BindingTag,
+) -> None:
+    """Cancel a provision request. This keeps all Polaris resources."""
+    response = api(ctx).request(
+        "DELETE",
+        f"{parent_url(catalog, path)}/provision/{request_id}",
+        headers=binding_headers(etag),
+    )
+    show(ctx, response.json())

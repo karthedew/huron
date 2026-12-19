@@ -11,6 +11,7 @@ from typing import Any
 import yaml
 from rich.console import Console, OverflowMethod
 from rich.table import Table
+from rich.text import Text
 
 __all__ = ["Column", "OutputFormat", "human_size", "render", "render_one"]
 
@@ -53,7 +54,7 @@ def render(
     for column in columns:
         table.add_column(column.header, overflow=column.overflow)
     for item in items:
-        table.add_row(*(_text(column.value(item)) for column in columns))
+        table.add_row(*(Text(_text(column.value(item))) for column in columns))
     console.print(table)
 
 

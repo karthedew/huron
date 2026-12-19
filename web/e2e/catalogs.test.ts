@@ -84,6 +84,7 @@ test.describe('a catalog', () => {
 				'Access',
 				'Activity',
 				'Schema',
+				'Assets',
 				'CLI'
 			]);
 			await expect(tabs.getByRole('link', { name: 'Overview' })).toHaveAttribute(

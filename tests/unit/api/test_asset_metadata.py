@@ -12,6 +12,51 @@ RELATIONSHIPS = "/api/v1/relationships"
 META = {"title": "Flight 1", "description": "Magnetic field observations"}
 
 
+async def test_hierarchy_reports_features_without_exposing_a_native_target(
+    seeded_api: Service,
+) -> None:
+    client = seeded_api.client
+    url = CATALOG + "/hierarchy"
+    for bad in (
+        url + "?path=%00",
+        CATALOG + "/namespaces/x..y/assets",
+        "/api/v1/catalogs/a.b/hierarchy",
+    ):
+        assert (await client.get(bad, headers=await seeded_api.headers("carol"))).status_code == 422
+    path = "?path=solar-wind"
+    admin = await seeded_api.headers("carol")
+    response = await client.get(url, headers=admin)
+    assert response.status_code == 200
+    assert response.json() == dict(
+        linked=False,
+        native_enabled=False,
+        provision_enabled=False,
+        can_manage=True,
+        can_link=True,
+        can_provision=False,
+    )
+    assert "no-store" in response.headers["cache-control"]
+    assert (await client.get(url + "?path=missing", headers=admin)).status_code == 404
+    assert (
+        await client.get(url + path, headers=await seeded_api.headers("mallory"))
+    ).status_code == 404
+    async with service(store=seeded_api.runtime.store, polaris_enabled=True) as api:
+        await _link_namespace(api)
+        for role, manage in [("carol", True), ("erin", False)]:
+            response = await api.client.get(url + path, headers=await api.headers(role))
+            assert response.json() == dict(
+                linked=True,
+                native_enabled=False,
+                provision_enabled=True,
+                can_manage=manage,
+                can_link=manage,
+                can_provision=manage,
+            )
+        assert (
+            await api.client.get(NAMESPACE + "/provision", headers=await api.headers("erin"))
+        ).status_code == 403
+
+
 async def test_mapping_versions_stay_bound_to_the_reviewed_schema(seeded_api: Service) -> None:
     client = seeded_api.client
     admin = await seeded_api.headers("alice")
@@ -36,6 +81,12 @@ async def test_mapping_versions_stay_bound_to_the_reviewed_schema(seeded_api: Se
     assert second.status_code == 201
     assert second.json()["version"] == 2
     assert second.json()["id"] != original["id"]
+    page = (await client.get(url + "?limit=1", headers=reader)).json()
+    assert page["items"] == [second.json()]
+    more = await client.get(url, params={"cursor": page["next_cursor"]}, headers=reader)
+    assert more.json() == dict(items=[original], next_cursor=None)
+    for token in ("broken", "WzEsMSwyXQ"):
+        assert (await client.get(url, params={"cursor": token}, headers=reader)).status_code == 400
     previous = await client.get(f"/api/v1/mappings/{original['id']}", headers=admin)
     assert previous.json() == original
     assert "no-store" in previous.headers["cache-control"]
@@ -145,8 +196,26 @@ async def test_unlinking_hides_the_assertion_but_keeps_the_collection_visible(
             visible = await client.get(path, headers=reader)
             assert visible.json() == expected
             assert "no-store" in visible.headers["cache-control"]
+        edges = f"/api/v1/assets/{original}/relationships"
+        assert (await client.get(edges, headers=reader)).json()["items"] == [claim]
+        assert (await client.get(asset + "/location", headers=reader)).json() == dict(
+            catalog="heliophysics", path="solar-wind"
+        )
+        page = (await client.get(url + "?limit=1", headers=reader)).json()
+        assert page["items"] == [analytical]
+        params = {"cursor": page["next_cursor"]}
+        more = (await client.get(url, params=params, headers=reader)).json()
+        assert more["items"][0]["id"] == original and more["next_cursor"] is None
+        assert (await client.get(edges, params=params, headers=reader)).status_code == 400
+        for hidden_path in (edges, url, asset + "/location"):
+            assert (
+                await client.get(hidden_path, headers=await api.headers("mallory"))
+            ).status_code == 404
         removed = await client.delete(NAMESPACE + "/binding", headers={**admin, "If-Match": tag})
         assert removed.status_code == 200
+        assert (await client.get(edges, headers=reader)).json() == dict(items=[], next_cursor=None)
+        assert (await client.get(url, headers=reader)).json() == more
+        assert (await client.get(url, headers=reader, params=params)).status_code == 400
         for path in (edge, asset):
             hidden = await client.get(path, headers=reader)
             assert hidden.status_code == 404

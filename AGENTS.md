@@ -158,9 +158,9 @@ and design tokens.
   `HuronApi` (`web/src/lib/server/huron-api.ts`) per request, which memoizes GETs by URL. Child
   loads call `api(event)`, never `parent()`.
 - An answer is read as a stream of at most 64 MiB (`MAX_ANSWER_BYTES`; more is a 502) and parsed
-  with plain `JSON.parse`. Only `catalogSchema`, `collectionSchema`, registered schema detail reads
-  and the Schema tab's `exactOverride` keep the digits of integers past 2^53 (`parseExactly`); those digits live on the
-  objects `parseExactly` returned and are lost on any spread or copy.
+  with plain `JSON.parse`. Use `parseExactly` for `catalogSchema`, `collectionSchema`, registered schema
+  and asset detail reads, and the Schema tab's `exactOverride`. Keep the returned objects intact.
+  A spread or copy loses the digits of integers past 2^53.
 - `fail(event, error)` turns a failed read into the page's outcome in fixed copy, never the API's
   `detail` or `context`; a 401 ends the session.
 - Loads return view models of plain values built on the server, never API JSON whose keys users

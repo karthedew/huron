@@ -7,6 +7,12 @@ export interface ApplicationContext {
 	whoami: WhoAmI;
 }
 
+/** Current local address of the original parent. */
+export interface AssetLocationOut {
+	catalog: string;
+	path: string;
+}
+
 /** An immutable description of a collection, repository or table. */
 export interface AssetOut {
 	/** Format: uuid. */
@@ -303,6 +309,16 @@ export interface Health {
 	organizations_managed: boolean;
 	status: string;
 	version: string;
+}
+
+/** Deployment features and caller privileges for the selected local scope. */
+export interface HierarchyOut {
+	can_link: boolean;
+	can_manage: boolean;
+	can_provision: boolean;
+	linked: boolean;
+	native_enabled: boolean;
+	provision_enabled: boolean;
 }
 
 /** Map descriptive fields to concept IDs for one registry entry. */

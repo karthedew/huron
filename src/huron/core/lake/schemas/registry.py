@@ -140,6 +140,32 @@ class SchemaRegistry:
         async with self._uow.transaction(snapshot=True) as tx:
             return await visible_mapping(tx, actor, mapping_id)
 
+    async def mappings(
+        self, actor: Actor, schema_id: uuid.UUID, limit: int | None, cursor: str | None
+    ) -> Page[ConceptMap]:
+        """Return the latest mapping first for one visible schema version."""
+        async with self._uow.transaction(snapshot=True) as tx:
+            await _visible_schema(tx, actor, schema_id, await tx.schemas.get(schema_id))
+            before = None
+            if cursor is not None:
+                match decode_cursor(cursor):
+                    case ["maps", key, int(version)] if (
+                        key == str(schema_id)
+                        and type(version) is int
+                        and 0 < version <= 9007199254740991
+                    ):
+                        before = version
+                    case _:
+                        raise InvalidCursor("the cursor does not belong to this listing")
+            size = clamp_limit(limit, 20, 50)
+            rows = await tx.assets.mappings(schema_id, before, size + 1)
+            token = (
+                encode_cursor(["maps", str(schema_id), rows[size - 1].version])
+                if len(rows) > size
+                else None
+            )
+            return Page(rows[:size], token)
+
     async def preview(
         self,
         actor: Actor,

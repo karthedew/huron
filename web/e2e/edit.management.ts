@@ -528,3 +528,91 @@ test('a concurrent publication requires a fresh comparison and keeps the authore
 	expect(versions[1]).toEqual(other);
 	expect(versions[2]).toEqual(child);
 });
+
+test.describe('asset management without scripts', () => {
+	test.use({ javaScriptEnabled: false });
+	test('a linked namespace accepts a registration and cancels it before dispatch', async ({
+		page
+	}) => {
+		const { call } = await setup('links');
+		const root = '/catalogs/links';
+		await signIn(page, 'alice', { returnTo: root + '/assets' });
+		const link = (name: string) => page.getByRole('link', { name, exact: true });
+		const button = (name: string) => page.getByRole('button', { name, exact: true });
+		const foreign: string[] = [];
+		page.on('request', (request) => {
+			if (new URL(request.url()).origin !== stack.webOrigin || request.headers().authorization)
+				foreign.push(request.method());
+		});
+		await expect(page.getByText('Unbound', { exact: true })).toBeVisible();
+		await link('Link').focus();
+		await page.keyboard.press('Enter');
+		await page.getByLabel('Deployment').fill('pilot');
+		await page.getByLabel('Realm').fill('science');
+		await page.getByLabel('Native catalog name').fill('links');
+		await page.getByLabel('Registration identity').fill('009007199254740993');
+		await button('Save link').click();
+		await expect(page.getByText('009007199254740993')).toBeVisible();
+		const assets = root + '/namespaces/fields/assets';
+		await page.goto(assets + '?view=link');
+		await page.getByLabel('Native namespace name').fill('fields.v1');
+		await page.getByLabel('Registration identity').fill('42');
+		await button('Save link').click();
+		await expect(page.getByText('fields.v1', { exact: true })).toBeVisible();
+		await link('Requests').click();
+		await page.getByLabel('Registration type').selectOption('icechunk');
+		await page.getByLabel('Native name').fill('wind');
+		await button('Submit request').click();
+		await expect(page.getByText('pending', { exact: true })).toBeVisible();
+		await button('Cancel request').click();
+		await expect(page.getByText('cancelled', { exact: true })).toBeVisible();
+		expect((await call('GET', 'catalogs/links/namespaces/fields/provision')).items[0].state).toBe(
+			'cancelled'
+		);
+		expect(foreign).toEqual([]);
+	});
+	test('a field mapping captures the original collection revision and preserves deep links', async ({
+		page
+	}) => {
+		const { call, record } = await setup('descriptions');
+		await call('POST', 'collections/' + record.id + '/activate', undefined, '"1"');
+		const path = '/catalogs/descriptions/collections/fields.run042/assets';
+		await signIn(page, 'alice', { returnTo: path });
+		await page.getByRole('link', { name: 'View field mappings' }).click();
+		const fields = page.getByLabel('Fields and concept IDs');
+		await fields.fill('{"title":"observation:title"}');
+		await page.getByRole('button', { name: 'Publish mapping' }).click();
+		await expect(page.getByRole('status').filter({ hasText: 'Mapping published.' })).toBeVisible();
+		await page.goto(path);
+		await page.getByLabel('Field mapping').selectOption({ index: 1 });
+		await page.getByLabel('Processing level').fill('Raw');
+		await page.getByRole('button', { name: 'Capture description' }).click();
+		await expect(page.getByRole('heading', { name: record.id })).toBeVisible();
+		const detail = page.url();
+		await page.getByRole('link', { name: 'descriptions.fields · Descriptions' }).click();
+		await page.getByRole('link', { name: /Fields.*Raw/ }).click();
+		expect(new URL(page.url()).pathname).toEqual(new URL(detail).pathname);
+	});
+});
+test('a catalog admin cannot edit a stale link form after revocation or see a sibling organization', async ({
+	page
+}) => {
+	const { call } = await setup('granted');
+	await setup('concealed');
+	const grants = 'catalogs/granted/grants/';
+	await call('PUT', grants + 'catalog_admin', { ldap_groups: USERS.carol.groups });
+	await call('PUT', grants + 'reader', { ldap_groups: USERS.carol.groups });
+	const path = '/catalogs/granted/assets';
+	await signIn(page, 'carol', { returnTo: path + '?view=link' });
+	await page.getByLabel('Deployment').fill('pilot');
+	await page.getByLabel('Realm').fill('science');
+	await page.getByLabel('Native catalog name').fill('granted');
+	await page.getByLabel('Registration identity').fill('12');
+	await call('PUT', grants + 'catalog_admin', { ldap_groups: [] });
+	await page.getByRole('button', { name: 'Save link' }).click();
+	expect((await call('GET', 'catalogs/granted/binding')).target).toBeNull();
+	await page.goto(path);
+	await expect(page.getByText('Browse', { exact: true })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Link', exact: true })).toHaveCount(0);
+	expect((await page.request.get('/catalogs/concealed/assets')).status()).toBe(404);
+});

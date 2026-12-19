@@ -28,6 +28,8 @@ const review: PublicationReview = {
 
 function pageData(overrides: Partial<ManagementData>) {
 	const data: ManagementData = {
+		polaris: false,
+		files: false,
 		organization: 'helio',
 		task: 'schema',
 		org: 'helio',
@@ -78,6 +80,17 @@ function show(source: SchemaDraft | null, proposal?: PublicationReview) {
 }
 
 describe('management forms', () => {
+	it.each([
+		[true, false],
+		[false, true],
+		[true, true]
+	])('offers only enabled backends for creation with Polaris %s and files %s', (polaris, files) => {
+		const data = pageData({ task: 'catalog', org: 'helio', polaris, files });
+		render(Page, { props: { data, params: { task: 'catalog' }, form: null } });
+		expect(screen.getByRole('combobox', { name: 'Backend' })).toHaveValue('inherit');
+		expect(!!screen.queryByRole('option', { name: 'Polaris' })).toBe(polaris);
+		expect(!!screen.queryByRole('option', { name: /filesystem/ })).toBe(files);
+	});
 	it.each([
 		{ task: 'catalog', org: 'helio', catalog: '', path: '', back: '/orgs/helio' },
 		{ task: 'organization', org: '', catalog: '', path: '', back: '/orgs' },

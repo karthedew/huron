@@ -410,3 +410,15 @@ async def test_a_waiting_worker_cannot_block_revocation_by_the_catalog_owner(
         await tx.grants.delete_scope(scope)
     assert not remote.calls
     assert (await app.provision.status(PLATFORM_ADMIN, CAT, PATH, request.id)).state == "cancelled"
+
+
+async def test_request_history_is_specific_to_the_original_link(
+    lake: Lake, request_row: Intent
+) -> None:
+    tag = request_row.binding.fingerprint()
+    await lake.provision.cancel(CATALOG_ADMIN, CAT, PATH, tag, request_row.id)
+    first = await lake.provision.listing(CATALOG_ADMIN, CAT, PATH, 1, None)
+    assert list(first.items) == [replace(request_row, state="cancelled")]
+    removed = await lake.bindings.unlink(CATALOG_ADMIN, CAT, tag, PATH)
+    await lake.bindings.link(CATALOG_ADMIN, CAT, removed.fingerprint(), CHILD, PATH)
+    assert not (await lake.provision.listing(CATALOG_ADMIN, CAT, PATH, 1, None)).items

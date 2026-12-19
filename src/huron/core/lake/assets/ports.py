@@ -15,6 +15,24 @@ __all__ = ["AssetStore"]
 class AssetStore(Protocol):
     """Records written under the corresponding schema or catalog authority."""
 
+    async def descriptions(
+        self, namespace_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Asset]:
+        """Read descriptions in descending id order for the visibility check."""
+        ...
+
+    async def edges(
+        self, asset_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Relationship]:
+        """Read edges in descending id order for the visibility check."""
+        ...
+
+    async def mappings(
+        self, schema_id: uuid.UUID, before: int | None, limit: int
+    ) -> list[ConceptMap]:
+        """Read mappings in descending version order for the visibility check."""
+        ...
+
     async def get_mapping(self, mapping_id: uuid.UUID) -> ConceptMap | None:
         """Look up one published version by ID."""
         ...

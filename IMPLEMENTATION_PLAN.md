@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M15.2](#m152-expose-the-hierarchy-in-the-cli-and-web) on `develop`.** This is an existing application.
+**Continue with [M15.3](#m153-keep-discovery-consistent-with-permissions) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -531,6 +531,11 @@ Use a 15-second revocation bound for the disposable provider profile, including 
 Limit the advertised lifetime to 12 seconds. Recheck the Huron grant after the remote call.
 Do not enable another provider without operator approval and evidence for its complete revocation interval.
 See the [tool procedure](deploy/polaris/README.md#direct-tool-access).
+
+### Amendment (2026-12-19) — Hierarchy labels
+
+Keep “Collections” for the existing records. Use “Assets” for the local descriptions of all three kinds.
+Show native tables and repositories separately from their local descriptions. Keep the existing identifiers and links.
 
 ## 4. Architecture
 
@@ -1256,7 +1261,21 @@ New test files named below are deliverables. Run their commands after adding the
   Check unbound, disabled, empty, pending, blocked and unavailable states. No browser request carries Polaris credentials.
 - Verification: Run `uv run pytest tests/unit/cli tests/unit/api`, the generated contract checks and the full web gate in §10.
   Include role changes during navigation and cross-organization denial.
-- Status: pending
+- Status: complete
+- Verification (2026-12-19, M15.1 working tree from `4c53dcf4`).
+  - The hierarchy endpoint first returned 404. The generated clients now show deployment features, caller authority and link status separately.
+    A namespace lists local descriptions without contacting Polaris. A relationship requires two visible endpoints.
+    PostgreSQL 18.7 and memory tests checked scope changes, hidden rows, original tags, page boundaries and empty results.
+  - Independent review exposed missing CLI response tags, ambiguous backend selection on repeated creation, malformed paths and rounded asset metadata.
+    Regression tests cover all four cases. The exact integer check used 9007199254740995.
+    The CLI and API run passed 456 tests before the additional CLI checks. The final CLI run passed 204 tests.
+  - The Python gate passed 1,494 tests at 98.96% line coverage. Changed source files had full line coverage.
+    PostgreSQL with pgvector and Valkey passed 220 contract and 50 integration tests.
+    The generated OpenAPI, web types, CLI reference, documentation and links passed their checks.
+  - The web gate passed with zero diagnostics, 1,871 unit tests and 272 successful browser tests, including shared Valkey sessions.
+    The sign-in trace showed a network change. Separate runs passed seeded sign-in and the optional Raw scenario without retries.
+    The on-demand visual suite stayed off. Independent review covered 12 states at three widths, both themes and forced colors.
+    It used local records, simulated remote metadata and a blocked conflict. The offline Svelte autofixer was unavailable.
 
 #### M15.3 Keep discovery consistent with permissions
 
@@ -2361,7 +2380,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | M14.1 | Realm and database topology | [Isolated companion services](#amendment-2026-12-19--isolated-companion-services) use one realm and database with separate schema owners and runtimes. |
 | M14.3 | Provisioning authority | [Restricted hierarchy requests](#amendment-2026-12-19--restricted-hierarchy-requests) require an exclusive parent and explicit approval. Keep initialization and writes with tools. |
 | M15.1 | Direct identities and revocation delay | [Direct tool identities](#amendment-2026-12-19--direct-tool-identities) use an exclusive role and a measured provider limit. |
-| M15.2 | Display terminology | Decide whether to display “File Collections” to users. Keep current labels and identifiers until then. |
+| M15.2 | Display terminology | [Hierarchy labels](#amendment-2026-12-19--hierarchy-labels) preserve existing names and distinguish local descriptions. |
 
 ### What the trials established
 

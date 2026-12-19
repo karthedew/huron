@@ -116,6 +116,24 @@
 			hint="Use lowercase letters, numbers, hyphens or underscores. Start with a letter or number."
 		/>
 	{/if}
+	{#if (task === 'catalog' || task === 'namespace') && (data.polaris || data.files)}
+		<label class="block text-sm font-medium"
+			>Backend
+			<select name="backend" class="form-control mt-1.5" aria-describedby="backend-hint">
+				<option value="inherit">Inherit from parent</option>
+				{#if data.files}<option value="filesystem" selected={values.backend === 'filesystem'}
+						>Require a filesystem directory</option
+					>{/if}
+				{#if data.polaris}<option value="polaris" selected={values.backend === 'polaris'}
+						>Polaris</option
+					>{/if}
+			</select></label
+		>
+		<p id="backend-hint" class="text-xs text-app-muted">
+			Inheritance uses the parent directory when available.
+			{#if data.polaris}Polaris skips directory creation. Add a link separately in Assets.{/if}
+		</p>
+	{/if}
 	{#if task === 'catalog' || task === 'organization'}
 		<Field
 			name="display"

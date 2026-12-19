@@ -10,6 +10,7 @@ from huron.core.lake.errors import VersionConflict
 from huron.core.lake.lookups import find_catalog, find_namespace, locked_catalog, locked_namespace
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Invalid
+from huron.schema.naming import check_segment, namespace_identifier
 
 if TYPE_CHECKING:
     from huron.core.lake.bindings.models import Binding, NativeTarget
@@ -30,6 +31,20 @@ class Bindings:
         self._uow = uow
         self._clock = clock
         self._backends = backends
+
+    async def hierarchy(self, actor: Actor, catalog: str, path: str | None) -> tuple[bool, bool]:
+        """Return link presence and update authority without disclosing a native target."""
+        check_segment(catalog)
+        if path is not None:
+            namespace_identifier(f"{catalog}.{path}")
+        async with self._uow.transaction(snapshot=True) as tx:
+            authz = Authorizer(tx.grants)
+            current = await find_catalog(tx, authz, actor, catalog)
+            ns = await find_namespace(tx, current, path) if path is not None else None
+            link = await tx.bindings.get(current.id, ns.id if ns else None)
+            return link.target is not None, await authz.holds(
+                actor, Privilege.CATALOG_UPDATE, Scope.catalog(current.id)
+            )
 
     async def get(self, actor: Actor, catalog: str, path: str | None = None) -> Binding:
         """Read the current binding and parent revision from one snapshot."""

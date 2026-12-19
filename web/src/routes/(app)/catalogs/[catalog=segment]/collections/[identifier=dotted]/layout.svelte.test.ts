@@ -84,6 +84,7 @@ describe('Collection header', () => {
 
 			['Activity', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/activity'],
 			['Schema', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/schema'],
+			['Assets', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/assets'],
 			['CLI', '/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024/cli']
 		]);
 		expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([

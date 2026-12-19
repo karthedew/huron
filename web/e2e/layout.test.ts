@@ -224,13 +224,13 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
 	});
 }
 
-test('the five collection sections fit with a pinned sidebar at tablet width', async ({ page }) => {
+test('the six collection sections fit with a pinned sidebar at tablet width', async ({ page }) => {
 	await page.setViewportSize(VIEWPORTS.tablet);
 	await signIn(page, 'dave');
 	await page.goto('/catalogs/heliophysics/collections/solar-wind.ace.mag-l2-2024');
 	await page.getByRole('button', { name: 'Expand sidebar' }).click();
 	const navigation = page.getByRole('navigation', { name: 'Collection', exact: true });
-	await expect(navigation.getByRole('link')).toHaveCount(5);
+	await expect(navigation.getByRole('link')).toHaveCount(6);
 	await expect
 		.poll(() => sectionsDrawn(navigation))
 		.toEqual({ rows: 1, framed: true, onBorder: false });

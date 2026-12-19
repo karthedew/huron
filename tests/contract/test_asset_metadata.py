@@ -17,6 +17,7 @@ from huron.core.lake.transaction import UnitOfWork
 from huron.core.metastore.postgres import PostgresStore
 from huron.core.security.rbac import Role
 from huron.pkg.errors import Conflict, Forbidden, Invalid, NotFound
+from huron.pkg.paging import InvalidCursor, decode_cursor, encode_cursor
 from tests.support.clock import frozen
 from tests.support.lake import PLATFORM_ADMIN as ADMIN
 from tests.support.lake import SETTINGS, STRANGER, VALID_METADATA, actor
@@ -111,6 +112,23 @@ async def test_representations_retain_the_original_schema_evidence_and_both_perm
         ADMIN, profile.id, {"band": "urn:science:new"}, expected_version=1
     )
     both = actor("user", "north", "south")
+    assert await lake.assets.location(both, summary.id) == ("south", "lab")
+    first = await lake.assets.listing(both, "north", "lab", 2, None)
+    assert list(first.items) == [calibrated, array] and first.next_cursor
+    scope, _ = decode_cursor(first.next_cursor)
+    with pytest.raises(InvalidCursor):
+        await lake.assets.listing(both, "north", "lab", 2, encode_cursor([scope, "invalid"]))
+    second = await lake.assets.listing(both, "north", "lab", 2, first.next_cursor)
+    assert list(second.items) == [original] and second.next_cursor is None
+    latest = await lake.schemas.mappings(both, profile.id, 1, None)
+    assert latest.items[0].version == 2 and latest.next_cursor
+    previous = await lake.schemas.mappings(both, profile.id, 1, latest.next_cursor)
+    assert list(previous.items) == [mapping]
+    edges = await lake.assets.relationships(both, calibrated.id, 1, None)
+    assert list(edges.items) == [related] and edges.next_cursor
+    assert list(
+        (await lake.assets.relationships(both, calibrated.id, 1, edges.next_cursor)).items
+    ) == [derived]
     for assertion in (same, derived, related):
         record = await lake.assets.relationship(both, assertion.relationship.id)
         assert record == assertion
@@ -134,6 +152,9 @@ async def test_representations_retain_the_original_schema_evidence_and_both_perm
         with pytest.raises(NotFound):
             await lake.assets.relationship(both, related.relationship.id)
         await lake.grants.set_catalog_role(ADMIN, catalog, Role.READER, [catalog])
+    await lake.assets.relate(ADMIN, summary.id, calibrated.id, "related", "Report 9")
+    remaining = await lake.assets.relationships(actor("viewer", "north"), calibrated.id, 1, None)
+    assert list(remaining.items) == [derived] and remaining.next_cursor is None
     updated = await lake.collections.update(
         ADMIN, source.id, source.version, Update(metadata_patch={"band": "blue"})
     )

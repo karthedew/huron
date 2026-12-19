@@ -5,9 +5,11 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
+from pydantic import BaseModel
 
 from huron.applications.api.authorization import ActorDep
 from huron.applications.api.dependencies import LakeDep
+from huron.applications.api.routes.pagination import Cursor, HierarchyLimit
 from huron.applications.api.routes.v1.schema.assets import (
     AssetOut,
     CollectionAssetIn,
@@ -17,6 +19,7 @@ from huron.applications.api.routes.v1.schema.assets import (
     RelationshipIn,
     RelationshipOut,
 )
+from huron.applications.api.routes.v1.schema.common import Page
 
 __all__ = ["router"]
 
@@ -27,6 +30,69 @@ async def prevent_caching(response: Response) -> None:
 
 
 router = APIRouter(tags=["assets"], dependencies=[Depends(prevent_caching)])
+
+
+class AssetLocationOut(BaseModel):
+    """Current local address of the original parent."""
+
+    catalog: str
+    path: str
+
+
+@router.get("/assets/{asset_id}/location")
+async def asset_location(asset_id: UUID, actor: ActorDep, lake: LakeDep) -> AssetLocationOut:
+    """Resolve an asset link without exposing hidden parents."""
+    catalog, path = await lake.assets.location(actor, asset_id)
+    return AssetLocationOut(catalog=catalog, path=path)
+
+
+@router.get("/assets/{asset_id}/relationships")
+async def list_relationships(
+    asset_id: UUID,
+    actor: ActorDep,
+    lake: LakeDep,
+    limit: HierarchyLimit = 20,
+    cursor: Cursor = None,
+) -> Page[RelationshipOut]:
+    """List incoming and outgoing assertions visible at both ends."""
+    page = await lake.assets.relationships(actor, asset_id, limit, cursor)
+    return Page(
+        items=[RelationshipOut.model_validate(row.as_dict()) for row in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get("/schemas/{schema_id}/mappings")
+async def list_mappings(
+    schema_id: UUID,
+    actor: ActorDep,
+    lake: LakeDep,
+    limit: HierarchyLimit = 20,
+    cursor: Cursor = None,
+) -> Page[MappingOut]:
+    """List the mappings for this schema version, latest first."""
+    page = await lake.schemas.mappings(actor, schema_id, limit, cursor)
+    return Page(
+        items=[MappingOut.model_validate(row.as_dict()) for row in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.get("/catalogs/{catalog}/namespaces/{path}/assets")
+async def list_assets(
+    catalog: str,
+    path: str,
+    actor: ActorDep,
+    lake: LakeDep,
+    limit: HierarchyLimit = 20,
+    cursor: Cursor = None,
+) -> Page[AssetOut]:
+    """List visible local descriptions in this namespace."""
+    page = await lake.assets.listing(actor, catalog, path, limit, cursor)
+    return Page(
+        items=[AssetOut.model_validate(row.as_dict()) for row in page.items],
+        next_cursor=page.next_cursor,
+    )
 
 
 @router.post("/schemas/{schema_id}/mappings", status_code=status.HTTP_201_CREATED)

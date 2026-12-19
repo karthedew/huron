@@ -29,6 +29,42 @@ class MemoryAssets:
     def __init__(self, state: MemoryState) -> None:
         self._state = state
 
+    async def descriptions(
+        self, namespace_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Asset]:
+        """Read descriptions in descending id order for the visibility check."""
+        selected = (
+            row
+            for row in self._state.assets.values()
+            if row.namespace_id == namespace_id and (before is None or row.id < before)
+        )
+        result = sorted(selected, key=lambda row: row.id, reverse=True)[:limit]
+        return deepcopy(result)
+
+    async def edges(
+        self, asset_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Relationship]:
+        """Read edges in descending id order for the visibility check."""
+        selected = (
+            row
+            for row in self._state.relationships.values()
+            if asset_id in (row.source_id, row.target_id) and (before is None or row.id < before)
+        )
+        result = sorted(selected, key=lambda row: row.id, reverse=True)[:limit]
+        return deepcopy(result)
+
+    async def mappings(
+        self, schema_id: uuid.UUID, before: int | None, limit: int
+    ) -> list[ConceptMap]:
+        """Read mappings in descending version order for the visibility check."""
+        selected = (
+            row
+            for row in self._state.concept_maps.values()
+            if row.schema_id == schema_id and (before is None or row.version < before)
+        )
+        result = sorted(selected, key=lambda row: row.version, reverse=True)[:limit]
+        return deepcopy(result)
+
     async def get_mapping(self, mapping_id: uuid.UUID) -> ConceptMap | None:
         """Read the specified mapping independently of later publications."""
         return deepcopy(self._state.concept_maps.get(mapping_id))
@@ -96,6 +132,51 @@ class PostgresAssets:
 
     def __init__(self, connection: Db) -> None:
         self._db = connection
+
+    async def descriptions(
+        self, namespace_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Asset]:
+        """Read descriptions in descending id order for the visibility check."""
+        rows = await self._db.fetch(
+            """select * from huron.assets
+               where namespace_id=$1 and ($2::uuid is null or id < $2)
+               order by id desc limit $3""",
+            namespace_id,
+            before,
+            limit,
+        )
+        return [Asset(**row) for row in rows]
+
+    async def edges(
+        self, asset_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Relationship]:
+        """Read edges in descending id order for the visibility check."""
+        rows = await self._db.fetch(
+            """select * from (
+                   select * from huron.relationships where source_id=$1
+                   union all
+                   select * from huron.relationships where target_id=$1
+               ) edges where ($2::uuid is null or id < $2)
+               order by id desc limit $3""",
+            asset_id,
+            before,
+            limit,
+        )
+        return [Relationship(**row) for row in rows]
+
+    async def mappings(
+        self, schema_id: uuid.UUID, before: int | None, limit: int
+    ) -> list[ConceptMap]:
+        """Read mappings in descending version order for the visibility check."""
+        rows = await self._db.fetch(
+            """select * from huron.concept_maps
+               where schema_id=$1 and ($2::bigint is null or version < $2)
+               order by version desc limit $3""",
+            schema_id,
+            before,
+            limit,
+        )
+        return [ConceptMap(**row) for row in rows]
 
     async def get_mapping(self, mapping_id: uuid.UUID) -> ConceptMap | None:
         """Read the mapping by its permanent ID."""

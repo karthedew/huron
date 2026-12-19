@@ -30,6 +30,18 @@ class MemoryProvision:
     def __init__(self, state: MemoryState) -> None:
         self._requests = state.provision
 
+    async def requests(
+        self, namespace_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Intent]:
+        """Read requests in descending id order for the visibility check."""
+        selected = (
+            row
+            for row in self._requests.values()
+            if row.binding.namespace_id == namespace_id and (before is None or row.id < before)
+        )
+        result = sorted(selected, key=lambda row: row.id, reverse=True)[:limit]
+        return result
+
     async def get(self, request_id: uuid.UUID) -> Intent | None:
         """Find the original request with its latest progress."""
         return self._requests.get(request_id)
@@ -70,6 +82,20 @@ class PostgresProvision:
 
     def __init__(self, connection: Db) -> None:
         self._db = connection
+
+    async def requests(
+        self, namespace_id: uuid.UUID, before: uuid.UUID | None, limit: int
+    ) -> list[Intent]:
+        """Read requests in descending id order for the visibility check."""
+        rows = await self._db.fetch(
+            """select * from huron.provision_requests
+               where namespace_id=$1 and ($2::uuid is null or id < $2)
+               order by id desc limit $3""",
+            namespace_id,
+            before,
+            limit,
+        )
+        return [_intent(row) for row in rows]
 
     async def get(self, request_id: uuid.UUID) -> Intent | None:
         """Reconstruct the request independently of any current grants or links."""

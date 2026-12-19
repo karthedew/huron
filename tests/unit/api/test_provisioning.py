@@ -76,5 +76,8 @@ async def test_pending_requests_survive_disablement_and_cancel_without_a_remote_
         assert cancelled.json() == dict(value, state="cancelled")
         assert (await c.delete(item, headers=headers)).status_code == 409
         assert (await c.get(URL + "/" + str(uuid4()), headers=admin)).status_code == 404
+        rows = await seeded_api.client.get(URL, headers=admin)
+        assert rows.json()["items"] == [cancelled.json()]
+        assert "no-store" in rows.headers["cache-control"]
         again = await c.post(URL, headers=headers, json=CREATE)
         assert again.status_code == 202 and again.json()["id"] != value["id"]

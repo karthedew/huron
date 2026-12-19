@@ -96,3 +96,31 @@ Readers use [Files](../user-guide.md#files-on-managed-storage) after activation.
 [Find a collection with the CLI](../cli-quickstart.md) or [create a draft](../cli-recipes.md#create-a-draft-collection).
 See [Metadata and schemas](metadata-and-schemas.md)
 for validation and schema pins.
+
+## Assets and native records
+
+Open **Assets** in a catalog or namespace to check its link and the operations you can use.
+A deployment can support local collections, Polaris, or both. Each catalog and namespace needs its own Polaris link.
+A link records the expected target. The operator must also approve the native identity for live reads.
+
+For example, inspect the namespace and its local descriptions with these commands.
+
+```sh
+datalake get hierarchy heliophysics --namespace solar-wind
+datalake get assets heliophysics solar-wind
+```
+
+When a reader is available, use `datalake get native heliophysics --namespace solar-wind --kind icechunk`.
+Use `--kind iceberg` for tables. Supply a native name as a single value to `--name`, even when it contains dots.
+An unavailable service can prevent a live lookup. You can still read authorized local descriptions.
+
+A schema publisher can map fields to concepts for one schema version.
+A catalog administrator can then describe a settled collection, an Icechunk repository or an Iceberg table.
+Each description has a permanent ID, a processing level and its original mapping version.
+To relate two descriptions, supply both IDs and the evidence. You need update permission in both catalogs.
+A reader must have access to both descriptions to see the assertion.
+
+Use **Requests** on a linked namespace to inspect a registration request.
+You can cancel pending work. A blocked request needs inspection before you retry it.
+A retry checks the original registration. It cannot create a second one.
+An approved tool must initialize a new Icechunk repository before use.

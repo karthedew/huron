@@ -73,6 +73,8 @@ def test_cli_reports_pending_storage_and_downloads_a_draft(
             cli.loop.call(worker.step())
             ns = cli.ok("create", "namespace", "sun.fields", "--allow-collections")
             assert "datalake get storage" in ns.stdout
+            child = cli.run("create", "namespace", "sun.fields.day", "--parents")
+            assert child.exit_code == 2 and "get storage" in child.stderr
             cli.loop.call(worker.step())
             document = tmp_path / "metadata.json"
             document.write_text(json.dumps(VALID_METADATA))

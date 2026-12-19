@@ -12,11 +12,21 @@ from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.collections.errors import MetadataInvalid
 from huron.core.lake.collections.metadata import check_metadata
 from huron.core.lake.errors import VersionConflict
-from huron.core.lake.lookups import check_version, find_collection, locked_catalog, locked_namespace
+from huron.core.lake.lookups import (
+    check_version,
+    find_catalog,
+    find_collection,
+    find_namespace,
+    locked_catalog,
+    locked_namespace,
+)
+from huron.core.lake.pages import visible_page
+from huron.core.lake.provision.records import current_binding
 from huron.core.lake.schemas.registry import visible_mapping
 from huron.core.security.rbac import PLATFORM, Authorizer, Privilege, Scope
 from huron.pkg.errors import Conflict, Invalid, NotFound
 from huron.pkg.identifiers import new_id
+from huron.schema.naming import check_segment, namespace_identifier
 from huron.schema.validator import Validator, problems_context
 
 if TYPE_CHECKING:
@@ -26,6 +36,7 @@ if TYPE_CHECKING:
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
+    from huron.pkg.paging import Page
 
 __all__ = ["Assets"]
 
@@ -39,6 +50,57 @@ class Assets:
         self._uow = uow
         self._clock = clock
         self._resolver = resolver
+
+    async def location(self, actor: Actor, asset_id: UUID) -> tuple[str, str]:
+        """Resolve the original namespace for a visible description."""
+        async with self._uow.transaction(snapshot=True) as tx:
+            row = await _visible(tx, Authorizer(tx.grants), actor, asset_id)
+            catalog = await tx.catalogs.get(row.catalog_id)
+            ns = await tx.namespaces.get(row.namespace_id)
+            assert catalog is not None and ns is not None
+            return catalog.name, ns.path
+
+    async def listing(
+        self, actor: Actor, catalog: str, path: str, limit: int | None, cursor: str | None
+    ) -> Page[Asset]:
+        """List current local descriptions without contacting a native service."""
+        check_segment(catalog)
+        namespace_identifier(f"{catalog}.{path}")
+        async with self._uow.transaction(snapshot=True) as tx:
+            owner = await find_catalog(tx, Authorizer(tx.grants), actor, catalog)
+            ns = await find_namespace(tx, owner, path)
+            link = await current_binding(tx, ns)
+
+            async def visible(row: Asset) -> Asset:
+                if row.catalog_id != owner.id or not await _current(tx, row):
+                    raise NotFound(_MISSING)
+                return row
+
+            return await visible_page(
+                "assets:" + link.fingerprint(),
+                limit,
+                cursor,
+                lambda before, size: tx.assets.descriptions(ns.id, before, size),
+                visible,
+            )
+
+    async def relationships(
+        self, actor: Actor, asset_id: UUID, limit: int | None, cursor: str | None
+    ) -> Page[RelationshipView]:
+        """List assertions whose two endpoints and original mappings remain visible."""
+        async with self._uow.transaction(snapshot=True) as tx:
+            await _visible(tx, Authorizer(tx.grants), actor, asset_id)
+
+            async def visible(edge: Relationship) -> RelationshipView:
+                return await _view(tx, actor, edge, writing=False)
+
+            return await visible_page(
+                "edges:" + str(asset_id),
+                limit,
+                cursor,
+                lambda before, size: tx.assets.edges(asset_id, before, size),
+                visible,
+            )
 
     async def describe_collection(
         self,

@@ -49,12 +49,12 @@ Every command also takes `--help`, which prints the same reference in the termin
 
 ### [Manage](/docs/reference/cli/panels/manage/)
 
-| Command                                 | Description                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------------ |
-| [`create`](/docs/reference/cli/create/) | Create an organization, catalog, namespace or collection.                            |
-| [`delete`](/docs/reference/cli/delete/) | Delete an empty organization, catalog or namespace, or a collection.                 |
-| [`set`](/docs/reference/cli/set/)       | Set catalog details, a collection schema, an inline override or a namespace setting. |
-| [`unset`](/docs/reference/cli/unset/)   | Clear a collection schema pin or inline override.                                    |
+| Command                                 | Description                                                           |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| [`create`](/docs/reference/cli/create/) | Create a resource, mapping, relationship or provision request.        |
+| [`delete`](/docs/reference/cli/delete/) | Delete a resource or cancel a provision request.                      |
+| [`set`](/docs/reference/cli/set/)       | Change a setting, link a Polaris target or retry a provision request. |
+| [`unset`](/docs/reference/cli/unset/)   | Clear a schema pin, inline override or Polaris link.                  |
 
 ### [Administration](/docs/reference/cli/panels/administration/)
 

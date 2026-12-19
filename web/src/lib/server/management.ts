@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { base } from '$app/paths';
-import { isRole, type Role, type RecomputeOut } from '$api/types';
+import { type Backend, isRole, type Role, type RecomputeOut } from '$api/types';
 import { schemaView } from '$lib/schema-view';
 import { capabilities } from '$lib/capabilities';
 import { exactJson, isJsonDocument } from '$lib/json';
@@ -20,8 +20,8 @@ import { schemaProblems } from './schema-problems';
 const details = ['name', 'display', 'description'];
 const fields: Record<Task, string[]> = {
 	organization: details,
-	catalog: details,
-	namespace: ['name', 'allowed'],
+	catalog: [...details, 'backend'],
+	namespace: ['name', 'allowed', 'backend'],
 	policy: ['allowed'],
 	collection: ['name', 'title'],
 	activate: [],
@@ -128,6 +128,7 @@ async function context(event: RequestEvent, selection: Selection) {
 		access: !!roles.length
 	};
 	if (!permitted[task]) error(403);
+	const features = task === 'catalog' || task === 'namespace' ? await client.deployment() : null;
 	const latest = series ? await authoredVersion(client, org, series) : null;
 	const ns = path ? await client.namespaceForEdit(catalog, path) : null;
 	if (task === 'collection' && !ns?.value.collections_allowed) error(409);
@@ -151,6 +152,8 @@ async function context(event: RequestEvent, selection: Selection) {
 	if (override.length > 65536) error(413);
 	const data = {
 		task,
+		polaris: features?.modules.includes('polaris') ?? false,
+		files: features?.collection_files ?? false,
 		org: owner,
 		catalog,
 		path,
@@ -307,6 +310,14 @@ async function execute(event: RequestEvent, ctx: Context, form: Values) {
 		throw new Invalid(
 			'Use 1–63 lowercase letters, numbers, underscores or hyphens. Start with a letter or number.'
 		);
+	const backend = form.backend ?? 'inherit';
+	if (
+		backend !== 'inherit' &&
+		!(backend === 'filesystem' && ctx.data.files) &&
+		!(backend === 'polaris' && ctx.data.polaris)
+	)
+		throw new Invalid('Choose an available backend.');
+	const selected: { backend?: Backend } = backend === 'inherit' ? {} : { backend };
 	const details = {
 		name,
 		...(display?.trim() ? { display_name: display } : {}),
@@ -320,10 +331,11 @@ async function execute(event: RequestEvent, ctx: Context, form: Values) {
 			await client.createOrganization(details);
 			redirect(303, base + '/orgs/' + name);
 		case 'catalog':
-			await client.createCatalog(org, details);
+			await client.createCatalog(org, { ...details, ...selected });
 			redirect(303, base + '/catalogs/' + name);
 		case 'namespace': {
 			const created = await client.createNamespace(catalog, {
+				...selected,
 				parent: path,
 				name,
 				collections_allowed: !!form.allowed

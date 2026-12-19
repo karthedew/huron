@@ -675,7 +675,7 @@ test.describe('in forced colors', () => {
 		await signIn(page, 'carol');
 		await page.goto('/catalogs/heliophysics/access');
 		const tabs = page.getByRole('navigation', { name: 'Catalog' }).getByRole('link');
-		await expect(tabs).toHaveCount(5);
+		await expect(tabs).toHaveCount(6);
 		const underlines = await tabs.evaluateAll((links) =>
 			links.map((link) => ({
 				current: link.getAttribute('aria-current'),

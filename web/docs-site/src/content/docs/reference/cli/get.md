@@ -19,20 +19,30 @@ datalake get [OPTIONS] COMMAND [ARGS]...
 
 ## Commands
 
-| Command                                                   | Description                                                                              |
-| --------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [`datalake get orgs`](#datalake-get-orgs)                 | List the organizations that you can see.                                                 |
-| [`datalake get catalogs`](#datalake-get-catalogs)         | List the catalogs of the current organization.                                           |
-| [`datalake get namespaces`](#datalake-get-namespaces)     | List the child namespaces of a catalog or namespace. The default is the current catalog. |
-| [`datalake get collections`](#datalake-get-collections)   | List the collections directly in a namespace, or all collections of the current catalog. |
-| [`datalake get log`](#datalake-get-log)                   | Show the audit log of a collection, newest entry first.                                  |
-| [`datalake get schemas`](#datalake-get-schemas)           | List the schemas of an organization or of the platform.                                  |
-| [`datalake get grants`](#datalake-get-grants)             | List who holds each role on a catalog and why, or list the groups of an organization.    |
-| [`datalake get meta`](#datalake-get-meta)                 | Show the metadata of a collection, its local draft and its schema override.              |
-| [`datalake get user-grants`](#datalake-get-user-grants)   | List direct user assignments and the scopes they come from.                              |
-| [`datalake get capabilities`](#datalake-get-capabilities) | Show enabled modules, role sources and file support for this service.                    |
-| [`datalake get storage`](#datalake-get-storage)           | Show the directory status for a resource ID.                                             |
-| [`datalake get files`](#datalake-get-files)               | List live files or download one file.                                                    |
+| Command                                                     | Description                                                                              |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`datalake get orgs`](#datalake-get-orgs)                   | List the organizations that you can see.                                                 |
+| [`datalake get catalogs`](#datalake-get-catalogs)           | List the catalogs of the current organization.                                           |
+| [`datalake get namespaces`](#datalake-get-namespaces)       | List the child namespaces of a catalog or namespace. The default is the current catalog. |
+| [`datalake get collections`](#datalake-get-collections)     | List the collections directly in a namespace, or all collections of the current catalog. |
+| [`datalake get log`](#datalake-get-log)                     | Show the audit log of a collection, newest entry first.                                  |
+| [`datalake get schemas`](#datalake-get-schemas)             | List the schemas of an organization or of the platform.                                  |
+| [`datalake get grants`](#datalake-get-grants)               | List who holds each role on a catalog and why, or list the groups of an organization.    |
+| [`datalake get meta`](#datalake-get-meta)                   | Show the metadata of a collection, its local draft and its schema override.              |
+| [`datalake get user-grants`](#datalake-get-user-grants)     | List direct user assignments and the scopes they come from.                              |
+| [`datalake get capabilities`](#datalake-get-capabilities)   | Show enabled modules, role sources and file support for this service.                    |
+| [`datalake get storage`](#datalake-get-storage)             | Show the directory status for a resource ID.                                             |
+| [`datalake get files`](#datalake-get-files)                 | List live files or download one file.                                                    |
+| [`datalake get hierarchy`](#datalake-get-hierarchy)         | Show the operations available for a catalog or namespace.                                |
+| [`datalake get binding`](#datalake-get-binding)             | Show a Polaris link and its etag.                                                        |
+| [`datalake get native`](#datalake-get-native)               | List native children or show metadata for one child.                                     |
+| [`datalake get provision`](#datalake-get-provision)         | List provision requests or show the status of one request.                               |
+| [`datalake get assets`](#datalake-get-assets)               | List asset descriptions in a namespace.                                                  |
+| [`datalake get asset`](#datalake-get-asset)                 | Show one asset description or its location.                                              |
+| [`datalake get mappings`](#datalake-get-mappings)           | List field mappings for a schema, latest first.                                          |
+| [`datalake get mapping`](#datalake-get-mapping)             | Show one version of a field mapping.                                                     |
+| [`datalake get relationships`](#datalake-get-relationships) | List visible relationships for an asset.                                                 |
+| [`datalake get relationship`](#datalake-get-relationship)   | Show one relationship and its evidence.                                                  |
 
 ## `datalake get orgs`
 
@@ -217,3 +227,172 @@ datalake get files [OPTIONS] [IDENTIFIER]
 | ----------- | ---- | ------- | -------------------------------------- |
 | `--path`    | str  |         | A collection-relative folder or file.  |
 | `--save-to` | path |         | Download the file to a new local path. |
+
+## `datalake get hierarchy`
+
+Show the operations available for a catalog or namespace.
+
+```text
+datalake get hierarchy [OPTIONS] CATALOG
+```
+
+### Arguments
+
+| Argument  | Type | Description |
+| --------- | ---- | ----------- |
+| `CATALOG` | str  | Required.   |
+
+### Options
+
+| Option        | Type | Default | Description                                   |
+| ------------- | ---- | ------- | --------------------------------------------- |
+| `--namespace` | str  |         | The dotted namespace path inside the catalog. |
+
+## `datalake get binding`
+
+Show a Polaris link and its etag.
+
+```text
+datalake get binding [OPTIONS] CATALOG
+```
+
+### Arguments
+
+| Argument  | Type | Description |
+| --------- | ---- | ----------- |
+| `CATALOG` | str  | Required.   |
+
+### Options
+
+| Option        | Type | Default | Description                                   |
+| ------------- | ---- | ------- | --------------------------------------------- |
+| `--namespace` | str  |         | The dotted namespace path inside the catalog. |
+
+## `datalake get native`
+
+List native children or show metadata for one child.
+
+```text
+datalake get native [OPTIONS] CATALOG
+```
+
+### Arguments
+
+| Argument  | Type | Description |
+| --------- | ---- | ----------- |
+| `CATALOG` | str  | Required.   |
+
+### Options
+
+| Option        | Type                             | Default | Description                                   |
+| ------------- | -------------------------------- | ------- | --------------------------------------------- |
+| `--kind`      | namespace \| icechunk \| iceberg |         | Required.                                     |
+| `--namespace` | str                              |         | The dotted namespace path inside the catalog. |
+| `--name`      | str                              |         | The exact native name of one child.           |
+
+## `datalake get provision`
+
+List provision requests or show the status of one request.
+
+```text
+datalake get provision [OPTIONS] CATALOG PATH [REQUEST_ID]
+```
+
+### Arguments
+
+| Argument     | Type | Description |
+| ------------ | ---- | ----------- |
+| `CATALOG`    | str  | Required.   |
+| `PATH`       | str  | Required.   |
+| `REQUEST_ID` | uuid |             |
+
+## `datalake get assets`
+
+List asset descriptions in a namespace.
+
+```text
+datalake get assets [OPTIONS] CATALOG PATH
+```
+
+### Arguments
+
+| Argument  | Type | Description |
+| --------- | ---- | ----------- |
+| `CATALOG` | str  | Required.   |
+| `PATH`    | str  | Required.   |
+
+## `datalake get asset`
+
+Show one asset description or its location.
+
+```text
+datalake get asset [OPTIONS] ASSET_ID
+```
+
+### Arguments
+
+| Argument   | Type | Description |
+| ---------- | ---- | ----------- |
+| `ASSET_ID` | uuid | Required.   |
+
+### Options
+
+| Option       | Type | Default | Description                                   |
+| ------------ | ---- | ------- | --------------------------------------------- |
+| `--location` | flag |         | Show the catalog and namespace of this asset. |
+
+## `datalake get mappings`
+
+List field mappings for a schema, latest first.
+
+```text
+datalake get mappings [OPTIONS] SCHEMA_ID
+```
+
+### Arguments
+
+| Argument    | Type | Description |
+| ----------- | ---- | ----------- |
+| `SCHEMA_ID` | uuid | Required.   |
+
+## `datalake get mapping`
+
+Show one version of a field mapping.
+
+```text
+datalake get mapping [OPTIONS] MAPPING_ID
+```
+
+### Arguments
+
+| Argument     | Type | Description |
+| ------------ | ---- | ----------- |
+| `MAPPING_ID` | uuid | Required.   |
+
+## `datalake get relationships`
+
+List visible relationships for an asset.
+
+```text
+datalake get relationships [OPTIONS] ASSET_ID
+```
+
+### Arguments
+
+| Argument   | Type | Description |
+| ---------- | ---- | ----------- |
+| `ASSET_ID` | uuid | Required.   |
+
+## `datalake get relationship`
+
+Show one relationship and its evidence.
+
+```text
+datalake get relationship [OPTIONS] RELATIONSHIP_ID
+```
+
+### Arguments
+
+| Argument          | Type | Description |
+| ----------------- | ---- | ----------- |
+| `RELATIONSHIP_ID` | uuid | Required.   |

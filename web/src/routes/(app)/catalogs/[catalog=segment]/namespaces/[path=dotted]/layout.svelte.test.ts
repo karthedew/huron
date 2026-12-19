@@ -81,6 +81,7 @@ describe('Namespace header', () => {
 		);
 		expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
 			['Overview', '/catalogs/heliophysics/namespaces/solar-wind'],
+			['Assets', '/catalogs/heliophysics/namespaces/solar-wind/assets'],
 			['CLI', '/catalogs/heliophysics/namespaces/solar-wind/cli']
 		]);
 		expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([

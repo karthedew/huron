@@ -116,6 +116,9 @@
 					href={back + '&name=' + encodeURIComponent(data.entry.name)}
 					><History size={15} aria-hidden="true" />Version history</a
 				>
+				<a href={resolve('/(app)/schemas/[id=uuid]/mappings', { id: data.entry.id })}
+					>Field mappings</a
+				>
 			</div>
 		{/if}
 		<dl class="mt-4 mb-0 grid gap-4 text-sm @md:grid-cols-2 @3xl:grid-cols-4">

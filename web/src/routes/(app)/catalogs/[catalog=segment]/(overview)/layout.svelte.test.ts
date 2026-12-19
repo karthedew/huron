@@ -60,6 +60,7 @@ describe('Catalog header', () => {
 			['Access', '/catalogs/heliophysics/access'],
 			['Activity', '/catalogs/heliophysics/activity'],
 			['Schema', '/catalogs/heliophysics/schema'],
+			['Assets', '/catalogs/heliophysics/assets'],
 			['CLI', '/catalogs/heliophysics/cli']
 		]);
 		expect(links.filter((link) => link.getAttribute('aria-current') === 'page')).toEqual([

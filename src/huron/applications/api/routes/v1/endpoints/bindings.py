@@ -5,9 +5,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
 
 from huron.applications.api.authorization import ActorDep
-from huron.applications.api.dependencies import LakeDep
+from huron.applications.api.dependencies import LakeDep, RuntimeDep
 from huron.applications.api.routes.preconditions import IfMatch, expected_tag
 from huron.applications.api.routes.v1.schema.bindings import BindingOut, PolarisTarget
 
@@ -25,6 +26,34 @@ async def binding_tag(request: Request, if_match: IfMatch = None) -> str:
 
 
 BindingTag = Annotated[str, Depends(binding_tag)]
+
+
+class HierarchyOut(BaseModel):
+    """Deployment features and caller privileges for the selected local scope."""
+
+    linked: bool
+    native_enabled: bool
+    provision_enabled: bool
+    can_manage: bool
+    can_link: bool
+    can_provision: bool
+
+
+@router.get("/hierarchy")
+async def hierarchy(
+    catalog: str, actor: ActorDep, runtime: RuntimeDep, response: Response, path: str | None = None
+) -> HierarchyOut:
+    """Read link presence, enabled services and permissions independently."""
+    linked, manage = await runtime.lake.bindings.hierarchy(actor, catalog, path)
+    response.headers["Cache-Control"] = "private, no-store"
+    return HierarchyOut(
+        linked=linked,
+        native_enabled=runtime.polaris_http is not None,
+        provision_enabled=runtime.settings.polaris_enabled,
+        can_manage=manage,
+        can_link=manage,
+        can_provision=manage and path is not None,
+    )
 
 
 @router.get("/binding")

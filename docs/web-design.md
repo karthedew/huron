@@ -77,6 +77,20 @@ Use the configured grant source. Change direct assignments at their original sco
 Return only bounded strings and typed summaries to HTML. The document editor accepts 65,536 characters.
 Keep exact integer digits when writing schema documents and overrides. Leave removal to the CLI.
 
+**Accepted amendment (2026-12-19, assets).** Keep all existing collection names, identifiers and links.
+Show Assets on catalogs, namespaces and collections. Show the deployment features, caller permissions and link state separately.
+The server calls Huron for native metadata. Keep all Polaris credentials outside the browser.
+Use one query parameter for each native name. A dot in a native name stays in that name.
+Use the original binding ETag to add or remove a link and to submit, cancel or retry a request.
+Confirm removal of the local link. Only pending requests permit cancellation. Retry checks a blocked request without creating another registration.
+Require operator review for conflicting evidence.
+Let administrators capture a collection revision or describe an analytical asset under a linked namespace.
+Link each description to its original field mapping and show only relationships that Huron permits at both ends.
+Use UUIDs for asset links. Keep the existing document editor limit for mappings and metadata.
+Preserve exact integer digits when displaying a single asset. Keep plain parsing for asset lists.
+Show at most 100,000 characters of captured metadata and 65,536 characters of mapping data.
+Page descriptions, mappings, relationships, native entries and requests in groups of 20.
+
 **Accepted amendment (2026-12-12, account and first visit).** Show deployment features on Account.
 Use the assignment mode for access instructions and let the user copy the account ID.
 Distinguish an empty deployment for administrators from a signed-in user who has no organization grants.

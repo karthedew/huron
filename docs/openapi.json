@@ -18,6 +18,25 @@
         "title": "ApplicationContext",
         "type": "object"
       },
+      "AssetLocationOut": {
+        "description": "Current local address of the original parent.",
+        "properties": {
+          "catalog": {
+            "title": "Catalog",
+            "type": "string"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalog",
+          "path"
+        ],
+        "title": "AssetLocationOut",
+        "type": "object"
+      },
       "AssetOut": {
         "description": "An immutable description of a collection, repository or table.",
         "properties": {
@@ -1315,6 +1334,45 @@
         "title": "Health",
         "type": "object"
       },
+      "HierarchyOut": {
+        "description": "Deployment features and caller privileges for the selected local scope.",
+        "properties": {
+          "can_link": {
+            "title": "Can Link",
+            "type": "boolean"
+          },
+          "can_manage": {
+            "title": "Can Manage",
+            "type": "boolean"
+          },
+          "can_provision": {
+            "title": "Can Provision",
+            "type": "boolean"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "boolean"
+          },
+          "native_enabled": {
+            "title": "Native Enabled",
+            "type": "boolean"
+          },
+          "provision_enabled": {
+            "title": "Provision Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "linked",
+          "native_enabled",
+          "provision_enabled",
+          "can_manage",
+          "can_link",
+          "can_provision"
+        ],
+        "title": "HierarchyOut",
+        "type": "object"
+      },
       "MappingIn": {
         "additionalProperties": false,
         "description": "Map descriptive fields to concept IDs for one registry entry.",
@@ -1904,6 +1962,33 @@
         "title": "OrganizationOut",
         "type": "object"
       },
+      "Page_AssetOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AssetOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[AssetOut]",
+        "type": "object"
+      },
       "Page_AuditOut_": {
         "properties": {
           "items": {
@@ -1985,6 +2070,33 @@
         "title": "Page[CollectionOut]",
         "type": "object"
       },
+      "Page_MappingOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MappingOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[MappingOut]",
+        "type": "object"
+      },
       "Page_NamespaceOut_": {
         "properties": {
           "items": {
@@ -2064,6 +2176,60 @@
           "items"
         ],
         "title": "Page[OrganizationOut]",
+        "type": "object"
+      },
+      "Page_ProvisionOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProvisionOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[ProvisionOut]",
+        "type": "object"
+      },
+      "Page_RelationshipOut_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RelationshipOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Page[RelationshipOut]",
         "type": "object"
       },
       "Page_SchemaOut_": {
@@ -2916,6 +3082,126 @@
         ]
       }
     },
+    "/api/v1/assets/{asset_id}/location": {
+      "get": {
+        "description": "Resolve an asset link without exposing hidden parents.",
+        "operationId": "asset_location_api_v1_assets__asset_id__location_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetLocationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asset Location",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
+    "/api/v1/assets/{asset_id}/relationships": {
+      "get": {
+        "description": "List incoming and outgoing assertions visible at both ends.",
+        "operationId": "list_relationships_api_v1_assets__asset_id__relationships_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size, 1 to 50.",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_RelationshipOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Relationships",
+        "tags": [
+          "assets"
+        ]
+      }
+    },
     "/api/v1/auth/exchange": {
       "post": {
         "description": "Exchange a company ID token for a bearer token with the user's groups.",
@@ -3735,6 +4021,65 @@
         ]
       }
     },
+    "/api/v1/catalogs/{catalog}/hierarchy": {
+      "get": {
+        "description": "Read link presence, enabled services and permissions independently.",
+        "operationId": "hierarchy_api_v1_catalogs__catalog__hierarchy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HierarchyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hierarchy",
+        "tags": [
+          "bindings"
+        ]
+      }
+    },
     "/api/v1/catalogs/{catalog}/log": {
       "get": {
         "description": "Audit entries within the catalog, newest first.",
@@ -4154,6 +4499,88 @@
       }
     },
     "/api/v1/catalogs/{catalog}/namespaces/{path}/assets": {
+      "get": {
+        "description": "List visible local descriptions in this namespace.",
+        "operationId": "list_assets_api_v1_catalogs__catalog__namespaces__path__assets_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size, 1 to 50.",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_AssetOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Assets",
+        "tags": [
+          "assets"
+        ]
+      },
       "post": {
         "description": "Record an Icechunk or Iceberg description without contacting Polaris.",
         "operationId": "describe_native_api_v1_catalogs__catalog__namespaces__path__assets_post",
@@ -4582,6 +5009,88 @@
       }
     },
     "/api/v1/catalogs/{catalog}/namespaces/{path}/provision": {
+      "get": {
+        "description": "Inspect the request history of the current namespace link.",
+        "operationId": "list_requests_api_v1_catalogs__catalog__namespaces__path__provision_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "catalog",
+            "required": true,
+            "schema": {
+              "title": "Catalog",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "path",
+            "required": true,
+            "schema": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size, 1 to 50.",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_ProvisionOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Requests",
+        "tags": [
+          "provisioning"
+        ]
+      },
       "post": {
         "description": "Request a namespace or Icechunk registration with the current binding ETag.",
         "operationId": "request_child_api_v1_catalogs__catalog__namespaces__path__provision_post",
@@ -7344,6 +7853,80 @@
       }
     },
     "/api/v1/schemas/{schema_id}/mappings": {
+      "get": {
+        "description": "List the mappings for this schema version, latest first.",
+        "operationId": "list_mappings_api_v1_schemas__schema_id__mappings_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "schema_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Schema Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 50.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "description": "Page size, 1 to 50.",
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The next_cursor of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The next_cursor of the previous page.",
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_MappingOut_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Mappings",
+        "tags": [
+          "assets"
+        ]
+      },
       "post": {
         "description": "Publish a field mapping for one version of a descriptive schema.",
         "operationId": "publish_mapping_api_v1_schemas__schema_id__mappings_post",

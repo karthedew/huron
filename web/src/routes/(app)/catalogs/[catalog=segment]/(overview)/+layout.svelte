@@ -48,6 +48,11 @@
 			current: page.route.id === '/(app)/catalogs/[catalog=segment]/(overview)/schema'
 		},
 		{
+			label: 'Assets',
+			href: resolve('/(app)/catalogs/[catalog=segment]/(overview)/assets', params),
+			current: page.route.id === '/(app)/catalogs/[catalog=segment]/(overview)/assets'
+		},
+		{
 			label: 'CLI',
 			href: resolve('/(app)/catalogs/[catalog=segment]/(overview)/cli', params),
 			current: page.route.id === '/(app)/catalogs/[catalog=segment]/(overview)/cli'

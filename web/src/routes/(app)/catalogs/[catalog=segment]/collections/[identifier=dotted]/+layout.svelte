@@ -69,6 +69,15 @@
 				page.route.id === '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/schema'
 		},
 		{
+			label: 'Assets',
+			href: resolve(
+				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/assets',
+				params
+			),
+			current:
+				page.route.id === '/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/assets'
+		},
+		{
 			label: 'CLI',
 			href: resolve(
 				'/(app)/catalogs/[catalog=segment]/collections/[identifier=dotted]/cli',

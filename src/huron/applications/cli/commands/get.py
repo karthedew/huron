@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import typer
@@ -29,6 +29,12 @@ from huron.applications.cli.commands.common import (
     show_list,
     table_mode,
     tree_command,
+)
+from huron.applications.cli.commands.hierarchy import (
+    NamespaceOption,
+    binding,
+    catalog_url,
+    parent_url,
 )
 from huron.applications.cli.errors import UsageError
 from huron.applications.cli.identifiers import parent_candidates
@@ -338,6 +344,136 @@ def get_files(
             Column("READABLE", lambda f: "yes" if f["readable"] else "no"),
         ],
     )
+
+
+@get_app.command("hierarchy")
+def get_hierarchy(ctx: typer.Context, catalog: str, namespace: NamespaceOption = None) -> None:
+    """Show the operations available for a catalog or namespace."""
+    params = {} if namespace is None else {"path": namespace}
+    show(ctx, api(ctx).get(f"{catalog_url(catalog)}/hierarchy", params=params))
+
+
+@get_app.command("binding")
+def get_binding(ctx: typer.Context, catalog: str, namespace: NamespaceOption = None) -> None:
+    """Show a Polaris link and its etag."""
+    binding(ctx, "GET", catalog, namespace)
+
+
+@get_app.command("native")
+def get_native(
+    ctx: typer.Context,
+    catalog: str,
+    kind: Annotated[Literal["namespace", "icechunk", "iceberg"], typer.Option()],
+    namespace: NamespaceOption = None,
+    name: Annotated[str | None, typer.Option(help="The exact native name of one child.")] = None,
+) -> None:
+    """List native children or show metadata for one child."""
+    root = f"{catalog_url(catalog)}/native"
+    params: dict[str, str] = {"kind": kind}
+    if namespace is not None:
+        params["path"] = namespace
+    if name is not None:
+        show(ctx, api(ctx).get(f"{root}/detail", params={**params, "name": name}))
+    else:
+        show_list(
+            ctx,
+            api(ctx).pages(root, params),
+            [Column("NAME", lambda row: row["name"], overflow="fold")],
+        )
+
+
+@get_app.command("provision")
+def get_provision(
+    ctx: typer.Context,
+    catalog: str,
+    path: str,
+    request_id: Annotated[UUID | None, typer.Argument()] = None,
+) -> None:
+    """List provision requests or show the status of one request."""
+    root = f"{parent_url(catalog, path)}/provision"
+    if request_id is not None:
+        show(ctx, api(ctx).get(f"{root}/{request_id}"))
+    else:
+        show_list(
+            ctx,
+            api(ctx).pages(root),
+            [
+                Column("ID", lambda row: row["id"], overflow="fold"),
+                Column("KIND", lambda row: row["kind"]),
+                Column("NAME", lambda row: row["name"], overflow="fold"),
+                Column("STATE", lambda row: row["state"]),
+                Column("OBSERVED", lambda row: row["observed"]),
+            ],
+        )
+
+
+@get_app.command("assets")
+def get_assets(ctx: typer.Context, catalog: str, path: str) -> None:
+    """List asset descriptions in a namespace."""
+    show_list(
+        ctx,
+        api(ctx).pages(f"{parent_url(catalog, path)}/assets"),
+        [
+            Column("ID", lambda row: row["id"], overflow="fold"),
+            Column("KIND", lambda row: row["kind"]),
+            Column("LEVEL", lambda row: row["level"]),
+            Column("REFERENCE", lambda row: row["reference"]),
+        ],
+    )
+
+
+@get_app.command("asset")
+def get_asset(
+    ctx: typer.Context,
+    asset_id: UUID,
+    location: Annotated[
+        bool, typer.Option("--location", help="Show the catalog and namespace of this asset.")
+    ] = False,
+) -> None:
+    """Show one asset description or its location."""
+    root = f"/api/v1/assets/{asset_id}"
+    show(ctx, api(ctx).get(f"{root}/location" if location else root))
+
+
+@get_app.command("mappings")
+def get_mappings(ctx: typer.Context, schema_id: UUID) -> None:
+    """List field mappings for a schema, latest first."""
+    show_list(
+        ctx,
+        api(ctx).pages(f"/api/v1/schemas/{schema_id}/mappings"),
+        [
+            Column("ID", lambda row: row["id"], overflow="fold"),
+            Column("VERSION", lambda row: row["version"]),
+            Column("CREATED BY", lambda row: row["created_by"]),
+        ],
+    )
+
+
+@get_app.command("mapping")
+def get_mapping(ctx: typer.Context, mapping_id: UUID) -> None:
+    """Show one version of a field mapping."""
+    show(ctx, api(ctx).get(f"/api/v1/mappings/{mapping_id}"))
+
+
+@get_app.command("relationships")
+def get_relationships(ctx: typer.Context, asset_id: UUID) -> None:
+    """List visible relationships for an asset."""
+    show_list(
+        ctx,
+        api(ctx).pages(f"/api/v1/assets/{asset_id}/relationships"),
+        [
+            Column("ID", lambda row: row["id"], overflow="fold"),
+            Column("SOURCE", lambda row: row["source_id"]),
+            Column("RELATION", lambda row: row["relation"]),
+            Column("TARGET", lambda row: row["target_id"]),
+        ],
+    )
+
+
+@get_app.command("relationship")
+def get_relationship(ctx: typer.Context, relationship_id: UUID) -> None:
+    """Show one relationship and its evidence."""
+    show(ctx, api(ctx).get(f"/api/v1/relationships/{relationship_id}"))
 
 
 def _view(ctx: typer.Context, target: Identifier) -> dict[str, Any]:

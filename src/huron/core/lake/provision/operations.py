@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from huron.core.lake.audit import Action
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.lookups import find_catalog, find_namespace, locked_namespace
+from huron.core.lake.pages import visible_page
 from huron.core.lake.provision.models import Intent, valid_native_name
 from huron.core.lake.provision.records import audit, current_binding
 from huron.core.security.rbac import Authorizer, Privilege, Scope
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from huron.core.lake.transaction import Transaction, UnitOfWork
     from huron.core.security.rbac import Actor
     from huron.pkg.clock import Clock
+    from huron.pkg.paging import Page
 
 __all__ = ["Provisioning"]
 
@@ -58,6 +60,31 @@ class Provisioning:
             await tx.provision.insert(row)
             await audit(tx, self._clock, parent, actor, Action.PROVISION_REQUEST, row)
             return row
+
+    async def listing(
+        self, actor: Actor, catalog: str, path: str, limit: int | None, cursor: str | None
+    ) -> Page[Intent]:
+        """List the requests under the current namespace link, including pending work."""
+        _scope(catalog, path)
+        async with self._store.transaction(snapshot=True) as tx:
+            authz = Authorizer(tx.grants)
+            parent = await find_catalog(tx, authz, actor, catalog)
+            await authz.require(actor, Privilege.CATALOG_UPDATE, Scope.catalog(parent.id))
+            ns = await find_namespace(tx, parent, path)
+            link = await current_binding(tx, ns)
+
+            async def visible(row: Intent) -> Intent:
+                if row.binding != link:
+                    raise NotFound("provisioning request not found")
+                return row
+
+            return await visible_page(
+                "requests:" + link.fingerprint(),
+                limit,
+                cursor,
+                lambda before, size: tx.provision.requests(ns.id, before, size),
+                visible,
+            )
 
     async def status(self, actor: Actor, catalog: str, path: str, request_id: UUID) -> Intent:
         """Require current update authority and the original link to inspect a request."""

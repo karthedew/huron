@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import UUID
 
 import typer
 
@@ -18,6 +19,14 @@ from huron.applications.cli.commands.common import (
     read_document,
     say,
     services,
+    show,
+)
+from huron.applications.cli.commands.hierarchy import (
+    BindingTag,
+    NamespaceOption,
+    binding,
+    binding_headers,
+    parent_url,
 )
 from huron.applications.cli.errors import CliError, ExitCode, UsageError
 from huron.applications.cli.state import MetadataDraft
@@ -40,11 +49,11 @@ edit_app = typer.Typer(help="Edit the metadata draft of a collection.", no_args_
 validate_app = typer.Typer(help="Check a metadata draft against its schema.", no_args_is_help=True)
 publish_app = typer.Typer(help="Publish a metadata draft.", no_args_is_help=True)
 set_app = typer.Typer(
-    help="Set catalog details, a collection schema, an inline override or a namespace setting.",
+    help="Change a setting, link a Polaris target or retry a provision request.",
     no_args_is_help=True,
 )
 unset_app = typer.Typer(
-    help="Clear a collection schema pin or inline override.", no_args_is_help=True
+    help="Clear a schema pin, inline override or Polaris link.", no_args_is_help=True
 )
 
 
@@ -230,6 +239,50 @@ def unset_override(ctx: typer.Context, identifier: CollectionArgument = None) ->
     collection = fetch_collection(ctx, identifier)
     updated = _patch(ctx, collection, {"schema_override": None})
     say(ctx, f"schema override cleared on {updated['identifier']}")
+
+
+@set_app.command("binding")
+def set_binding(
+    ctx: typer.Context,
+    catalog: str,
+    file: Annotated[Path, typer.Option(help="The Polaris target as a JSON object.")],
+    etag: BindingTag,
+    namespace: NamespaceOption = None,
+) -> None:
+    """Link a catalog or namespace to a Polaris target."""
+    binding(ctx, "PUT", catalog, namespace, etag, file)
+
+
+@unset_app.command("binding")
+def unset_binding(
+    ctx: typer.Context,
+    catalog: str,
+    etag: BindingTag,
+    namespace: NamespaceOption = None,
+) -> None:
+    """Remove the local link. The Polaris resource stays in place."""
+    binding(ctx, "DELETE", catalog, namespace, etag)
+
+
+@set_app.command("provision")
+def set_provision(
+    ctx: typer.Context,
+    catalog: str,
+    path: str,
+    request_id: UUID,
+    etag: BindingTag,
+    retry: Annotated[bool, typer.Option("--retry", help="Retry this request.")] = False,
+) -> None:
+    """Retry a provision request after you correct the problem."""
+    if not retry:
+        raise UsageError("use --retry to retry this request")
+    show(
+        ctx,
+        api(ctx).post(
+            f"{parent_url(catalog, path)}/provision/{request_id}/retry",
+            headers=binding_headers(etag),
+        ),
+    )
 
 
 def _details(

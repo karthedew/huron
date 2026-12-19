@@ -44,6 +44,10 @@ class Intent:
 class ProvisionStore(Protocol):
     """Keep the original request immutable. Serialize changes under its catalog lock."""
 
+    async def requests(self, namespace_id: UUID, before: UUID | None, limit: int) -> list[Intent]:
+        """Read requests in descending id order for the visibility check."""
+        ...
+
     async def get(self, request_id: UUID) -> Intent | None:
         """Read one request, including completed history."""
         ...
