@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import secrets
 import subprocess
 from contextlib import asynccontextmanager, contextmanager
@@ -27,6 +28,8 @@ COMPOSE = Path(__file__).resolve().parents[2] / "deploy" / "polaris" / "compose.
 MANAGEMENT = "/api/management/v1"
 SERVER = "lakehouse/polaris:generic-table"
 ADMIN = "lakehouse/polaris-admin-tool:generic-table"
+STORAGE = "rustfs/rustfs:1.0.0-beta.8"
+STORAGE_ID = "df6c9c7205c6c4f600bd8c620846e2082bbdbedb1eb90c121f56fe661ec642d3"
 IMAGES = {
     "postgres:18.6": "8bca9649e52d948114ccc8164b55b7ab26b64e729893e420114bb5c87bf7c7cc",
     SERVER: "3618400cc31287dd12528836c598979cfff07a382601338e3db19c9ec8f35670",
@@ -46,12 +49,13 @@ class PolarisLogin:
 class PolarisStack:
     """A disposable PostgreSQL server and one local Polaris realm."""
 
-    def __init__(self, directory: Path, *, vending_failure: bool = False) -> None:
-        self._override = (
-            ("--file", str(Path(__file__).with_name("polaris-vending.yaml")))
-            if vending_failure
-            else ()
-        )
+    def __init__(
+        self, directory: Path, *, vending_failure: bool = False, storage: bool = False
+    ) -> None:
+        self._override: tuple[str, ...] = ()
+        if vending_failure or storage:
+            overlay = "polaris-tools.yaml" if storage else "polaris-vending.yaml"
+            self._override = ("--file", str(Path(__file__).with_name(overlay)))
         self._directory = directory
         self._address = ""
         self._project = "huron-polaris-" + secrets.token_hex(8)
@@ -73,6 +77,11 @@ class PolarisStack:
         )
         for role in ("owner", "runtime"):
             self._file(role, "quarkus.datasource.password=" + self._secret["polaris_" + role])
+        if storage:
+            key, secret = secrets.token_hex(10), secrets.token_hex(20)
+            self._secret.update(storage_key=key, storage_secret=secret)
+            self._file("storage.env", f"RUSTFS_ACCESS_KEY={key}\nRUSTFS_SECRET_KEY={secret}\n")
+            self._file("provider.env", f"AWS_ACCESS_KEY_ID={key}\nAWS_SECRET_ACCESS_KEY={secret}\n")
 
     def compose(self, *args: str, database: str = "shared") -> str:
         """Run a command for this project without reading a developer environment file."""
@@ -131,6 +140,20 @@ class PolarisStack:
     def endpoint(self) -> str:
         """Return the current loopback endpoint after any runtime recreation."""
         return "http://" + self.compose("port", "polaris", "8181")
+
+    def create_bucket(self, bucket: str) -> str:
+        """Create an isolated bucket and return its loopback service endpoint."""
+        endpoint = "http://" + self.compose("port", "storage", "9000")
+        assert (
+            object_status(
+                endpoint + "/" + bucket + "/",
+                "PUT",
+                self._secret["storage_key"],
+                self._secret["storage_secret"],
+            )
+            == 200
+        )
+        return endpoint
 
     @contextmanager
     def client(self, login: PolarisLogin | None = None) -> Iterator[httpx.Client]:
@@ -273,7 +296,9 @@ class PolarisStack:
 
 
 @contextmanager
-def polaris_stack(*, vending_failure: bool = False) -> Iterator[PolarisStack]:
+def polaris_stack(
+    *, vending_failure: bool = False, storage: bool = False
+) -> Iterator[PolarisStack]:
     """Start both installations and remove all project volumes and secrets on exit."""
     endpoint = subprocess.check_output(
         ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
@@ -284,21 +309,57 @@ def polaris_stack(*, vending_failure: bool = False) -> Iterator[PolarisStack]:
         "unix://"
     ):
         raise RuntimeError("Run the Polaris fixture with a local Docker socket")
-    for image, image_id in IMAGES.items():
+    images = {**IMAGES, STORAGE: STORAGE_ID} if storage else IMAGES
+    for image, image_id in images.items():
         actual = subprocess.check_output(
             ["docker", "image", "inspect", "--format", "{{.Id}}", image], text=True, timeout=20
         ).strip()
         if actual != "sha256:" + image_id:
             raise RuntimeError(f"Unexpected image for {image}")
     with TemporaryDirectory(prefix="huron-polaris-") as private:
-        stack = PolarisStack(Path(private), vending_failure=vending_failure)
+        stack = PolarisStack(Path(private), vending_failure=vending_failure, storage=storage)
         try:
-            stack.compose("up", "--detach", "--wait", "--wait-timeout", "60", "db")
+            services = ["db", "storage"] if storage else ["db"]
+            stack.compose("up", "--detach", "--wait", "--wait-timeout", "60", *services)
             stack.initialize()
             stack.start()
             yield stack
         finally:
             stack.compose("down", "--volumes", "--timeout", "8")
+
+
+def object_status(url: str, method: str, key: str, secret: str, token: str | None = None) -> int:
+    """Sign a local storage request without exposing any credential in process arguments."""
+    assert urlsplit(url).hostname == "127.0.0.1"
+    config = "user = " + json.dumps(f"{key}:{secret}") + "\n"
+    if token:
+        config += "header = " + json.dumps("x-amz-security-token: " + token) + "\n"
+    args = [
+        "curl",
+        "-q",
+        "--config",
+        "-",
+        "--noproxy",
+        "*",
+        "--silent",
+        "--max-time",
+        "8",
+        "--aws-sigv4",
+        "aws:amz:us-east-1:s3",
+        "--request",
+        method,
+        "--write-out",
+        "%{http_code}",
+    ]
+    if method == "PUT" and token:
+        args += ["--data-binary", "fixture measurement"]
+    response = subprocess.check_output([*args, url], input=config, text=True, timeout=10)
+    status = int(response[-3:])
+    if status == 400:
+        error = re.search(r"<Code>([A-Za-z]+)</Code>", response)
+        code = error.group(1) if error else None
+        assert code == "InvalidRequest", f"Unexpected S3 code {code}"
+    return status
 
 
 def create_native_catalog(root: httpx.Client, name: str) -> None:

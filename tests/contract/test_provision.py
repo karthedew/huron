@@ -11,7 +11,8 @@ from huron.core.lake.bindings.models import NativeTarget
 from huron.core.lake.bootstrap import Lake, bootstrap, build_lake
 from huron.core.lake.provision import Intent, ProvisionWorker
 from huron.core.lake.transaction import UnitOfWork
-from huron.core.security.rbac import Role
+from huron.core.metastore.postgres import PostgresStore
+from huron.core.security.rbac import Role, Scope
 from huron.pkg.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from tests.support.clock import frozen
 from tests.support.lake import CATALOG_ADMIN, PLATFORM_ADMIN, SETTINGS, World, seed
@@ -377,3 +378,35 @@ async def test_preliminary_read_cannot_authorize_replay_after_another_dispatch(
     await task
     assert delayed.calls == ["inspect"]
     assert other.calls == ["inspect", "create"]
+
+
+async def test_a_waiting_worker_cannot_block_revocation_by_the_catalog_owner(
+    uow: PostgresStore,
+) -> None:
+    """An owner who holds the catalog lock can withdraw access before dispatch."""
+    clock = frozen()
+    settings = replace(SETTINGS, polaris_enabled=True)
+    await bootstrap(uow, clock, settings)
+    app = build_lake(uow, clock, settings)
+    await seed(World(app, uow, clock))
+    for path, target in ((None, ROOT), (PATH, CHILD)):
+        before = await app.bindings.get(CATALOG_ADMIN, CAT, path)
+        binding = await app.bindings.link(CATALOG_ADMIN, CAT, before.fingerprint(), target, path)
+    request = await app.provision.request(
+        CATALOG_ADMIN, CAT, PATH, binding.fingerprint(), "icechunk", "cube"
+    )
+    remote = Remote()
+    worker = ProvisionWorker(uow, clock, True, remote)
+    scope = Scope.catalog(binding.catalog_id)
+    async with asyncio.timeout(10), asyncio.TaskGroup() as tasks, uow.transaction() as tx:
+        await tx.lock_catalog(binding.catalog_id)
+        tasks.create_task(worker.run(request.id))
+        while not await tx.connection.fetchval(
+            "select exists(select from pg_locks where not granted"
+            " and pg_backend_pid()=any(pg_blocking_pids(pid)))"
+        ):
+            pass
+        await tx.lock_authority(scope, exclusive=True)
+        await tx.grants.delete_scope(scope)
+    assert not remote.calls
+    assert (await app.provision.status(PLATFORM_ADMIN, CAT, PATH, request.id)).state == "cancelled"

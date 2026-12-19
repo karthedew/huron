@@ -1,0 +1,27 @@
+# Storage and test credentials exist only in the disposable companion project.
+services:
+  storage:
+    image: rustfs/rustfs:1.0.0-beta.8
+    pull_policy: never
+    user: "1000:1000"
+    ports: ["127.0.0.1::9000"]
+    env_file: ["${POLARIS_TEST_SECRETS:?}/storage.env"]
+    environment:
+      RUSTFS_VOLUMES: "/data"
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_REGION: "us-east-1"
+      RUSTFS_OBS_LOG_DIRECTORY: "/logs"
+    tmpfs:
+      - /data:mode=0700,uid=1000,gid=1000
+      - /logs:mode=0700,uid=1000,gid=1000
+
+  polaris:
+    env_file: ["${POLARIS_TEST_SECRETS:?}/provider.env"]
+    environment:
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_REGION: "us-east-1"
+      polaris.features."SUPPORTED_CATALOG_STORAGE_TYPES": '["S3"]'
+      polaris.features."SKIP_CREDENTIAL_SUBSCOPING_INDIRECTION": "false"
+      polaris.features."STORAGE_CREDENTIAL_DURATION_SECONDS": "12"
+      polaris.features."STORAGE_CREDENTIAL_CACHE_DURATION_SECONDS": "2"

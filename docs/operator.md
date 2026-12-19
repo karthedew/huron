@@ -121,6 +121,7 @@ Polaris defaults to `false`. Enabling it permits local hierarchy creation for Po
 For native reads, configure [approved metadata principals](../deploy/polaris/README.md#native-metadata).
 For creation, review the [worker prerequisites and recovery procedure](../deploy/polaris/README.md#hierarchy-requests).
 Keep the worker identity out of the API and web processes. Disabling Polaris preserves existing links and requests.
+For direct storage access, follow the [tool identity and expiry checks](../deploy/polaris/README.md#direct-tool-access).
 
 The optional `backend` field on catalog and namespace creation applies to that request.
 

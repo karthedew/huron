@@ -225,3 +225,38 @@ HURON_TEST_POLARIS=1 uv run pytest tests/integration/test_polaris_provisioning.p
 
 The credential failure uses a separate identity and a loopback endpoint with STS disabled.
 It exercises failed vending after registration. Successful cloud credential issuance requires a separate provider trial.
+
+## Direct tool access
+
+Keep this integration disabled until the operator can enforce all the conditions below.
+The tested profile uses a 12-second storage lease. It allows 15 seconds from a committed Huron revocation to storage denial.
+This includes propagation, clock differences and provider enforcement. A longer default lease is unsafe for this profile.
+
+1. Verify the user or workload with the trusted issuer. Use the Huron account ID for that issuer and subject.
+   Give the account a direct Reader role for reads or Contributor role for writes in the applicable scope.
+   Group membership alone cannot authorize a lease. The `oidc_groups` mode cannot issue one.
+2. Review the local namespace ID, current link, parent revision and native registration.
+   Pin the exact S3 prefix. For Iceberg, also pin the table UUID. Reserve each prefix exclusively.
+   Keep Iceberg `write.data.path` and `write.metadata.path` under that prefix, or omit them.
+   Never put another registration under that prefix. Never reuse the prefix while a lease can still work.
+3. Create a separate principal and role per approved account and registration.
+   Grant only `TABLE_READ_PROPERTIES` and `TABLE_READ_DATA` on that registration.
+   Add `TABLE_WRITE_DATA` only for an approved writer. Iceberg uses the strongest available grant.
+   Do not inherit grants or transfer a role to a replacement. Icechunk has no independent registration ID.
+4. Use the private [tool broker](../../src/huron/applications/polaris/broker.py) in an isolated, trusted process.
+   Construct its `ToolGrant` from the reviewed inventory. Keep the client, credentials and origin in that process.
+   Set `exclusive_registration=True` only after you check the preceding conditions.
+   Authenticate each request. Pass the verified actor to `session`. Keep the session private to this account.
+   Use `issue()` and `renew(lease)` on the same session. Return only the short storage lease over a protected channel.
+   Do not give a caller the Polaris bearer or a client secret. Never send secrets to the metadata API or browser.
+5. Use the storage credentials directly with the approved provider. Check its access logs for data operations.
+   For Iceberg, the trusted tool process submits the native metadata commit with its dedicated writer identity.
+   Check authorization before that operation. Keep its OAuth token inside the process.
+   Revoke the direct Huron grant to prevent further issue and renewal. Also retire the principal when you remove the approval.
+   Previously issued credentials can still work until expiry. Reserve the prefix for at least 15 seconds after revocation.
+   If you cannot enforce the bound or isolate the role, stop issuance.
+
+Use the disposable provider check before enabling a deployment. Set `HURON_TEST_POLARIS=1` and `HURON_TEST_POLARIS_ACCESS=1`.
+Set `HURON_TEST_ICECHUNK_PYTHON` to a separate Python environment with Icechunk and Zarr.
+Run `uv run pytest -rP tests/integration/test_polaris_access.py`.
+Check the timing evidence without recording request headers or credentials.

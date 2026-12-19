@@ -73,12 +73,25 @@ class PolarisSession:
         body: Mapping[str, object] | None = None,
     ) -> tuple[int, dict[str, object]]:
         """GET a catalog resource or POST one JSON document. Discard all error bodies."""
+        return await self._exchange(realm, path, params=params, body=body)
+
+    async def _exchange(
+        self,
+        realm: str,
+        path: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        body: Mapping[str, object] | None = None,
+        delegation_header: str | None = None,
+    ) -> tuple[int, dict[str, object]]:
         if not path.startswith(("/v1/", "/polaris/v1/")) or "/../" in path + "/":
             raise ValueError("supply a relative Polaris catalog path")
         headers = {"Polaris-Realm": realm, "Accept-Encoding": "identity"}
         try:
             async with asyncio.timeout(5):
                 bearer = await self._authorize(headers)
+                if delegation_header:
+                    headers[delegation_header] = "vended-credentials"
                 request = httpx.Request(
                     "GET" if body is None else "POST",
                     self._base + path,

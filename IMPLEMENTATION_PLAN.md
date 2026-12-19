@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M15.1](#m151-authorize-direct-tool-access) on `develop`.** This is an existing application.
+**Continue with [M15.2](#m152-expose-the-hierarchy-in-the-cli-and-web) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -516,6 +516,21 @@ Leave Iceberg creation, Icechunk initialization and data access to tools. Unlink
 Create with a random receipt. Check the receipt and exact target through the published interface.
 In the failure trial the service reported a vending error after registration. Reconcile the original request without repeating creation.
 A retry permits inspection only. Block ambiguous results and keep the parent reserved until resolution.
+
+### Amendment (2026-12-19) — Direct tool identities
+
+Use a separate trusted tool broker for an explicitly approved account and native registration.
+Verify the issuer and subject for a person or workload. Require current direct Huron privileges at each issue and renewal.
+Use Reader privileges for reads and Contributor privileges for writes. Ignore group grants on this path.
+Pin the link and parent revisions, the storage prefix and the Iceberg UUID.
+Require a dedicated principal with exact object grants. Never transfer the role or its grants to a replacement.
+For Icechunk this independent grant is the proof of continuity. Keep issuance disabled without that guarantee.
+Keep the principal and OAuth token private. Only an approved storage lease goes to the caller.
+
+Use a 15-second revocation bound for the disposable provider profile, including propagation and storage expiry.
+Limit the advertised lifetime to 12 seconds. Recheck the Huron grant after the remote call.
+Do not enable another provider without operator approval and evidence for its complete revocation interval.
+See the [tool procedure](deploy/polaris/README.md#direct-tool-access).
 
 ## 4. Architecture
 
@@ -1213,7 +1228,23 @@ New test files named below are deliverables. Run their commands after adding the
   Handle disabled vending, empty credentials and failures without fallback to a broader principal.
 - Verification: Add and run `uv run pytest tests/integration/test_polaris_access.py`. Record timings without credentials.
   Include both existing and fresh sessions, wrong scopes and revoked grants.
-- Status: pending
+- Status: complete
+- Verification (2026-12-19, working tree from `4c53dcf4` on `develop`).
+  - The new broker import first failed. Direct role changes now block existing sessions and new requests.
+    An independent review found that a waiting provisioner could block the catalog owner's revocation.
+    PostgreSQL reproduced the deadlock. Taking the catalog lock first let the owner revoke access before dispatch.
+  - A user and a workload used separate exact registration grants. The writer committed an Iceberg property through the native REST interface.
+    Icechunk 2.2.2 and Zarr 3.4.0 wrote and read a snapshot with scoped storage credentials.
+    Readers could not write. Neither principal could access adjacent targets.
+    After each replacement, old and fresh sessions received 403 at the original refresh path.
+    Tests covered the original prefix and a new prefix, disabled vending, empty credentials and upstream failures.
+  - The three direct access checks passed on the M14 companion images with RustFS `df6c9c7205c6`.
+    The broker denied renewal and fresh issue in 0.022 seconds. Storage denied Icechunk after 10.661 seconds and Iceberg after 11.724 seconds.
+    Both times include the Huron grant change. Fresh authorized reads still succeeded.
+    The 15-second bound applies only to this isolated provider and its 12-second lease policy.
+  - PostgreSQL 18.7 with pgvector 1.0.0 and Valkey 8.1.13 passed 218 contract and 50 integration tests.
+    The gate passed 1,467 tests at 98.45% line coverage. All changed source files had full line coverage.
+    Compose, deployment, documentation, link and whitespace checks passed. No optional feature was skipped in the selected suites.
 
 #### M15.2 Expose the hierarchy in the CLI and web
 
@@ -2329,7 +2360,7 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | M13.3 and M14.2 | Descriptive schemas and metadata visibility | [Local descriptive records](#amendment-2026-12-19--local-descriptive-records) use explicit profiles. Require separate proof for native reads. |
 | M14.1 | Realm and database topology | [Isolated companion services](#amendment-2026-12-19--isolated-companion-services) use one realm and database with separate schema owners and runtimes. |
 | M14.3 | Provisioning authority | [Restricted hierarchy requests](#amendment-2026-12-19--restricted-hierarchy-requests) require an exclusive parent and explicit approval. Keep initialization and writes with tools. |
-| M15.1 | Direct identities and revocation delay | Specify the identity mapping, read and write privileges, and maximum time from Huron revocation to loss of storage access. Measure the whole path. |
+| M15.1 | Direct identities and revocation delay | [Direct tool identities](#amendment-2026-12-19--direct-tool-identities) use an exclusive role and a measured provider limit. |
 | M15.2 | Display terminology | Decide whether to display “File Collections” to users. Keep current labels and identifiers until then. |
 
 ### What the trials established

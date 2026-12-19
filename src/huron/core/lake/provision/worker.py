@@ -67,8 +67,8 @@ class ProvisionWorker:
             catalog = await tx.catalogs.get(cat_id)
             if catalog is None:
                 return None
-            await protect(tx, catalog.organization_id, cat_id)
             await tx.lock_catalog(cat_id)
+            await protect(tx, catalog.organization_id, cat_id)
             row = await tx.provision.get(request_id)
             if row is None or row != previous or not self._remote.approves(row):
                 return None
