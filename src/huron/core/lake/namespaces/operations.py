@@ -9,7 +9,7 @@ from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.browse import CatalogBrowse
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
-from huron.core.lake.lookups import find_catalog, find_namespace
+from huron.core.lake.lookups import find_catalog, find_namespace, locked_catalog, locked_namespace
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
 from huron.core.lake.namespaces.models import Namespace, NamespaceView
 from huron.core.lake.storage.operations import check_storage, reserve
@@ -47,9 +47,14 @@ class Namespaces:
         path = f"{parent}.{name}" if parent else name
         parse_identifier(f"{catalog}.{path}")
         async with self._uow.transaction() as tx:
-            found = await self._catalog(tx, actor, catalog, Privilege.NAMESPACE_CREATE)
-            await tx.lock_catalog(found.id)
-            parent_id = (await find_namespace(tx, found, parent)).id if parent else None
+            if parent:
+                found, folder = await locked_namespace(
+                    tx, actor, catalog, parent, Privilege.NAMESPACE_CREATE
+                )
+                parent_id = folder.id
+            else:
+                found = await locked_catalog(tx, actor, catalog, Privilege.NAMESPACE_CREATE)
+                parent_id = None
             namespace = Namespace(
                 id=new_id(),
                 catalog_id=found.id,
@@ -102,9 +107,9 @@ class Namespaces:
     ) -> NamespaceView:
         """Allow or forbid collections; forbidding needs the namespace to hold none."""
         async with self._uow.transaction() as tx:
-            found = await self._catalog(tx, actor, catalog, Privilege.NAMESPACE_CONFIGURE)
-            await tx.lock_catalog(found.id)
-            namespace = await find_namespace(tx, found, path)
+            found, namespace = await locked_namespace(
+                tx, actor, catalog, path, Privilege.NAMESPACE_CONFIGURE, tagged=expected is not None
+            )
             if expected is not None:
                 view = await _view(tx, actor, found, namespace)
                 if view.fingerprint() != expected:
@@ -135,9 +140,9 @@ class Namespaces:
     async def delete(self, actor: Actor, catalog: str, path: str) -> None:
         """Delete a namespace with no child namespaces and no collections (drafts included)."""
         async with self._uow.transaction() as tx:
-            found = await self._catalog(tx, actor, catalog, Privilege.NAMESPACE_DELETE)
-            await tx.lock_catalog(found.id)
-            namespace = await find_namespace(tx, found, path)
+            found, namespace = await locked_namespace(
+                tx, actor, catalog, path, Privilege.NAMESPACE_DELETE
+            )
             namespaces, collections = await tx.namespaces.child_counts(namespace.id)
             if namespaces or collections:
                 raise NamespaceNotEmpty(
@@ -147,14 +152,6 @@ class Namespaces:
             await check_storage(tx, namespace.id, deleting=True)
             await tx.namespaces.delete(namespace.id)
             await self._audit(tx, actor, Action.NAMESPACE_DELETE, found, namespace)
-
-    async def _catalog(
-        self, tx: Transaction, actor: Actor, name: str, privilege: Privilege
-    ) -> Catalog:
-        authz = Authorizer(tx.grants)
-        found = await find_catalog(tx, authz, actor, name)
-        await authz.require(actor, privilege, Scope.catalog(found.id))
-        return found
 
     async def _audit(
         self,

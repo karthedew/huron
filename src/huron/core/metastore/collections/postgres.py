@@ -9,6 +9,7 @@ from huron.core.lake.listing import ListOrder, Position
 from huron.core.lake.schemas.models import SchemaRef
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
+from huron.pkg.errors import Conflict, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -36,7 +37,7 @@ class PostgresCollections:
     async def insert(self, collection: Collection) -> None:
         """Store a collection."""
         c = collection
-        await unique(
+        status = await unique(
             lambda: self._db.execute(
                 f"insert into huron.collections ({_COLUMNS}) values"
                 " ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)",
@@ -58,6 +59,8 @@ class PostgresCollections:
             ),
             c.name,
         )
+        if status != "INSERT 0 1":
+            raise Conflict("could not create the collection")
 
     async def get(self, collection_id: uuid.UUID) -> Collection | None:
         """The collection with ``collection_id``."""
@@ -86,7 +89,7 @@ class PostgresCollections:
     async def update(self, collection: Collection) -> None:
         """Replace the stored row."""
         c = collection
-        await self._db.execute(
+        status = await self._db.execute(
             "update huron.collections set state = $2, version = $3, metadata = $4,"
             " schema_override = $5, updated_at = $6, activated_at = $7"
             ", schema_id = $8 where id = $1",
@@ -99,10 +102,16 @@ class PostgresCollections:
             c.activated_at,
             c.schema_id,
         )
+        if status != "UPDATE 1":
+            raise NotFound("collection not found")
 
     async def delete(self, collection_id: uuid.UUID) -> None:
         """Remove a collection record."""
-        await self._db.execute("delete from huron.collections where id = $1", collection_id)
+        status = await self._db.execute(
+            "delete from huron.collections where id = $1", collection_id
+        )
+        if status != "DELETE 1":
+            raise NotFound("collection not found")
 
     async def list_in_namespace(
         self,

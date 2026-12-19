@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import NameTaken
+from huron.pkg.errors import NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -26,7 +27,9 @@ class MemoryOrganizations:
 
     async def insert(self, organization: Organization) -> None:
         """Store a new organization."""
-        if any(o.name == organization.name for o in self._state.organizations.values()):
+        if organization.id in self._state.organizations or any(
+            o.name == organization.name for o in self._state.organizations.values()
+        ):
             raise NameTaken(
                 f"organization {organization.name!r} exists", {"name": organization.name}
             )
@@ -35,13 +38,14 @@ class MemoryOrganizations:
     async def update(self, organization: Organization) -> None:
         """Replace the display name, description and version of a stored organization."""
         stored = self._state.organizations.get(organization.id)
-        if stored is not None:
-            self._state.organizations[organization.id] = replace(
-                stored,
-                display_name=organization.display_name,
-                description=organization.description,
-                version=organization.version,
-            )
+        if stored is None:
+            raise NotFound("organization not found")
+        self._state.organizations[organization.id] = replace(
+            stored,
+            display_name=organization.display_name,
+            description=organization.description,
+            version=organization.version,
+        )
 
     async def get(self, organization_id: uuid.UUID) -> Organization | None:
         """The organization with ``organization_id``."""
@@ -63,7 +67,8 @@ class MemoryOrganizations:
 
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
-        self._state.organizations.pop(organization_id, None)
+        if self._state.organizations.pop(organization_id, None) is None:
+            raise NotFound("organization not found")
 
     async def visible_catalog_counts(
         self, ids: Collection[uuid.UUID], visible: Visibility

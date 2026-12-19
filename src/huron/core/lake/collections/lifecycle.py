@@ -26,9 +26,9 @@ from huron.core.lake.lookups import (
     check_version,
     collection_view,
     cursor_value,
-    find_catalog,
     find_collection,
     find_namespace,
+    locked_namespace,
     page_of,
 )
 from huron.core.lake.storage.operations import check_storage, reserve
@@ -76,12 +76,9 @@ class Collections:
         parse_identifier(identifier)
         document = check_metadata({} if metadata is None else metadata)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            found = await find_catalog(tx, authz, actor, catalog)
-            await authz.require(actor, Privilege.COLLECTION_CREATE, Scope.catalog(found.id))
-            await tx.lock_catalog(found.id)
-            found = await find_catalog(tx, authz, actor, catalog)
-            parent = await find_namespace(tx, found, namespace)
+            found, parent = await locked_namespace(
+                tx, actor, catalog, namespace, Privilege.COLLECTION_CREATE
+            )
             await self._check_pin(tx, found, schema_id, None)
             if not parent.collections_allowed:
                 raise CollectionsNotAllowed(

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from huron.core.lake.catalogs.models import CatalogView
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
+from huron.pkg.errors import NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -27,7 +28,9 @@ class MemoryCatalogs:
 
     async def insert(self, catalog: Catalog) -> None:
         """Store a new catalog."""
-        if any(c.name == catalog.name for c in self._state.catalogs.values()):
+        if catalog.id in self._state.catalogs or any(
+            c.name == catalog.name for c in self._state.catalogs.values()
+        ):
             raise NameTaken(f"catalog {catalog.name!r} exists", {"name": catalog.name})
         self._state.catalogs[catalog.id] = catalog
 
@@ -58,11 +61,14 @@ class MemoryCatalogs:
 
     async def update(self, catalog: Catalog) -> None:
         """Replace the stored row."""
+        if catalog.id not in self._state.catalogs:
+            raise NotFound("catalog not found")
         self._state.catalogs[catalog.id] = catalog
 
     async def delete(self, catalog_id: uuid.UUID) -> None:
         """Remove a catalog."""
-        self._state.catalogs.pop(catalog_id, None)
+        if self._state.catalogs.pop(catalog_id, None) is None:
+            raise NotFound("catalog not found")
 
     async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
         """Attach the owner, exact schema reference, namespace count and storage flag in order."""

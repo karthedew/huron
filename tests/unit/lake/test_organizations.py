@@ -7,7 +7,7 @@ from huron.core.lake.errors import NameTaken
 from huron.core.lake.lookups import visible_organization_id
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.security.rbac import Authorizer, GrantInvalid, Role
-from huron.pkg.errors import Forbidden, NotFound
+from huron.pkg.errors import Forbidden, Invalid, NotFound
 from huron.pkg.paging import InvalidCursor
 from huron.schema.naming import NamingError
 from tests.support.lake import (
@@ -40,6 +40,18 @@ async def test_platform_admin_creates_and_lists_organizations(world: World) -> N
 async def test_only_platform_admins_create_organizations(world: World) -> None:
     with pytest.raises(Forbidden):
         await world.lake.organizations.create(ORG_ADMIN, "helio")
+
+
+async def test_organization_edit_requires_a_change_to_advance_the_revision(world: World) -> None:
+    organizations = world.lake.organizations
+    before = await organizations.create(PLATFORM_ADMIN, "helio")
+    tag = before.fingerprint()
+    for display_name in (None, "   "):
+        with pytest.raises(Invalid):
+            await organizations.update(PLATFORM_ADMIN, "helio", tag, display_name, None)
+    assert await organizations.update(PLATFORM_ADMIN, "helio", tag, "helio", None) == before
+    assert await organizations.get(PLATFORM_ADMIN, "helio") == before
+    assert all(entry.action != Action.ORGANIZATION_UPDATE for entry in world.store.state.audit)
 
 
 async def test_names_are_checked_and_unique(world: World) -> None:

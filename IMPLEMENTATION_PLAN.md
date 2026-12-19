@@ -1,6 +1,6 @@
 # Huron implementation plan
 
-**Continue with [M12.1](#m121-protect-original-identities-and-revisions) on `develop`.** This is an existing application.
+**Continue with [M12.2](#m122-order-grant-changes-and-protected-mutations) on `develop`.** This is an existing application.
 The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
 The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
 
@@ -779,7 +779,25 @@ New test files named below are deliverables. Run their commands after adding the
   Two valid assignments advance versions from 1 to 2 to 3. Each audit event names the actual prior schema.
 - Verification: Extend and run `uv run pytest tests/contract/test_postgres_races.py tests/unit/api/test_catalog_edits.py tests/integration/test_api_postgres.py`.
   Check stale previews and successful controls.
-- Status: pending
+- Status: complete
+- Execution on 2026-12-18 used the working tree on `develop` at `d63d6582`, Linux, Python 3.12.4 and disposable PostgreSQL 18.6 containers.
+  - Before the fix, an untagged assignment and preview returned 200 on a replacement catalog.
+    A waiting organization delete could remove a new organization. Namespace edits and child creation could follow a reused path.
+  - The operations now check the original IDs, parents and current permissions after the lock.
+    The stores reject missing rows and duplicate IDs. PostgreSQL also rejects an insert that writes no row.
+  - The 47 verification tests passed. API requests paused before the catalog lock while another client deleted and recreated the catalog.
+    An old tag gave 412 on visible replacements. Hidden replacements and untagged attempts gave 404.
+    The replacement, grants, version, tag and audit log stayed unchanged.
+  - Independent PostgreSQL connections observed the waits in `pg_locks`.
+    Two assignments advanced the version from 1 to 2 to 3 and logged the correct previous schemas.
+    A waiting collection creation used the current policy of its original parent.
+  - `make test-contract` passed 89 tests. `make test-integration` passed all 17.
+    The optional semantic search test skipped because the PostgreSQL image lacks `pgvector`.
+  - `make gate` passed 1,100 tests with 97.53% coverage overall and 100% on all 17 changed source files.
+    Both radon checks were silent. The schema comparison, downgrade, documentation, writing and whitespace checks passed.
+  - M12.2 covers ordering the final permission check and commit against grant changes.
+- Independent review on 2026-12-18 confirmed the replacement and audit tests, the gate results and full coverage of the changed source files.
+  The reviewer also simulated lost visibility and reduced privileges during lock waits in memory.
 
 #### M12.2 Order grant changes and protected mutations
 

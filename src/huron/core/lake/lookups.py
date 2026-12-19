@@ -6,7 +6,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from huron.core.lake.errors import VersionConflict
-from huron.core.security.rbac import Privilege, Scope
+from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import NotFound
 from huron.pkg.paging import CursorValue, Page, decode_cursor, encode_cursor
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from huron.core.lake.namespaces.models import Namespace
     from huron.core.lake.organizations.models import Organization
     from huron.core.lake.transaction import Transaction
-    from huron.core.security.rbac import Actor, Authorizer
+    from huron.core.security.rbac import Actor
 
 __all__ = [
     "check_version",
@@ -29,6 +29,9 @@ __all__ = [
     "find_collection",
     "find_namespace",
     "find_organization",
+    "locked_catalog",
+    "locked_namespace",
+    "locked_organization",
     "page_of",
     "visible_organization_id",
 ]
@@ -69,6 +72,64 @@ async def find_namespace(tx: Transaction, catalog: Catalog, path: str) -> Namesp
             f"namespace {catalog.name}.{path} not found", {"namespace": f"{catalog.name}.{path}"}
         )
     return namespace
+
+
+async def locked_organization(
+    tx: Transaction, actor: Actor, name: str, *, tagged: bool = False
+) -> tuple[Organization, Authorizer]:
+    """Return the original organization and a fresh authorizer under the bootstrap lock."""
+    original = await find_organization(tx, Authorizer(tx.grants), actor, name)
+    await tx.lock_bootstrap()
+    authz = Authorizer(tx.grants)
+    current = await find_organization(tx, authz, actor, name)
+    if current.id != original.id:
+        if tagged:
+            raise VersionConflict(current.version)
+        raise NotFound(f"organization {name!r} not found", {"organization": name})
+    return current, authz
+
+
+async def locked_catalog(
+    tx: Transaction, actor: Actor, name: str, privilege: Privilege, *, tagged: bool = False
+) -> Catalog:
+    """Lock the original catalog and authorize the operation against its current state."""
+    original = await find_catalog(tx, Authorizer(tx.grants), actor, name)
+    current, authz = await _lock_and_read(tx, actor, original)
+    if current.id != original.id or current.organization_id != original.organization_id:
+        if tagged:
+            raise VersionConflict(current.version)
+        raise NotFound(f"catalog {name!r} not found", {"catalog": name})
+    await authz.require(actor, privilege, Scope.catalog(current.id))
+    return current
+
+
+async def locked_namespace(
+    tx: Transaction,
+    actor: Actor,
+    name: str,
+    path: str,
+    privilege: Privilege,
+    *,
+    tagged: bool = False,
+) -> tuple[Catalog, Namespace]:
+    """Keep the original namespace and parent IDs across the catalog lock."""
+    authz = Authorizer(tx.grants)
+    original = await find_catalog(tx, authz, actor, name)
+    await authz.require(actor, privilege, Scope.catalog(original.id))
+    before = await find_namespace(tx, original, path)
+    catalog, fresh = await _lock_and_read(tx, actor, original)
+    current = await find_namespace(tx, catalog, path)
+    if (
+        catalog.id != original.id
+        or catalog.organization_id != original.organization_id
+        or current.id != before.id
+        or current.parent_id != before.parent_id
+    ):
+        if tagged:
+            raise VersionConflict(current.version)
+        raise NotFound(f"namespace {name}.{path} not found", {"namespace": f"{name}.{path}"})
+    await fresh.require(actor, privilege, Scope.catalog(catalog.id))
+    return catalog, current
 
 
 async def find_collection(
@@ -126,6 +187,14 @@ def page_of[T](rows: Sequence[T], limit: int, key: Callable[[T], CursorValue]) -
         return Page(tuple(rows), None)
     items = tuple(rows[:limit])
     return Page(items, encode_cursor([key(items[-1])]))
+
+
+async def _lock_and_read(
+    tx: Transaction, actor: Actor, original: Catalog
+) -> tuple[Catalog, Authorizer]:
+    await tx.lock_catalog(original.id)
+    authz = Authorizer(tx.grants)
+    return await find_catalog(tx, authz, actor, original.name), authz
 
 
 async def _load_collection(

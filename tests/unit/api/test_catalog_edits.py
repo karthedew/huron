@@ -7,6 +7,28 @@ from tests.support.api import Service
 URL = "/api/v1/catalogs/heliophysics"
 
 
+async def test_schema_preview_rejects_a_stale_catalog_tag_without_recording_a_change(
+    seeded_api: Service,
+) -> None:
+    client = seeded_api.client
+    admin = await seeded_api.headers("carol")
+    before = await client.get(URL, headers=admin)
+    stale = {**admin, "If-Match": before.headers["etag"]}
+    edited = await client.patch(URL, headers=stale, json={"description": "Reviewed"})
+    assert edited.status_code == 200
+    log = await client.get(URL + "/log", headers=admin)
+    body = {"schema_id": before.json()["schema"]["id"]}
+    url = URL + "/schema?preview=true"
+    denied = await client.put(url, headers=stale, json=body)
+    assert denied.status_code == 412
+    current = {**admin, "If-Match": edited.headers["etag"]}
+    preview = await client.put(url, headers=current, json=body)
+    assert preview.status_code == 200
+    assert preview.json()["assigned"]["version"] == edited.json()["version"] + 1
+    assert (await client.get(URL, headers=admin)).headers["etag"] == edited.headers["etag"]
+    assert (await client.get(URL + "/log", headers=admin)).json() == log.json()
+
+
 async def test_catalog_edits_preserve_identity_and_reject_an_old_revision(
     seeded_api: Service,
 ) -> None:
@@ -14,6 +36,12 @@ async def test_catalog_edits_preserve_identity_and_reject_an_old_revision(
     admin = await seeded_api.headers("carol")
     before = await client.get(URL, headers=admin)
     tagged = {**admin, "If-Match": before.headers["etag"]}
+    unchanged = await client.patch(
+        URL, headers=tagged, json={"display_name": before.json()["display_name"]}
+    )
+    assert unchanged.status_code == 200
+    assert unchanged.json() == before.json()
+    assert unchanged.headers["etag"] == before.headers["etag"]
     renamed = await client.patch(URL, headers=tagged, json={"display_name": "Observations"})
     assert renamed.status_code == 200
     assert renamed.json() == {

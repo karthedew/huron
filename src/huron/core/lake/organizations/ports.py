@@ -18,11 +18,17 @@ class OrganizationStore(Protocol):
     """Reads and writes organizations."""
 
     async def insert(self, organization: Organization) -> None:
-        """Store a new organization; raises ``NameTaken`` for a used name."""
+        """Insert one organization. Raise ``NameTaken`` for a duplicate ID or name.
+
+        Raise ``Conflict`` if the store skips the insert.
+        """
         ...
 
     async def update(self, organization: Organization) -> None:
-        """Replace the display name, description and version of a stored organization."""
+        """Replace the display name, description and version of one organization.
+
+        Raise ``NotFound`` if the original ID no longer exists.
+        """
         ...
 
     async def get(self, organization_id: uuid.UUID) -> Organization | None:
@@ -40,7 +46,7 @@ class OrganizationStore(Protocol):
         ...
 
     async def delete(self, organization_id: uuid.UUID) -> None:
-        """Remove an organization."""
+        """Delete one organization. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def visible_catalog_counts(

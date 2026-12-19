@@ -5,10 +5,36 @@ import uuid
 import pytest
 
 from huron.core.metastore.postgres import PostgresStore, lock_key
-from huron.pkg.errors import Unavailable
+from huron.pkg.errors import Conflict, Unavailable
 from huron.pkg.metrics import Metrics
+from tests.support.catalog import catalog, collection, namespace, organization, tree
 
 pytestmark = pytest.mark.contract
+
+
+@pytest.mark.parametrize("table", ["organizations", "catalogs", "namespaces", "collections"])
+async def test_insert_rejects_a_write_suppressed_by_a_trigger(
+    uow: PostgresStore, table: str
+) -> None:
+    """An insert that creates no row must abort the transaction."""
+    org, cat, ns = await tree(uow)
+    with pytest.raises(Conflict):
+        async with uow.transaction() as tx:
+            await tx.connection.execute(
+                "create function huron.skip_insert() returns trigger language plpgsql"
+                " as $$ begin return null; end $$;"
+                f" create trigger skip_insert before insert on huron.{table}"
+                " for each row execute function huron.skip_insert()"
+            )
+            if table == "organizations":
+                await tx.organizations.insert(organization("other"))
+            elif table == "catalogs":
+                await tx.catalogs.insert(catalog(org, cat.schema_id, "other"))
+            elif table == "namespaces":
+                await tx.namespaces.insert(namespace(cat, "other"))
+            else:
+                await tx.collections.insert(collection(cat, ns, "other"))
+            pytest.fail("The store reported success without inserting a record.")
 
 
 async def test_ping_reflects_the_pool(database_url: str) -> None:

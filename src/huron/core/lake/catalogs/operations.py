@@ -12,7 +12,12 @@ from huron.core.lake.catalogs.errors import CatalogNotEmpty
 from huron.core.lake.catalogs.models import Catalog, CatalogView
 from huron.core.lake.errors import VersionConflict
 from huron.core.lake.listing import ListOrder
-from huron.core.lake.lookups import find_catalog, find_organization
+from huron.core.lake.lookups import (
+    find_catalog,
+    find_organization,
+    locked_catalog,
+    locked_organization,
+)
 from huron.core.lake.storage.operations import check_storage, reserve
 from huron.core.security.rbac import Authorizer, Privilege, Scope
 from huron.pkg.errors import Invalid
@@ -59,9 +64,7 @@ class Catalogs:
         """Create a catalog in an organization; needs ``CATALOG_CREATE`` on it."""
         check_segment(name)
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            await tx.lock_bootstrap()
-            owner = await find_organization(tx, authz, actor, organization)
+            owner, authz = await locked_organization(tx, actor, organization)
             await authz.require(actor, Privilege.CATALOG_CREATE, Scope.organization(owner.id))
             schema = await self._resolver.for_assignment(tx.schemas, owner.id, schema_id)
             catalog = Catalog(
@@ -130,14 +133,9 @@ class Catalogs:
         if display_name is not None and not display_name.strip():
             raise Invalid("the display name cannot be blank")
         async with self._uow.transaction() as tx:
-            locked = await self._readable(tx, actor, name)
-            await tx.lock_catalog(locked.id)
-            current = await self._readable(tx, actor, name)
-            await Authorizer(tx.grants).require(
-                actor, Privilege.CATALOG_UPDATE, Scope.catalog(current.id)
-            )
+            current = await locked_catalog(tx, actor, name, Privilege.CATALOG_UPDATE, tagged=True)
             view = await _view(tx, current)
-            if locked.id != current.id or view.fingerprint() != expected:
+            if view.fingerprint() != expected:
                 raise VersionConflict(current.version)
             candidate = replace(
                 current,
@@ -151,10 +149,7 @@ class Catalogs:
     async def delete(self, actor: Actor, name: str) -> None:
         """Delete a catalog without namespaces; needs ``CATALOG_DELETE``."""
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            catalog = await find_catalog(tx, authz, actor, name)
-            await authz.require(actor, Privilege.CATALOG_DELETE, Scope.catalog(catalog.id))
-            await tx.lock_catalog(catalog.id)
+            catalog = await locked_catalog(tx, actor, name, Privilege.CATALOG_DELETE)
             count = await tx.catalogs.namespace_count(catalog.id)
             if count:
                 raise CatalogNotEmpty(
@@ -184,12 +179,9 @@ class Catalogs:
     ) -> tuple[CatalogView, RecomputeResult]:
         """Assign a registry entry to the catalog and re-validate its collections."""
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            catalog = await find_catalog(tx, authz, actor, name)
-            await tx.lock_catalog(catalog.id)
-            authz = Authorizer(tx.grants)
-            catalog = await find_catalog(tx, authz, actor, name)
-            await authz.require(actor, Privilege.SCHEMA_ASSIGN, Scope.catalog(catalog.id))
+            catalog = await locked_catalog(
+                tx, actor, name, Privilege.SCHEMA_ASSIGN, tagged=expected is not None
+            )
             if expected is not None and (await _view(tx, catalog)).fingerprint() != expected:
                 raise VersionConflict(catalog.version)
             schema = await self._resolver.for_assignment(

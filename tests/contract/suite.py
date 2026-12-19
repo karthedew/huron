@@ -23,7 +23,7 @@ from huron.core.lake.transaction import UnitOfWork
 from huron.core.security.broker.keys import generate_key
 from huron.core.security.rbac import PLATFORM, Actor, Role, Scope, Visibility
 from huron.pkg.canonical import canonical_bytes
-from huron.pkg.errors import Conflict, Invalid
+from huron.pkg.errors import Conflict, Invalid, NotFound
 from huron.pkg.identifiers import new_id
 from huron.pkg.paging import InvalidCursor
 from tests.support.catalog import catalog, collection, namespace, organization, schema, tree
@@ -145,7 +145,8 @@ async def test_organizations(uow: UnitOfWork) -> None:
     changed = replace(a, name="ignored", display_name="Alpha!", description="new", version=2)
     async with uow.transaction() as tx:
         await tx.organizations.update(changed)
-        await tx.organizations.update(organization("ghost"))
+        with pytest.raises(NotFound):
+            await tx.organizations.update(organization("ghost"))
     async with uow.transaction() as tx:
         assert await tx.organizations.get(a.id) == replace(
             a, display_name="Alpha!", description="new", version=2
@@ -193,6 +194,72 @@ async def test_catalogs(uow: UnitOfWork) -> None:
     async with uow.transaction() as tx:
         await tx.catalogs.delete(geo.id)
         assert await tx.catalogs.get(geo.id) is None
+
+
+async def test_insert_cannot_reuse_an_id_under_a_different_name(uow: UnitOfWork) -> None:
+    """The primary key protects a record even if the new name is free."""
+    org, cat, ns = await tree(uow)
+    record = collection(cat, ns, "run")
+    async with uow.transaction() as tx:
+        await tx.collections.insert(record)
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.organizations.insert(replace(organization("other"), id=org.id))
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.catalogs.insert(replace(catalog(org, cat.schema_id, "other"), id=cat.id))
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.namespaces.insert(replace(namespace(cat, "other"), id=ns.id))
+    with pytest.raises(NameTaken):
+        async with uow.transaction() as tx:
+            await tx.collections.insert(replace(collection(cat, ns, "other"), id=record.id))
+
+
+async def test_mutations_require_the_original_record(uow: UnitOfWork) -> None:
+    """Neither edits nor deletes may succeed after another record takes the name."""
+    org, cat, ns = await tree(uow)
+    record = collection(cat, ns, "run")
+    async with uow.transaction() as tx:
+        await tx.collections.insert(record)
+        await tx.collections.delete(record.id)
+        await tx.namespaces.delete(ns.id)
+        await tx.catalogs.delete(cat.id)
+        await tx.organizations.delete(org.id)
+        owner = organization(org.name)
+        other = catalog(owner, cat.schema_id)
+        parent = namespace(other, ns.path)
+        replacement = collection(other, parent, record.name)
+        await tx.organizations.insert(owner)
+        await tx.catalogs.insert(other)
+        await tx.namespaces.insert(parent)
+        await tx.collections.insert(replacement)
+    async with uow.transaction() as tx:
+        with pytest.raises(NotFound):
+            await tx.organizations.update(replace(org, version=2))
+        with pytest.raises(NotFound):
+            await tx.organizations.delete(org.id)
+        with pytest.raises(NotFound):
+            await tx.catalogs.update(replace(cat, version=2))
+        with pytest.raises(NotFound):
+            await tx.catalogs.delete(cat.id)
+        with pytest.raises(NotFound):
+            await tx.namespaces.update(replace(ns, version=2))
+        with pytest.raises(NotFound):
+            await tx.namespaces.delete(ns.id)
+        with pytest.raises(NotFound):
+            await tx.collections.update(replace(record, version=2))
+        with pytest.raises(NotFound):
+            await tx.collections.delete(record.id)
+    async with uow.transaction() as tx:
+        assert await tx.organizations.get(org.id) is None
+        assert await tx.catalogs.get(cat.id) is None
+        assert await tx.namespaces.get(ns.id) is None
+        assert await tx.collections.get(record.id) is None
+        assert await tx.organizations.get_by_name(org.name) == owner
+        assert await tx.catalogs.get_by_name(cat.name) == other
+        assert await tx.namespaces.get_by_path(other.id, ns.path) == parent
+        assert await tx.collections.get_by_identifier(record.identifier) == replacement
 
 
 async def test_namespaces(uow: UnitOfWork) -> None:

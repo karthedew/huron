@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.organizations.models import Organization
 from huron.core.metastore.rows import Db, unique
+from huron.pkg.errors import Conflict, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -27,7 +28,7 @@ class PostgresOrganizations:
     async def insert(self, organization: Organization) -> None:
         """Store a new organization."""
         o = organization
-        await unique(
+        status = await unique(
             lambda: self._db.execute(
                 f"insert into huron.organizations ({_COLUMNS}) values ($1, $2, $3, $4, $5, $6, $7)",
                 o.id,
@@ -40,10 +41,12 @@ class PostgresOrganizations:
             ),
             o.name,
         )
+        if status != "INSERT 0 1":
+            raise Conflict("could not create the organization")
 
     async def update(self, organization: Organization) -> None:
         """Replace the display name, description and version of a stored organization."""
-        await self._db.execute(
+        status = await self._db.execute(
             "update huron.organizations set display_name = $2, description = $3, version = $4"
             " where id = $1",
             organization.id,
@@ -51,6 +54,8 @@ class PostgresOrganizations:
             organization.description,
             organization.version,
         )
+        if status != "UPDATE 1":
+            raise NotFound("organization not found")
 
     async def get(self, organization_id: uuid.UUID) -> Organization | None:
         """The organization with ``organization_id``."""
@@ -82,7 +87,11 @@ class PostgresOrganizations:
 
     async def delete(self, organization_id: uuid.UUID) -> None:
         """Remove an organization."""
-        await self._db.execute("delete from huron.organizations where id = $1", organization_id)
+        status = await self._db.execute(
+            "delete from huron.organizations where id = $1", organization_id
+        )
+        if status != "DELETE 1":
+            raise NotFound("organization not found")
 
     async def visible_catalog_counts(
         self, ids: Collection[uuid.UUID], visible: Visibility

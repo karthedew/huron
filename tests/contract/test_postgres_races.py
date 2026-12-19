@@ -3,17 +3,20 @@
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
+from dataclasses import replace
 
 import pytest
 
+from huron.core.lake.audit import Action
 from huron.core.lake.bootstrap import Lake, bootstrap, build_lake
+from huron.core.lake.collections.errors import CollectionsNotAllowed
 from huron.core.lake.collections.models import State, Update
 from huron.core.lake.errors import NameTaken, VersionConflict
 from huron.core.lake.namespaces.errors import NamespaceNotEmpty
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.schemas.models import BASE_SCHEMA_NAME, SchemaEntry
 from huron.core.metastore.collections.postgres import PostgresCollections
-from huron.core.metastore.postgres import PostgresStore
+from huron.core.metastore.postgres import PostgresStore, PostgresTransaction
 from huron.pkg.errors import NotFound
 from huron.schema.validator import Validator
 from tests.support.clock import frozen
@@ -247,3 +250,163 @@ async def test_reused_name_cannot_receive_a_previous_catalog_edit(lake: Lake) ->
     with pytest.raises(VersionConflict):
         await lake.catalogs.update(ORG_ADMIN, "temporary", old.fingerprint(), "Obsolete", None)
     assert (await lake.catalogs.get(ORG_ADMIN, "temporary")) == new
+
+
+@pytest.mark.parametrize("action", ["assign", "preview", "tagged", "delete", "create_namespace"])
+async def test_waiting_writers_cannot_follow_a_reused_catalog_name(
+    lake: Lake, uow: PostgresStore, action: str
+) -> None:
+    before = await lake.catalogs.create(ORG_ADMIN, "helio", "temporary")
+    old = before.catalog
+    new = replace(old, id=uuid.uuid4())
+    async with uow.transaction() as tx:
+        await tx.lock_catalog(old.id)
+        pending: asyncio.Task[object]
+        if action == "delete":
+            pending = asyncio.create_task(lake.catalogs.delete(ORG_ADMIN, old.name))
+        elif action == "create_namespace":
+            pending = asyncio.create_task(lake.namespaces.create(ORG_ADMIN, old.name, "", "late"))
+        else:
+            pending = asyncio.create_task(
+                lake.catalogs.assign_schema(
+                    ORG_ADMIN,
+                    old.name,
+                    old.schema_id,
+                    preview=action == "preview",
+                    expected=before.fingerprint() if action == "tagged" else None,
+                )
+            )
+        await _wait_for_writers(tx)
+        await tx.catalogs.delete(old.id)
+        await tx.catalogs.insert(new)
+    with pytest.raises(VersionConflict if action == "tagged" else NotFound):
+        await pending
+    assert (await lake.catalogs.get(ORG_ADMIN, new.name)).catalog == new
+    async with uow.transaction() as tx:
+        assert (
+            await tx.connection.fetchval(
+                "select count(*) from huron.audit where catalog_id in ($1, $2)", old.id, new.id
+            )
+            == 1
+        )
+
+
+@pytest.mark.parametrize("action", ["create_catalog", "update", "delete"])
+async def test_waiting_writers_cannot_follow_a_reused_organization_name(
+    lake: Lake, uow: PostgresStore, action: str
+) -> None:
+    before = await lake.organizations.create(PLATFORM_ADMIN, "temporary")
+    owner = before.organization
+    replacement = replace(owner, id=uuid.uuid4())
+    async with uow.transaction() as tx:
+        await tx.lock_bootstrap()
+        pending: asyncio.Task[object]
+        if action == "delete":
+            pending = asyncio.create_task(lake.organizations.delete(PLATFORM_ADMIN, owner.name))
+        elif action == "update":
+            pending = asyncio.create_task(
+                lake.organizations.update(
+                    PLATFORM_ADMIN, owner.name, before.fingerprint(), "Late", None
+                )
+            )
+        else:
+            pending = asyncio.create_task(lake.catalogs.create(PLATFORM_ADMIN, owner.name, "late"))
+        await _wait_for_writers(tx)
+        await tx.organizations.delete(owner.id)
+        await tx.organizations.insert(replacement)
+    with pytest.raises(VersionConflict if action == "update" else NotFound):
+        await pending
+    assert await lake.organizations.get(PLATFORM_ADMIN, owner.name) == replace(
+        before, organization=replacement
+    )
+
+
+@pytest.mark.parametrize("action", ["configure", "tagged", "delete", "namespace", "collection"])
+async def test_a_replacement_namespace_cannot_receive_a_waiting_edit_or_child(
+    lake: Lake, uow: PostgresStore, action: str
+) -> None:
+    name, path = "heliophysics", "solar-wind"
+    before = await lake.namespaces.get(CATALOG_ADMIN, name, path)
+    audit = await lake.audit.for_catalog(CATALOG_ADMIN, name)
+    replacement = replace(before.namespace, id=uuid.uuid4())
+    async with uow.transaction() as tx:
+        await tx.lock_catalog(before.namespace.catalog_id)
+        pending: asyncio.Task[object]
+        if action == "collection":
+            pending = asyncio.create_task(lake.collections.create(CONTRIBUTOR, name, path, "late"))
+        elif action == "namespace":
+            pending = asyncio.create_task(lake.namespaces.create(CATALOG_ADMIN, name, path, "late"))
+        elif action == "delete":
+            pending = asyncio.create_task(lake.namespaces.delete(CATALOG_ADMIN, name, path))
+        else:
+            tag = before.fingerprint() if action == "tagged" else None
+            pending = asyncio.create_task(
+                lake.namespaces.configure(CATALOG_ADMIN, name, path, False, tag)
+            )
+        await _wait_for_writers(tx)
+        await tx.namespaces.delete(before.namespace.id)
+        await tx.namespaces.insert(replacement)
+    with pytest.raises(VersionConflict if action == "tagged" else NotFound):
+        await pending
+    assert await lake.namespaces.get(CATALOG_ADMIN, name, path) == replace(
+        before, namespace=replacement
+    )
+    assert await lake.audit.for_catalog(CATALOG_ADMIN, name) == audit
+
+
+async def test_waiting_collection_creation_uses_the_new_policy_of_the_original_parent(
+    lake: Lake, uow: PostgresStore
+) -> None:
+    name, path = "heliophysics", "solar-wind"
+    parent = (await lake.namespaces.get(CATALOG_ADMIN, name, path)).namespace
+    async with uow.transaction() as tx:
+        await tx.lock_catalog(parent.catalog_id)
+        pending = asyncio.create_task(lake.collections.create(CONTRIBUTOR, name, path, "late"))
+        await _wait_for_writers(tx)
+        await tx.namespaces.update(replace(parent, collections_allowed=False, version=2))
+    with pytest.raises(CollectionsNotAllowed):
+        await pending
+    assert (await lake.namespaces.get(CATALOG_ADMIN, name, path)).collection_count == 0
+
+
+async def test_two_waiting_assignments_chain_the_actual_prior_schemas(
+    lake: Lake, uow: PostgresStore
+) -> None:
+    name = "heliophysics"
+    before = (await lake.catalogs.get(CATALOG_ADMIN, name)).catalog
+    assert before.version == 1
+    first, second = [
+        await lake.schemas.publish(ORG_ADMIN, "helio", key, None, {"type": "object"})
+        for key in ("first", "second")
+    ]
+    async with uow.transaction() as tx:
+        await tx.lock_catalog(before.id)
+        pending = asyncio.create_task(lake.catalogs.assign_schema(CATALOG_ADMIN, name, first.id))
+        await _wait_for_writers(tx)
+        later = asyncio.create_task(lake.catalogs.assign_schema(CATALOG_ADMIN, name, second.id))
+        await _wait_for_writers(tx, 2)
+    (middle, _), (after, _) = await asyncio.gather(pending, later)
+    assert middle.catalog == replace(before, schema_id=first.id, version=2)
+    assert after.catalog == replace(before, schema_id=second.id, version=3)
+    assert await lake.catalogs.get(CATALOG_ADMIN, name) == after
+    entries = (await lake.audit.for_catalog(CATALOG_ADMIN, name)).items
+    assignments = [
+        event.detail for event in entries if event.action == Action.CATALOG_ASSIGN_SCHEMA
+    ]
+    assert [(item["previous"], item["schema_id"]) for item in assignments] == [
+        (str(first.id), str(second.id)),
+        (str(before.schema_id), str(first.id)),
+    ]
+
+
+async def _wait_for_writers(tx: PostgresTransaction, count: int = 1) -> None:
+    """Keep the lock until PostgreSQL shows the expected contenders on this exact key."""
+    query = """
+        select count(*) from pg_locks held join pg_locks waiting
+        using (locktype, database, classid, objid, objsubid)
+        where held.pid = pg_backend_pid() and held.locktype = 'advisory'
+          and held.granted and not waiting.granted
+    """
+    async with asyncio.timeout(5):
+        while await tx.connection.fetchval(query) != count:
+            pass

@@ -19,7 +19,10 @@ class NamespaceStore(Protocol):
     """Reads and writes namespaces."""
 
     async def insert(self, namespace: Namespace) -> None:
-        """Store a namespace; raises ``NameTaken`` when a sibling uses the name."""
+        """Insert one namespace. Raise ``NameTaken`` for a duplicate ID or sibling name.
+
+        Raise ``Conflict`` if the store skips the insert.
+        """
         ...
 
     async def get(self, namespace_id: uuid.UUID) -> Namespace | None:
@@ -56,9 +59,9 @@ class NamespaceStore(Protocol):
         ...
 
     async def update(self, namespace: Namespace) -> None:
-        """Replace the stored row."""
+        """Update one namespace. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def delete(self, namespace_id: uuid.UUID) -> None:
-        """Remove a namespace."""
+        """Delete one namespace. Raise ``NotFound`` if the original ID no longer exists."""
         ...

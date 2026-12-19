@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
 from huron.core.lake.namespaces.models import NamespaceView
-from huron.pkg.errors import Invalid
+from huron.pkg.errors import Invalid, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -34,14 +34,7 @@ class MemoryNamespaces:
             parent = self._state.namespaces.get(parent_id)
             if parent is None or parent.catalog_id != namespace.catalog_id:
                 raise Invalid("the parent namespace must be in the same catalog")
-        taken = any(
-            n.catalog_id == namespace.catalog_id and n.path == namespace.path
-            for n in self._state.namespaces.values()
-        ) or any(
-            c.namespace_id == namespace.parent_id and c.name == namespace.name
-            for c in self._state.collections.values()
-        )
-        if taken:
+        if namespace.id in self._state.namespaces or self._name_taken(namespace):
             raise NameTaken(f"{namespace.path!r} is in use", {"name": namespace.name})
         self._state.namespaces[namespace.id] = namespace
 
@@ -114,8 +107,20 @@ class MemoryNamespaces:
 
     async def update(self, namespace: Namespace) -> None:
         """Replace the stored row."""
+        if namespace.id not in self._state.namespaces:
+            raise NotFound("namespace not found")
         self._state.namespaces[namespace.id] = namespace
 
     async def delete(self, namespace_id: uuid.UUID) -> None:
         """Remove a namespace."""
-        self._state.namespaces.pop(namespace_id, None)
+        if self._state.namespaces.pop(namespace_id, None) is None:
+            raise NotFound("namespace not found")
+
+    def _name_taken(self, namespace: Namespace) -> bool:
+        return any(
+            n.catalog_id == namespace.catalog_id and n.path == namespace.path
+            for n in self._state.namespaces.values()
+        ) or any(
+            c.namespace_id == namespace.parent_id and c.name == namespace.name
+            for c in self._state.collections.values()
+        )

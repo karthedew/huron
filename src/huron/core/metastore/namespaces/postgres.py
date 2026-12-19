@@ -8,6 +8,7 @@ from huron.core.lake.listing import ListOrder, Position
 from huron.core.lake.namespaces.models import Namespace, NamespaceView
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
+from huron.pkg.errors import Conflict, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -32,7 +33,7 @@ class PostgresNamespaces:
     async def insert(self, namespace: Namespace) -> None:
         """Store a namespace."""
         n = namespace
-        await unique(
+        status = await unique(
             lambda: self._db.execute(
                 f"insert into huron.namespaces ({_COLUMNS})"
                 " values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
@@ -48,6 +49,8 @@ class PostgresNamespaces:
             ),
             n.name,
         )
+        if status != "INSERT 0 1":
+            raise Conflict("could not create the namespace")
 
     async def get(self, namespace_id: uuid.UUID) -> Namespace | None:
         """The namespace with ``namespace_id``."""
@@ -131,13 +134,17 @@ class PostgresNamespaces:
 
     async def update(self, namespace: Namespace) -> None:
         """Replace the stored row."""
-        await self._db.execute(
+        status = await self._db.execute(
             "update huron.namespaces set collections_allowed = $2, version = $3 where id = $1",
             namespace.id,
             namespace.collections_allowed,
             namespace.version,
         )
+        if status != "UPDATE 1":
+            raise NotFound("namespace not found")
 
     async def delete(self, namespace_id: uuid.UUID) -> None:
         """Remove a namespace."""
-        await self._db.execute("delete from huron.namespaces where id = $1", namespace_id)
+        status = await self._db.execute("delete from huron.namespaces where id = $1", namespace_id)
+        if status != "DELETE 1":
+            raise NotFound("namespace not found")

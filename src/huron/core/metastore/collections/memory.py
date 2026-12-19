@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from huron.core.lake.collections.models import CollectionView
 from huron.core.lake.errors import NameTaken
 from huron.core.lake.listing import ListOrder, Position
-from huron.pkg.errors import Invalid
+from huron.pkg.errors import Invalid, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -60,7 +60,7 @@ class MemoryCollections:
             n.parent_id == collection.namespace_id and n.name == collection.name
             for n in self._state.namespaces.values()
         )
-        if taken:
+        if collection.id in self._state.collections or taken:
             raise NameTaken(f"{collection.identifier!r} is in use", {"name": collection.name})
         self._state.collections[collection.id] = _copy(collection)
 
@@ -82,11 +82,14 @@ class MemoryCollections:
 
     async def update(self, collection: Collection) -> None:
         """Replace the stored row."""
+        if collection.id not in self._state.collections:
+            raise NotFound("collection not found")
         self._state.collections[collection.id] = _copy(collection)
 
     async def delete(self, collection_id: uuid.UUID) -> None:
         """Remove a collection."""
-        self._state.collections.pop(collection_id, None)
+        if self._state.collections.pop(collection_id, None) is None:
+            raise NotFound("collection not found")
 
     async def list_in_namespace(
         self,

@@ -9,6 +9,7 @@ from huron.core.lake.listing import ListOrder, Position
 from huron.core.lake.schemas.models import SchemaRef
 from huron.core.metastore.rows import Db, unique
 from huron.core.metastore.sorting import ListingSql
+from huron.pkg.errors import Conflict, NotFound
 
 if TYPE_CHECKING:
     import uuid
@@ -32,7 +33,7 @@ class PostgresCatalogs:
     async def insert(self, catalog: Catalog) -> None:
         """Store a new catalog."""
         c = catalog
-        await unique(
+        status = await unique(
             lambda: self._db.execute(
                 f"insert into huron.catalogs ({_COLUMNS})"
                 " values ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
@@ -48,6 +49,8 @@ class PostgresCatalogs:
             ),
             c.name,
         )
+        if status != "INSERT 0 1":
+            raise Conflict("could not create the catalog")
 
     async def get(self, catalog_id: uuid.UUID) -> Catalog | None:
         """The catalog with ``catalog_id``."""
@@ -89,7 +92,7 @@ class PostgresCatalogs:
     async def update(self, catalog: Catalog) -> None:
         """Replace the stored row."""
         c = catalog
-        await self._db.execute(
+        status = await self._db.execute(
             "update huron.catalogs set display_name = $2, description = $3, schema_id = $4,"
             " version = $5 where id = $1",
             c.id,
@@ -98,10 +101,14 @@ class PostgresCatalogs:
             c.schema_id,
             c.version,
         )
+        if status != "UPDATE 1":
+            raise NotFound("catalog not found")
 
     async def delete(self, catalog_id: uuid.UUID) -> None:
         """Remove a catalog."""
-        await self._db.execute("delete from huron.catalogs where id = $1", catalog_id)
+        status = await self._db.execute("delete from huron.catalogs where id = $1", catalog_id)
+        if status != "DELETE 1":
+            raise NotFound("catalog not found")
 
     async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:
         """Attach the owner, exact schema reference, namespace count and storage flag in order."""

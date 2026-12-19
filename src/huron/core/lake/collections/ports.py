@@ -20,7 +20,10 @@ class CollectionStore(Protocol):
     """Reads and writes collections."""
 
     async def insert(self, collection: Collection) -> None:
-        """Store a collection; raises ``NameTaken`` when a sibling uses the name."""
+        """Insert one collection. Raise ``NameTaken`` for a duplicate ID or sibling name.
+
+        Raise ``Conflict`` if the store skips the insert.
+        """
         ...
 
     async def get(self, collection_id: uuid.UUID) -> Collection | None:
@@ -36,11 +39,11 @@ class CollectionStore(Protocol):
         ...
 
     async def update(self, collection: Collection) -> None:
-        """Replace the stored row."""
+        """Update one collection. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def delete(self, collection_id: uuid.UUID) -> None:
-        """Remove a collection."""
+        """Delete one collection. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def list_in_namespace(

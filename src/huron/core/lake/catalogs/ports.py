@@ -18,7 +18,10 @@ class CatalogStore(Protocol):
     """Reads and writes catalogs."""
 
     async def insert(self, catalog: Catalog) -> None:
-        """Store a new catalog; raises ``NameTaken`` for a used name."""
+        """Insert one catalog. Raise ``NameTaken`` for a duplicate ID or name.
+
+        Raise ``Conflict`` if the store skips the insert.
+        """
         ...
 
     async def get(self, catalog_id: uuid.UUID) -> Catalog | None:
@@ -45,11 +48,11 @@ class CatalogStore(Protocol):
         ...
 
     async def update(self, catalog: Catalog) -> None:
-        """Replace the stored row."""
+        """Update one catalog. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def delete(self, catalog_id: uuid.UUID) -> None:
-        """Remove a catalog."""
+        """Delete one catalog. Raise ``NotFound`` if the original ID no longer exists."""
         ...
 
     async def views(self, catalogs: Sequence[Catalog]) -> Sequence[CatalogView]:

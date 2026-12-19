@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from huron.core.lake.audit import Action, AuditWriter, ObjectType
 from huron.core.lake.errors import VersionConflict
-from huron.core.lake.lookups import cursor_value, find_organization, page_of
+from huron.core.lake.lookups import cursor_value, find_organization, locked_organization, page_of
 from huron.core.lake.organizations.declarations import UNMANAGED, Declarations
 from huron.core.lake.organizations.errors import OrganizationNotEmpty
 from huron.core.lake.organizations.models import Organization, OrganizationView
@@ -106,9 +106,7 @@ class Organizations:
         """Update the name and description of an undeclared organization."""
         _validate_changes(display_name, description)
         async with self._uow.transaction() as tx:
-            await tx.lock_bootstrap()
-            authz = Authorizer(tx.grants)
-            org = await find_organization(tx, authz, actor, name)
+            org, authz = await locked_organization(tx, actor, name, tagged=True)
             await authz.require(actor, Privilege.ORGANIZATION_UPDATE, Scope.organization(org.id))
             self._declarations.require_undeclared(
                 name, "Change the organization in the configuration"
@@ -141,9 +139,7 @@ class Organizations:
     async def delete(self, actor: Actor, name: str) -> None:
         """Delete an undeclared organization without catalogs; needs ``ORGANIZATION_DELETE``."""
         async with self._uow.transaction() as tx:
-            authz = Authorizer(tx.grants)
-            await tx.lock_bootstrap()
-            organization = await find_organization(tx, authz, actor, name)
+            organization, authz = await locked_organization(tx, actor, name)
             await authz.require(actor, Privilege.ORGANIZATION_DELETE, PLATFORM)
             self._declarations.require_undeclared(name, "Delete the declaration first")
             count = await tx.organizations.catalog_count(organization.id)
