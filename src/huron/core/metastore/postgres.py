@@ -169,8 +169,11 @@ class PostgresStore:
                 record_exception=False,
                 set_status_on_exception=False,
             ):
+                # A grant lookup after a lock wait must see the preceding commit,
+                # even when the database uses a stronger default isolation level.
                 async with connection.transaction(
-                    isolation="repeatable_read" if snapshot else None, readonly=snapshot
+                    isolation="repeatable_read" if snapshot else "read_committed",
+                    readonly=snapshot,
                 ):
                     yield PostgresTransaction(connection)
 

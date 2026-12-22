@@ -108,6 +108,12 @@ class BindingStore(Protocol):
         """Read the current local revision or return a new unlinked view."""
         ...
 
+    async def resolve(
+        self, deployment: str, realm: str, catalog: str, namespace: tuple[str, ...]
+    ) -> Binding | None:
+        """Return the single current claim for an exact native address, without its parent."""
+        ...
+
     async def save(self, binding: Binding, expected: int) -> None:
         """Advance the expected revision if the native target is available."""
         ...

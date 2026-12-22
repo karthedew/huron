@@ -36,6 +36,19 @@ class MemoryBindings:
             return row
         return Binding(catalog_id, namespace_id)
 
+    async def resolve(
+        self, deployment: str, realm: str, catalog: str, namespace: tuple[str, ...]
+    ) -> Binding | None:
+        """Match ordered components without parsing or joining them."""
+        address = deployment, realm, catalog, namespace
+        matches = [
+            row
+            for row in self._state.bindings.values()
+            if (target := row.target) is not None
+            and (target.deployment, target.realm, target.catalog, target.namespace) == address
+        ]
+        return matches[0] if len(matches) == 1 else None
+
     async def save(self, binding: Binding, expected: int) -> None:
         """Check local membership, revision and native uniqueness before writing."""
         _validate(binding, expected)
@@ -106,6 +119,25 @@ class PostgresBindings:
                 row["native_identity"],
             )
         return Binding(catalog_id, namespace_id, row["revision"], target)
+
+    async def resolve(
+        self, deployment: str, realm: str, catalog: str, namespace: tuple[str, ...]
+    ) -> Binding | None:
+        """Read the one claim under the unique native address constraint."""
+        rows = await self._db.fetch(
+            "select catalog_id, namespace_id, revision, native_identity"
+            " from huron.backend_bindings where deployment=$1 and realm=$2"
+            " and native_catalog=$3 and native_namespace=$4 limit 2",
+            deployment,
+            realm,
+            catalog,
+            namespace,
+        )
+        if len(rows) != 1:
+            return None
+        row = rows[0]
+        target = NativeTarget(deployment, realm, catalog, namespace, row["native_identity"])
+        return Binding(row["catalog_id"], row["namespace_id"], row["revision"], target)
 
     async def save(self, binding: Binding, expected: int) -> None:
         """A nonzero expected revision can only update an existing row."""

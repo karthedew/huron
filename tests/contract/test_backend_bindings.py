@@ -40,6 +40,30 @@ NATIVE = NativeTarget("local", "one", "mission", (), "9100000000000000001")
 NAMESPACE = replace(NATIVE, namespace=("a.b",), identity="child")
 
 
+async def test_reverse_lookup_requires_the_exact_current_native_address(
+    lake: Lake, binding_store: UnitOfWork
+) -> None:
+    await lake.catalogs.create(ADMIN, "earth", "north")
+    before = await lake.bindings.get(ADMIN, "north")
+    root = await lake.bindings.link(ADMIN, "north", before.fingerprint(), NATIVE)
+    await lake.namespaces.create(ADMIN, "north", "", "wind", True)
+    before = await lake.bindings.get(ADMIN, "north", "wind")
+    child = await lake.bindings.link(ADMIN, "north", before.fingerprint(), NAMESPACE, "wind")
+    async with binding_store.transaction(snapshot=True) as tx:
+        resolve = tx.bindings.resolve
+        assert await resolve("local", "one", "mission", ()) == root
+        assert await resolve("local", "one", "mission", ("a.b",)) == replace(
+            child, parent_revision=None
+        )
+        assert await resolve("local", "one", "mission", ("a", "b")) is None
+        assert await resolve("other", "one", "mission", ("a.b",)) is None
+        assert await resolve("local", "two", "mission", ("a.b",)) is None
+        assert await resolve("local", "one", "Mission", ("a.b",)) is None
+    await lake.bindings.unlink(ADMIN, "north", child.fingerprint(), "wind")
+    async with binding_store.transaction(snapshot=True) as tx:
+        assert await tx.bindings.resolve("local", "one", "mission", ("a.b",)) is None
+
+
 async def test_two_claims_give_one_link_and_one_audit(lake: Lake) -> None:
     async def claim(name: str) -> Binding:
         current = await lake.bindings.get(ADMIN, name)
