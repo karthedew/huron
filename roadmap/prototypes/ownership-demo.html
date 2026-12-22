@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Huron · Access after a role change</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f6f8f8,#10191b); --panel: light-dark(white,#182426);
+    --ink: light-dark(#182d30,#edf6f6); --muted: light-dark(#485f62,#b2c3c6);
+    --line: light-dark(#c9d6d7,#425457); --accent: light-dark(#006a60,#84dfce);
+    --wash: light-dark(#e1f3ee,#163d39);
+  }
+  * { box-sizing:border-box }
+  body { margin:0; font:16px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--ink) }
+  main { max-width:1050px; margin:auto; padding:clamp(16px,4vw,48px) 18px }
+  p,h1,h2 { margin:0 }
+  h1 { font-size:clamp(1.7rem,4vw,2.5rem); letter-spacing:-.035em; line-height:1.15; margin:.3em 0 }
+  h2 { font-size:1.07rem; margin:.25em 0 }
+  small,footer,.detail { color:var(--muted); font-size:.89rem }
+  .label { font-size:.74rem; font-weight:750; color:var(--accent); text-transform:uppercase; letter-spacing:.1em }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center }
+  .spread { justify-content:space-between }
+  .tabs { margin:24px 0 16px; border-bottom:1px solid var(--line); display:flex }
+  button { font:600 .88rem/1.3 system-ui,sans-serif; color:inherit; background:var(--panel);
+    border:1px solid var(--line); border-radius:8px; padding:9px 12px; cursor:pointer; min-height:42px }
+  button:focus-visible { outline:3px solid var(--accent); outline-offset:3px }
+  button:enabled:hover { border-color:var(--accent) }
+  button:disabled { color:var(--muted); background:none; cursor:default }
+  [role=tab] { border:0; border-radius:0; background:none; border-bottom:3px solid transparent; color:var(--muted) }
+  [aria-selected=true] { border-color:var(--accent); color:var(--accent); font-weight:750 }
+  .cards { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr)) }
+  article,.guide { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px }
+  article { display:flex; flex-direction:column; gap:8px }
+  [hidden] { display:none }
+  article .row { margin-top:auto; padding-top:6px }
+  strong { display:block; font-size:1.18rem }
+  strong[data-open=true] { color:var(--accent) }
+  #result { background:var(--wash); border-left:4px solid var(--accent); padding:14px 16px; margin:16px 0 }
+  .guide p { margin:.25em 0 1em }
+  [aria-current=step] { color:var(--panel); background:var(--accent); border-color:var(--accent) }
+  footer { margin:18px 0 }
+  footer p + p { margin-top:.6em }
+  @media (max-width:600px) {
+    [role=tab] { padding-inline:6px; flex:1 }
+    article,.guide { padding:12px }
+    article { gap:3px }
+  }
+  @media (forced-colors:active) {
+    [aria-selected=true], [aria-current=step] { border-color:Highlight; text-decoration:underline }
+  }
+</style>
+<main>
+  <div class="row spread"><span class="label">Huron · Design prototype</span><small>Offline simulation</small></div>
+  <h1>What access survives a role change?</h1>
+  <p>Remove a contributor’s only Huron role. Can they still add files or read data directly from storage?</p>
+  <div class="tabs" role="tablist" aria-label="Deployment walkthroughs">
+    <button role="tab" aria-controls="demo" id="both">Combined</button>
+    <button role="tab" aria-controls="demo" id="fs">Filesystem only</button>
+    <button role="tab" aria-controls="demo" id="polar">Polaris only</button>
+  </div>
+  <section role="tabpanel" id="demo">
+    <div class="cards">
+      <article>
+        <span class="label">Huron · Current</span>
+        <h2>Catalog metadata</h2>
+        <strong id="editStatus"></strong>
+        <p class="detail" id="roleDetail"></p>
+        <div class="row"><button data-action="role"></button><button data-action="edit">Try edit</button></div>
+      </article>
+      <article id="filesystem">
+        <span class="label">NFS · Current</span>
+        <h2>Collection directory</h2>
+        <strong id="writeStatus"></strong>
+        <p class="detail" id="groupDetail"></p>
+        <div class="row"><button data-action="group"></button><button data-action="add">Add file</button></div>
+      </article>
+      <article id="polaris">
+        <span class="label">Polaris · Proposed</span>
+        <h2>Object storage</h2>
+        <strong id="readStatus"></strong>
+        <p class="detail" id="tokenDetail"></p>
+        <div class="row">
+          <button data-action="issue">Request credential</button>
+          <button data-action="read">Read</button>
+          <button data-action="expire">Advance to expiry</button>
+        </div>
+      </article>
+    </div>
+    <p role="status" id="result"></p>
+    <div class="guide">
+      <div class="row spread"><h2 id="progress"></h2><button id="reset">Restart walkthrough</button></div>
+      <p id="intro"></p>
+      <div class="row" id="steps"></div>
+    </div>
+    <footer>
+      <p id="nfsNote"><b>Filesystem assumption.</b> The owner set up a collection with mode 2770.
+        The client has refreshed its groups. Each attempt creates a new file or fails. Existing files stay in place.</p>
+      <p id="policy"><b>Policy to test.</b> Polaris checks current access for each new credential, including renewals.
+        The tool reads one Icechunk repository or Iceberg table directly. This example assumes the provider honors a read credential until expiry.</p>
+      <p>Each tab starts a fresh example. All actions run in memory. The prototype contacts no services.</p>
+    </footer>
+  </section>
+  <noscript>This simulation needs JavaScript.</noscript>
+</main>
+<script>
+// Illustrative policy for one contributor and one read credential.
+function initial(mode) {
+  return { mode, role:true, writer:mode !== 'polar', edits:0, files:0, credential:'None',
+    result:'Try any action above, or follow the numbered steps below.' }
+}
+function apply(s, action) {
+  const next = (result, change) => ({...s, ...change, result})
+  if (action === 'role') return next(s.role
+    ? 'Huron blocks new edits. Direct storage permissions stay as they were.'
+    : 'Huron allows metadata edits again. Storage permissions stay as they were.', {role:!s.role})
+  if (action === 'edit') return s.role
+    ? next('Huron saved the metadata edit.', {edits:s.edits + 1})
+    : next('Huron refused the edit. The contributor has no role.')
+  if (s.mode !== 'polar') {
+    if (action === 'group') return next(s.writer
+      ? 'The client lost its writer group. The Huron role stays the same.'
+      : 'The client can write to the collection again.', {writer:!s.writer})
+    if (action === 'add') return s.writer
+      ? next('The contributor added a file directly over NFS. The writer group permits this.', {files:s.files+1})
+      : next('NFS refused the new file. The client lacks the writer group.')
+  }
+  if (s.mode !== 'fs') {
+    if (action === 'issue') return s.role
+      ? next('Polaris issued a temporary read credential to the tool.', {credential:'Valid'})
+      : next('Polaris denied the new request. Any existing credential keeps its original expiry.')
+    if (action === 'read') return next(s.credential === 'Valid'
+      ? 'The tool read directly from storage with its existing credential.'
+      : 'Storage refused the read. The tool needs a valid credential.')
+    if (action === 'expire') return s.credential === 'Valid'
+      ? next('The credential expired. Storage now refuses further reads.', {credential:'Expired'})
+      : next('The tool has no active credential to expire.')
+  }
+  return s
+}
+</script>
+<script>
+const guides = {
+  both: ['Watch what still works after Huron removes the role and Polaris denies renewal.',
+    ['issue','role','add','issue','read','expire','read']],
+  fs: ['Remove the writer group while keeping the contributor role. Compare a metadata edit with a file copy.',
+    ['add','group','edit','add']],
+  polar: ['Read with a temporary credential. Try again after expiry, then request a new one.',
+    ['issue','read','expire','read','issue','read']]
+}
+const names = {issue:'Request credential', role:'Remove role', add:'Add file', read:'Read object',
+  expire:'Advance to expiry', group:'Leave writer group', edit:'Try edit'}
+const el = id => document.getElementById(id)
+const tabs = [...document.querySelectorAll('[role=tab]')]
+const button = action => document.querySelector('[data-action="'+action+'"]')
+let state, step
+function render() {
+  const {mode, role, writer, edits, files, credential, result} = state
+  function status(id, verb, allowed) {
+    el(id).textContent = verb + (allowed ? ' allowed' : ' blocked')
+    el(id).dataset.open = allowed
+  }
+  status('editStatus', 'Edits', role)
+  status('writeStatus', 'Direct writes', writer)
+  status('readStatus', 'Direct reads', credential === 'Valid')
+  el('roleDetail').textContent = (role ? 'Contributor' : 'No role') + ' · Edits saved ' + edits
+  el('groupDetail').textContent = (writer ? 'In writer group' : 'Outside writer group') + ' · Files added ' + files
+  el('tokenDetail').textContent = (credential === 'None' ? 'No' : credential) + ' credential · Requests ' + (role ? 'allowed' : 'denied')
+  button('role').textContent = role ? names.role : 'Restore role'
+  button('group').textContent = writer ? names.group : 'Join writer group'
+  el('result').textContent = result
+  const [intro, actions] = guides[mode]
+  el('progress').textContent = step < 0 ? 'Free exploration' : step === actions.length ? 'Walkthrough complete'
+    : 'Walkthrough · Step ' + (step+1) + ' of ' + actions.length
+  el('intro').textContent = step < 0 ? 'Try other actions above. Restart to return to the guided example.' : intro
+  el('steps').hidden = step < 0
+  Array.from(el('steps').children).forEach((b, i) => {
+    b.disabled = i !== step
+    b.setAttribute('aria-current', i === step ? 'step' : 'false')
+    b.textContent = (i < step ? '✓ ' : (i+1) + '. ') + names[actions[i]]
+  })
+}
+function play(action) {
+  step = guides[state.mode][1][step] === action ? step + 1 : -1
+  state = apply(state,action)
+  render()
+}
+function start(mode) {
+  state = initial(mode)
+  step = 0
+  tabs.forEach(t => {
+    t.setAttribute('aria-selected', t.id === mode)
+    t.tabIndex = t.id === mode ? 0 : -1
+  })
+  el('demo').setAttribute('aria-labelledby',mode)
+  el('filesystem').hidden = el('nfsNote').hidden = mode === 'polar'
+  el('polaris').hidden = el('policy').hidden = mode === 'fs'
+  el('steps').replaceChildren(...guides[mode][1].map(action => {
+    const b = document.createElement('button')
+    b.onclick = () => {
+      play(action)
+      const next = el('steps').children[step] || el('reset')
+      next.focus({preventScroll:true})
+    }
+    return b
+  }))
+  render()
+}
+tabs.forEach((t,i) => {
+  t.onclick = () => start(t.id)
+  t.onkeydown = e => {
+    const next = {ArrowLeft:i+2, ArrowRight:i+1, Home:0, End:2}[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    tabs[next%3].focus()
+    tabs[next%3].click()
+  }
+})
+document.querySelectorAll('[data-action]').forEach(b => b.onclick = () => play(b.dataset.action))
+el('reset').onclick = () => start(state.mode)
+start('both')
+</script>
+</html>
