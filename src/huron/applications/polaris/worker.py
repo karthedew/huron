@@ -20,16 +20,17 @@ __all__ = ["main"]
 
 async def main() -> None:
     """Run once with worker-only credentials. Keep secrets out of console errors."""
-    switch = os.getenv("HURON_POLARIS_ENABLED", "").strip().lower()
-    if switch in {"", "0", "false"}:
+    polaris = _switch("HURON_POLARIS_ENABLED")
+    provisioning = _switch("HURON_POLARIS_PROVISIONING_ENABLED")
+    enabled = polaris and provisioning
+    if not enabled:
         return
-    enabled = switch in {"1", "true"}
     try:
         async with AsyncExitStack() as stack:
             client = await stack.enter_async_context(httpx.AsyncClient(trust_env=False))
             try:
                 database = os.environ["HURON_DATABASE_URL"]
-                if not enabled or not _database_url(database):
+                if not _database_url(database):
                     raise ValueError
                 request_id = UUID(os.environ["HURON_PROVISION_REQUEST_ID"])
                 adapter = _provisioner(client)
@@ -42,6 +43,15 @@ async def main() -> None:
     except Exception:
         # Driver diagnostics can contain connection arguments and server responses.
         raise SystemExit("Could not process the Polaris request.") from None
+
+
+def _switch(name: str) -> bool:
+    value = os.getenv(name, "").strip().lower()
+    if value in {"", "0", "false"}:
+        return False
+    if value in {"1", "true"}:
+        return True
+    raise SystemExit("Check the Polaris worker configuration.")
 
 
 def _database_url(value: str) -> bool:

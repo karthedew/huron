@@ -348,7 +348,10 @@ def get_files(
 
 @get_app.command("hierarchy")
 def get_hierarchy(ctx: typer.Context, catalog: str, namespace: NamespaceOption = None) -> None:
-    """Show the operations available for a catalog or namespace."""
+    """Show the link, enabled services and your permissions.
+
+    A registration request needs a linked namespace, provision_enabled and can_provision.
+    """
     params = {} if namespace is None else {"path": namespace}
     show(ctx, api(ctx).get(f"{catalog_url(catalog)}/hierarchy", params=params))
 
@@ -389,7 +392,7 @@ def get_provision(
     path: str,
     request_id: Annotated[UUID | None, typer.Argument()] = None,
 ) -> None:
-    """List provision requests or show the status of one request."""
+    """List requests or show one request, even when provisioning is disabled."""
     root = f"{parent_url(catalog, path)}/provision"
     if request_id is not None:
         show(ctx, api(ctx).get(f"{root}/{request_id}"))

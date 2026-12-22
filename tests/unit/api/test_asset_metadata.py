@@ -47,7 +47,7 @@ async def test_hierarchy_reports_features_without_exposing_a_native_target(
             assert response.json() == dict(
                 linked=True,
                 native_enabled=False,
-                provision_enabled=True,
+                provision_enabled=False,
                 can_manage=manage,
                 can_link=manage,
                 can_provision=manage,

@@ -15,9 +15,6 @@
 {{- $reserved := list "HURON_POOL_SIZE" "HURON_POOL_MIN_SIZE" "HURON_POOL_ACQUIRE_TIMEOUT_SECONDS" "HURON_STORE" "HURON_CONFIG_FILE" "WEB_CONCURRENCY" "UVICORN_WORKERS" -}}
 {{- range .Values.extraEnv -}}
   {{- $name := upper .name -}}
-  {{- if has $name (list "HURON_FILESYSTEM_ENABLED" "HURON_RAW_PROFILES" "HURON_POLARIS_ENABLED" "HURON_POLARIS_READERS") -}}
-    {{- fail (printf "%s is reserved. Set the modules and readers in config." .name) -}}
-  {{- end -}}
   {{- if or (eq $name "HURON_TELEMETRY_ENABLED") (and $otel.logs (eq $name "HURON_LOG_FORMAT")) -}}
     {{- fail (printf "%s is reserved. Set telemetry and config.log_format in the chart." .name) -}}
   {{- end -}}
@@ -38,6 +35,12 @@
 {{- end -}}
 {{- range $item := concat .Values.extraEnv $web.extraEnv -}}
   {{- $name := upper $item.name -}}
+  {{- if has $name (list "HURON_FILESYSTEM_ENABLED" "HURON_RAW_PROFILES" "HURON_POLARIS_ENABLED" "HURON_POLARIS_PROVISIONING_ENABLED" "HURON_POLARIS_READERS") -}}
+    {{- fail (printf "%s is reserved. Set the modules and readers in config." $item.name) -}}
+  {{- end -}}
+  {{- if hasPrefix "HURON_PROVISION_" $name -}}
+    {{- fail (printf "%s belongs to the separate worker." $item.name) -}}
+  {{- end -}}
   {{- if or (hasPrefix "HURON_POLARIS_READER_" $name) (hasPrefix "HURON_READER_" $name) -}}
     {{- $source := default dict $item.valueFrom -}}
     {{- $ref := default dict $source.secretKeyRef -}}

@@ -61,6 +61,7 @@ class LakeSettings:
     policy: str | None = None
     filesystem_enabled: bool = True
     polaris_enabled: bool = False
+    polaris_provisioning_enabled: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -72,7 +73,12 @@ class LakeSettings:
     @property
     def backends(self) -> Backends:
         """Use the same switches and approved profiles for startup and hierarchy changes."""
-        return Backends(self.profiles, self.filesystem_enabled, self.polaris_enabled)
+        return Backends(
+            self.profiles,
+            filesystem=self.filesystem_enabled,
+            polaris=self.polaris_enabled,
+            polaris_provisioning=self.polaris_provisioning_enabled,
+        )
 
     def fingerprint(self) -> str:
         """Identify the reconciled settings independently of declaration order."""

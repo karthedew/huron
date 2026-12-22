@@ -73,6 +73,13 @@ def test_backend_switches_keep_legacy_profiles_and_allow_metadata_only(
     config(tmp_path, monkeypatch, FILE + "filesystem_enabled: false\npolaris_enabled: true\n")
     disabled = api_settings(raw_profiles={"solar": raw})
     assert disabled.polaris_enabled and not disabled.active_raw_profiles
+    assert not disabled.polaris_provisioning_enabled
+    monkeypatch.setenv("HURON_POLARIS_PROVISIONING_ENABLED", "true")
+    assert api_settings().polaris_provisioning_enabled
+    monkeypatch.setenv("HURON_POLARIS_PROVISIONING_ENABLED", "sometimes")
+    with pytest.raises(ValidationError, match="polaris_provisioning_enabled"):
+        api_settings()
+    monkeypatch.delenv("HURON_POLARIS_PROVISIONING_ENABLED")
     monkeypatch.setenv("HURON_FILESYSTEM_ENABLED", "true")
     monkeypatch.setenv("HURON_POLARIS_ENABLED", "false")
     enabled = api_settings(raw_profiles={"solar": raw})

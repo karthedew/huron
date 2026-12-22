@@ -51,7 +51,22 @@ def main() -> None:
         scaled=False,
     )
     assert polaris.polaris_enabled and polaris.filesystem_enabled is False
+    assert not polaris.polaris_provisioning_enabled
     assert not polaris.active_raw_profiles
+    _, provisioning = _check(
+        _run(
+            "helm",
+            "template",
+            "huron",
+            CHART,
+            *SITE,
+            "--set",
+            "config.polaris_enabled=true,config.polaris_provisioning_enabled=true",
+        ),
+        {"api", "web"},
+        scaled=False,
+    )
+    assert provisioning.polaris_enabled and provisioning.polaris_provisioning_enabled
     _site(
         "Ingress",
         [
@@ -110,6 +125,10 @@ def main() -> None:
         (SITE, "config.authorization_revision=true", "authorization_revision"),
         (SITE, "config.filesystem_enabled=true", "raw_profiles"),
         (SITE, "config.polaris_enabled=invalid", "polaris_enabled"),
+        (SITE, "config.polaris_provisioning_enabled=invalid", "polaris_provisioning_enabled"),
+        (SITE, "web.extraEnv[0].name=huron_polaris_provisioning_enabled", "is reserved"),
+        (SITE, "extraEnv[0].name=HURON_PROVISION_CLIENT_SECRET", "separate worker"),
+        (SITE, "web.extraEnv[0].name=huron_provision_client_secret", "separate worker"),
         (SITE, "config.authorization_mode=directory", "groups_pointer"),
         (SITE, "web.oidc.clientId=unlisted", "company_client_ids"),
         (SITE, "web.oidc.clientSecret=inline", "clientSecret"),
@@ -200,6 +219,7 @@ def main() -> None:
         "HURON_FILESYSTEM_ENABLED",
         "HURON_RAW_PROFILES",
         "HURON_POLARIS_ENABLED",
+        "HURON_POLARIS_PROVISIONING_ENABLED",
         "HURON_POLARIS_READERS",
         "HURON_CONFIG_FILE",
         "HURON_DATALAKE_NAME",
@@ -464,6 +484,7 @@ def _profiles(directory: Path, raw: dict[str, Any], native: dict[str, Any]) -> N
         settings = _configuration(objects, pod)
         assert bool(settings.active_raw_profiles) == files
         assert settings.polaris_enabled == bool(settings.polaris_readers) == polaris
+        assert not settings.polaris_provisioning_enabled
         for entry in combined["extraEnv"]:
             assert entry in pod["containers"][0]["env"]
             assert output.count(entry["valueFrom"]["secretKeyRef"]["name"]) == 1

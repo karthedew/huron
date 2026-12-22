@@ -22,6 +22,7 @@ class Backends:
     profiles: tuple[Profile, ...] = ()
     filesystem: bool = True
     polaris: bool = False
+    polaris_provisioning: bool = False
 
     def require_filesystem(self) -> None:
         """Refuse filesystem work while the operator has disabled it."""

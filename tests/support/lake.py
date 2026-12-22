@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 
 from huron.core.lake.bootstrap import Lake, LakeSettings, bootstrap, build_lake
+from huron.core.lake.transaction import UnitOfWork
 from huron.core.metastore.store import MemoryStore
 from huron.core.security.broker import CompanyIdentity
 from huron.core.security.rbac import Actor, Role
@@ -49,8 +50,12 @@ async def make_world(settings: LakeSettings = SETTINGS) -> World:
 
 async def seed(world: World) -> None:
     """Organization ``helio``, catalog ``heliophysics`` with grants, namespace ``solar-wind``."""
-    lake = world.lake
-    async with world.store.transaction() as tx:
+    await seed_catalog(world.lake, world.store)
+
+
+async def seed_catalog(lake: Lake, store: UnitOfWork) -> None:
+    """Give either store the same accounts, grants and catalog tree."""
+    async with store.transaction() as tx:
         for account in (PLATFORM_ADMIN, ORG_ADMIN, CATALOG_ADMIN, CONTRIBUTOR, OTHER_CONTRIBUTOR):
             assert account.user_id is not None
             await tx.grants.remember_user(account.user_id, ISSUER, f"sub-{account.subject}")

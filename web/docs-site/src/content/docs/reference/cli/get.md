@@ -33,10 +33,10 @@ datalake get [OPTIONS] COMMAND [ARGS]...
 | [`datalake get capabilities`](#datalake-get-capabilities)   | Show enabled modules, role sources and file support for this service.                    |
 | [`datalake get storage`](#datalake-get-storage)             | Show the directory status for a resource ID.                                             |
 | [`datalake get files`](#datalake-get-files)                 | List live files or download one file.                                                    |
-| [`datalake get hierarchy`](#datalake-get-hierarchy)         | Show the operations available for a catalog or namespace.                                |
+| [`datalake get hierarchy`](#datalake-get-hierarchy)         | Show the link, enabled services and your permissions.                                    |
 | [`datalake get binding`](#datalake-get-binding)             | Show a Polaris link and its etag.                                                        |
 | [`datalake get native`](#datalake-get-native)               | List native children or show metadata for one child.                                     |
-| [`datalake get provision`](#datalake-get-provision)         | List provision requests or show the status of one request.                               |
+| [`datalake get provision`](#datalake-get-provision)         | List requests or show one request, even when provisioning is disabled.                   |
 | [`datalake get assets`](#datalake-get-assets)               | List asset descriptions in a namespace.                                                  |
 | [`datalake get asset`](#datalake-get-asset)                 | Show one asset description or its location.                                              |
 | [`datalake get mappings`](#datalake-get-mappings)           | List field mappings for a schema, latest first.                                          |
@@ -230,7 +230,9 @@ datalake get files [OPTIONS] [IDENTIFIER]
 
 ## `datalake get hierarchy`
 
-Show the operations available for a catalog or namespace.
+Show the link, enabled services and your permissions.
+
+A registration request needs a linked namespace, provision_enabled and can_provision.
 
 ```text
 datalake get hierarchy [OPTIONS] CATALOG
@@ -292,7 +294,7 @@ datalake get native [OPTIONS] CATALOG
 
 ## `datalake get provision`
 
-List provision requests or show the status of one request.
+List requests or show one request, even when provisioning is disabled.
 
 ```text
 datalake get provision [OPTIONS] CATALOG PATH [REQUEST_ID]

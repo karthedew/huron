@@ -11,17 +11,18 @@ from huron.core.lake.bindings.models import NativeTarget
 from huron.core.lake.bootstrap import Lake, bootstrap, build_lake
 from huron.core.lake.provision import Intent, ProvisionWorker
 from huron.core.lake.transaction import UnitOfWork
-from huron.core.metastore.postgres import PostgresStore
+from huron.core.metastore.postgres import PostgresStore, PostgresTransaction
 from huron.core.security.rbac import Role, Scope
 from huron.pkg.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
 from tests.support.clock import frozen
-from tests.support.lake import CATALOG_ADMIN, PLATFORM_ADMIN, SETTINGS, World, seed
+from tests.support.lake import CATALOG_ADMIN, PLATFORM_ADMIN, SETTINGS, seed_catalog
 
 pytestmark = pytest.mark.contract
 CAT = "heliophysics"
 PATH = "solar-wind"
 ROOT = NativeTarget("test", "HURON", "wind", (), "catalog1")
 CHILD = replace(ROOT, namespace=("space.10s",), identity="space1")
+PROVISION = replace(SETTINGS, polaris_enabled=True, polaris_provisioning_enabled=True)
 
 
 class Remote:
@@ -71,15 +72,7 @@ class Remote:
 
 @pytest.fixture
 async def lake(binding_store: UnitOfWork) -> Lake:
-    clock = frozen()
-    config = replace(SETTINGS, polaris_enabled=True)
-    await bootstrap(binding_store, clock, config)
-    lake = build_lake(binding_store, clock, config)
-    await seed(World(lake, binding_store, clock))
-    for path, target in ((None, ROOT), (PATH, CHILD)):
-        before = await lake.bindings.get(CATALOG_ADMIN, CAT, path)
-        await lake.bindings.link(CATALOG_ADMIN, CAT, before.fingerprint(), target, path)
-    return lake
+    return await _linked_lake(binding_store)
 
 
 @pytest.fixture
@@ -195,6 +188,10 @@ async def test_retry_after_outage_only_inspects_and_never_adopts_an_existing_chi
     await worker.run(request_id)
     blocked = await lake.provision.status(CATALOG_ADMIN, CAT, PATH, request_id)
     assert (blocked.state, blocked.observed) == ("blocked", "unknown")
+    discovery = build_lake(binding_store, frozen(), replace(SETTINGS, polaris_enabled=True))
+    with pytest.raises(Conflict, match="provisioning is disabled"):
+        await discovery.provision.retry(CATALOG_ADMIN, CAT, PATH, tag, request_id)
+    assert await discovery.provision.status(CATALOG_ADMIN, CAT, PATH, request_id) == blocked
     with pytest.raises(Conflict):
         await lake.provision.cancel(CATALOG_ADMIN, CAT, PATH, tag, request_id)
     with pytest.raises(Conflict):
@@ -385,13 +382,8 @@ async def test_a_waiting_worker_cannot_block_revocation_by_the_catalog_owner(
 ) -> None:
     """An owner who holds the catalog lock can withdraw access before dispatch."""
     clock = frozen()
-    settings = replace(SETTINGS, polaris_enabled=True)
-    await bootstrap(uow, clock, settings)
-    app = build_lake(uow, clock, settings)
-    await seed(World(app, uow, clock))
-    for path, target in ((None, ROOT), (PATH, CHILD)):
-        before = await app.bindings.get(CATALOG_ADMIN, CAT, path)
-        binding = await app.bindings.link(CATALOG_ADMIN, CAT, before.fingerprint(), target, path)
+    app = await _linked_lake(uow)
+    binding = await app.bindings.get(CATALOG_ADMIN, CAT, PATH)
     request = await app.provision.request(
         CATALOG_ADMIN, CAT, PATH, binding.fingerprint(), "icechunk", "cube"
     )
@@ -401,11 +393,7 @@ async def test_a_waiting_worker_cannot_block_revocation_by_the_catalog_owner(
     async with asyncio.timeout(10), asyncio.TaskGroup() as tasks, uow.transaction() as tx:
         await tx.lock_catalog(binding.catalog_id)
         tasks.create_task(worker.run(request.id))
-        while not await tx.connection.fetchval(
-            "select exists(select from pg_locks where not granted"
-            " and pg_backend_pid()=any(pg_blocking_pids(pid)))"
-        ):
-            pass
+        await _wait_for_lock(tx)
         await tx.lock_authority(scope, exclusive=True)
         await tx.grants.delete_scope(scope)
     assert not remote.calls
@@ -422,3 +410,25 @@ async def test_request_history_is_specific_to_the_original_link(
     removed = await lake.bindings.unlink(CATALOG_ADMIN, CAT, tag, PATH)
     await lake.bindings.link(CATALOG_ADMIN, CAT, removed.fingerprint(), CHILD, PATH)
     assert not (await lake.provision.listing(CATALOG_ADMIN, CAT, PATH, 1, None)).items
+
+
+async def _wait_for_lock(tx: PostgresTransaction, blocker: int | None = None) -> int:
+    while True:
+        pid = await tx.connection.fetchval(
+            "select pid from pg_locks where not granted"
+            " and coalesce($1::integer, pg_backend_pid())=any(pg_blocking_pids(pid)) limit 1",
+            blocker,
+        )
+        if pid:
+            return int(pid)
+
+
+async def _linked_lake(store: UnitOfWork) -> Lake:
+    clock = frozen()
+    await bootstrap(store, clock, PROVISION)
+    lake = build_lake(store, clock, PROVISION)
+    await seed_catalog(lake, store)
+    for path, target in ((None, ROOT), (PATH, CHILD)):
+        before = await lake.bindings.get(CATALOG_ADMIN, CAT, path)
+        await lake.bindings.link(CATALOG_ADMIN, CAT, before.fingerprint(), target, path)
+    return lake

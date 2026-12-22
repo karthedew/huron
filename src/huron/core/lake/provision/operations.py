@@ -40,6 +40,11 @@ class Provisioning:
         self._clock = clock
         self._backends = backends
 
+    @property
+    def enabled(self) -> bool:
+        """Allow changes only when this deployment enables Polaris and provisioning."""
+        return self._backends.polaris and self._backends.polaris_provisioning
+
     async def request(
         self, actor: Actor, catalog: str, path: str, expected: str, kind: ProvisionKind, name: str
     ) -> Intent:
@@ -138,8 +143,8 @@ class Provisioning:
         parent, ns = await locked_namespace(
             tx, actor, catalog, path, Privilege.CATALOG_UPDATE, tagged=True
         )
-        if not self._backends.polaris:
-            raise Conflict("Polaris is disabled")
+        if not self.enabled:
+            raise Conflict("Polaris provisioning is disabled")
         binding = await current_binding(tx, ns)
         if binding.fingerprint() != expected:
             raise VersionConflict(binding.revision)

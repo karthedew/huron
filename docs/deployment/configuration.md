@@ -359,6 +359,13 @@ The binding is permanent. Preserve its profile name and volume identity.
 Set it to `true` to allow local catalogs and namespaces for Polaris without a directory reservation.
 This setting works with or without filesystem profiles. It creates no remote objects.
 
+`config.polaris_provisioning_enabled` is a Boolean. The default is `false`, including on upgrade.
+Keep it disabled for discovery. The API requires both switches to accept, retry or cancel a registration request.
+Administrators can still inspect existing requests. Disabling provisioning preserves reservations.
+Drain older API replicas and stop older workers before relying on this switch.
+Configure the [provisioning worker](../../deploy/polaris/README.md#run-a-single-provisioning-request) separately.
+The chart's `worker` runs the search indexer.
+
 `config.polaris_readers` is a list of approved catalog readers. It defaults to `[]`.
 Each reader needs a separate client, role and Secret reference. Only the API receives these credentials.
 The metadata reader has no permission to create objects or issue storage credentials.
@@ -372,6 +379,7 @@ Use an HTTPS origin without a path or credentials. Keep secrets outside the valu
 ```yaml
 config:
   polaris_enabled: true
+  polaris_provisioning_enabled: false
   polaris_readers:
     - catalog_id: "191d0b1d-0a69-4aa4-81cc-9891826b0d82"
       deployment: lab
@@ -634,7 +642,8 @@ The chart checks reserved names without regard to case.
 | --- | --- | --- |
 | API | `config.store` and pool fields | `HURON_STORE`, `HURON_POOL_SIZE`, `HURON_POOL_MIN_SIZE`, `HURON_POOL_ACQUIRE_TIMEOUT_SECONDS` |
 | API | Chart-managed process and file | `HURON_CONFIG_FILE`, `WEB_CONCURRENCY`, `UVICORN_WORKERS` |
-| API | Module switches and reader configuration under `config` | `HURON_FILESYSTEM_ENABLED`, `HURON_RAW_PROFILES`, `HURON_POLARIS_ENABLED`, `HURON_POLARIS_READERS` |
+| API and web | Module switches and reader configuration under `config` | `HURON_FILESYSTEM_ENABLED`, `HURON_RAW_PROFILES`, `HURON_POLARIS_ENABLED`, `HURON_POLARIS_PROVISIONING_ENABLED`, `HURON_POLARIS_READERS` |
+| API and web | Configure the provisioning worker separately | All `HURON_PROVISION_*` variables |
 | API and web | `config.datalake_name` | `HURON_DATALAKE_NAME`, `PUBLIC_DATALAKE_NAME` |
 | Web | `web.sessions` | All `HURON_WEB_SESSION_*` variables |
 | API | `telemetry` | `HURON_TELEMETRY_ENABLED` always. With export active, the chart controls the OTLP endpoint, protocol, headers, service name, exporter choices and sampler ratio. |

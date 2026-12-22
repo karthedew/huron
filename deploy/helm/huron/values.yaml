@@ -92,6 +92,8 @@ config:
   # filesystem_enabled: true
   # Allow Polaris hierarchy creation without reserving directories.
   polaris_enabled: false
+  # Allow registration requests only after you prepare a separate worker.
+  polaris_provisioning_enabled: false
   polaris_readers: []
   # For group assignments from the verified OIDC ID token, set these three fields.
   # authorization_mode: oidc_groups

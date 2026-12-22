@@ -347,6 +347,11 @@
           "default": false,
           "description": "Allow local catalog and namespace creation for Polaris without filesystem reservations."
         },
+        "polaris_provisioning_enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow registration requests, retries and cancellations when polaris_enabled is true. Configure the provisioning worker separately."
+        },
         "polaris_readers": {
           "type": "array",
           "items": {

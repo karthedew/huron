@@ -166,6 +166,39 @@ describe('Polaris assets', () => {
 		).rejects.toMatchObject({ status: 403 });
 		expect(writes()).toHaveLength(0);
 	});
+	it('rejects stale registration forms after the operator disables provisioning', async () => {
+		const { load, post, writes, routes } = setup('?view=requests');
+		const { create } = await load();
+		routes[info] = jsonResponse({ ...manager, provision_enabled: false });
+		await expect(
+			post('provision', create!, { name: item.name, kind: item.kind })
+		).rejects.toMatchObject({ status: 409 });
+		expect(writes()).toHaveLength(0);
+	});
+	it('keeps native reads and request history with provisioning disabled', async () => {
+		const flags = { ...manager, provision_enabled: false };
+		const name = { name: 'Wind.1' };
+		const native = setup('?view=icechunk', {
+			[info]: jsonResponse(flags),
+			[cat + '/native?kind=icechunk&path=data&limit=20']: jsonResponse(pageFixture([name]))
+		});
+		expect(await native.load()).toMatchObject({ rows: { items: [name] }, create: null });
+		const history = setup('?view=requests', {
+			[info]: jsonResponse(flags),
+			[ns + '/provision?limit=20']: jsonResponse(pageFixture([item]))
+		});
+		expect(await history.load()).toMatchObject({ requests: { items: [item] }, create: null });
+	});
+	it.each(['pending', 'blocked'])(
+		'keeps %s requests read-only during suspension',
+		async (state) => {
+			const { load } = setup('?view=requests&request=' + id, {
+				[info]: jsonResponse({ ...manager, provision_enabled: false }),
+				[ns + '/provision/' + id]: jsonResponse({ ...item, state })
+			});
+			expect(await load()).toMatchObject({ selected: { state }, revise: null });
+		}
+	);
 	it('retains local navigation when the live service is unavailable', async () => {
 		const { load } = setup('?view=iceberg', {
 			[info]: jsonResponse(reader),

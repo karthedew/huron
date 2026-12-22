@@ -119,6 +119,9 @@ Omit the filesystem setting to keep the existing behavior. Setting it to `true` 
 Polaris defaults to `false`. Enabling it permits local hierarchy creation for Polaris. It creates no native link or remote object.
 
 For native reads, configure [approved metadata principals](../deploy/polaris/README.md#native-metadata).
+Keep `polaris_provisioning_enabled` at its default of `false` for discovery.
+The API and provisioning worker each require both switches to change requests.
+Check `HURON_POLARIS_ENABLED` and `HURON_POLARIS_PROVISIONING_ENABLED` on each process.
 For creation, review the [worker prerequisites and recovery procedure](../deploy/polaris/README.md#hierarchy-requests).
 Keep the worker identity out of the API and web processes. Disabling Polaris preserves existing links and requests.
 For direct storage access, follow the [tool identity and expiry checks](../deploy/polaris/README.md#direct-tool-access).

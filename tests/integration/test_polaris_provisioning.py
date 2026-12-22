@@ -194,7 +194,7 @@ async def test_lost_registration_receipt_is_reconciled_after_restart_without_rep
         )
         return ProvisionWorker(service_api.runtime.store, service_api.clock, True, adapter)
 
-    async with service(store=store, polaris_enabled=True) as api:
+    async with service(store=store, polaris_enabled=True, polaris_provisioning_enabled=True) as api:
         headers = await api.headers("alice")
         parent, tag = await _bind(api, headers)
         namespace = await _request(api, headers, tag, "namespace", "child")
@@ -218,7 +218,7 @@ async def test_lost_registration_receipt_is_reconciled_after_restart_without_rep
         assert saved["repository"]["properties"]["huron-request-id"]
 
     await store.connect()
-    async with service(store=store, polaris_enabled=True) as api:
+    async with service(store=store, polaris_enabled=True, polaris_provisioning_enabled=True) as api:
         headers = await api.headers("alice")
         tagged = {**headers, "If-Match": tag}
         retry = await api.client.post(f"{REQUESTS}/{repository}/retry", headers=tagged)
@@ -253,7 +253,8 @@ def _namespace_worker(
     process = subprocess.run(
         [sys.executable, "-B", "-m", "huron.applications.polaris.worker"],
         env={
-            "HURON_POLARIS_ENABLED": "1" if enabled else "0",
+            "HURON_POLARIS_ENABLED": "1",
+            "HURON_POLARIS_PROVISIONING_ENABLED": "1" if enabled else "0",
             "HURON_DATABASE_URL": stack.dsn("huron_runtime"),
             "HURON_PROVISION_REQUEST_ID": str(uid),
             "HURON_PROVISION_NAMESPACE_ID": str(parent),

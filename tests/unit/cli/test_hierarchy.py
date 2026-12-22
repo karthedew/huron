@@ -19,9 +19,9 @@ JSON = ("-o", "json")
 
 
 @pytest.fixture
-def linked(tmp_path: Path) -> Iterator[Cli]:
+def linked(tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Cli]:
     """An administrator with a linked catalog and namespace."""
-    cli = Cli(tmp_path, polaris_enabled=True)
+    cli = Cli(tmp_path, polaris_enabled=True, **getattr(request, "param", {}))
     try:
         cli.login_as("alice")
         cli.ok("create", "org", "lab")
@@ -51,7 +51,7 @@ def test_polaris_can_bypass_a_pending_filesystem_parent(tmp_path: Path) -> None:
         cli.ok(*create, "polaris")
         cli.ok("create", "namespace", f"{CAT}.{NS}.daily", "--parents", "--backend", "polaris")
         status = _read(cli, "get", "hierarchy", CAT, "--namespace", f"{NS}.daily")
-        assert status["provision_enabled"] and not status["linked"]
+        assert not status["provision_enabled"] and not status["linked"]
     finally:
         cli.close()
 
@@ -85,8 +85,19 @@ def test_binding_changes_require_the_reviewed_tag(linked: Cli) -> None:
     assert cli.run("get", "binding", CAT).exit_code == 5
 
 
+def test_discovery_only_explains_why_an_administrator_cannot_provision(linked: Cli) -> None:
+    status = _read(linked, "get", "hierarchy", CAT, "--namespace", NS)
+    assert status["linked"] and status["can_provision"] and not status["provision_enabled"]
+    tag = _read(linked, "get", "binding", CAT, "--namespace", NS)["etag"]
+    failed = linked.run("create", "provision", CAT, NS, "data", "--kind", "icechunk", "--etag", tag)
+    assert failed.exit_code == 6 and "provisioning is disabled" in failed.stderr
+    assert json.loads(linked.ok(*JSON, "get", "provision", CAT, NS).stdout) == []
+
+
+@pytest.mark.parametrize("linked", [{"polaris_provisioning_enabled": True}], indirect=True)
 def test_queue_inspect_retry_and_cancel_a_request(linked: Cli) -> None:
     cli = linked
+    assert _read(cli, "get", "hierarchy", CAT, "--namespace", NS)["provision_enabled"]
     tag = _read(cli, "get", "binding", CAT, "--namespace", NS)["etag"]
     parent = ("provision", CAT, NS)
     created = _read(cli, "create", *parent, "weather.v3", "--kind", "icechunk", "--etag", tag)

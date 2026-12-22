@@ -94,6 +94,7 @@ Use HTTPS outside loopback. This example uses fictitious IDs.
 
 ```yaml
 polaris_enabled: true
+polaris_provisioning_enabled: false
 polaris_readers:
   - catalog_id: "191d0b1d-0a69-4aa4-81cc-9891826b0d82"
     deployment: lab
@@ -151,6 +152,9 @@ The migration refuses a downgrade when the table has any records.
 
 ### Submit and inspect a request
 
+Provisioning defaults to disabled. Set both `polaris_enabled` and `polaris_provisioning_enabled` to `true` on each API replica for this workflow.
+Run `datalake get hierarchy CATALOG --namespace PATH`. Check that `linked`, `provision_enabled` and `can_provision` are all true.
+
 1. As a catalog administrator, read `GET /api/v1/catalogs/{catalog}/namespaces/{path}/binding`.
    Check the local namespace ID and the full native target against the operator inventory.
 2. Send `POST /api/v1/catalogs/{catalog}/namespaces/{path}/provision` with the binding ETag in `If-Match`.
@@ -179,7 +183,10 @@ A retry can only inspect the original registration. It never repeats creation.
 A `conflict` requires independent operator review. Huron cannot adopt a conflicting registration or release an uncertain reservation.
 A pending, dispatched or blocked request prevents unlinking.
 An unlink removes only the Huron association. It does not change any storage objects.
-To suspend work, stop worker launches and disable Polaris on both the API and the worker. Preserve pending requests for restart.
+To suspend work, stop worker launches. Wait for running workers to finish.
+Disable provisioning on all API replicas and workers. Leave Polaris enabled for discovery.
+Authorized administrators can still inspect requests. Creation, retry and cancellation return HTTP 409.
+Existing reservations remain in place.
 
 ### Run a single provisioning request
 
@@ -188,7 +195,8 @@ Use a dedicated Polaris principal. Grant only creation and metadata reads in the
 No other principal may replace or change these registrations.
 Keep data delegation, storage access, grant management and deletion out of the worker role.
 
-Set `HURON_POLARIS_ENABLED=true` and supply the Huron runtime connection in `HURON_DATABASE_URL`.
+Set `HURON_POLARIS_ENABLED=true` and `HURON_POLARIS_PROVISIONING_ENABLED=true` in the worker environment.
+Supply the Huron runtime connection in `HURON_DATABASE_URL`.
 Set each worker variable with the prefix `HURON_PROVISION_`.
 
 | Suffix | Value |

@@ -9,14 +9,18 @@ from huron.applications.polaris.worker import main
 pytestmark = pytest.mark.contract
 
 
-@pytest.mark.parametrize("enabled", [None, "false", "0"])
+@pytest.mark.parametrize(
+    ("enabled", "provision"),
+    [(None, None), ("0", "false"), ("false", "1"), ("1", None), ("true", "0")],
+)
 async def test_disabled_worker_needs_no_configuration(
-    enabled: str | None, monkeypatch: pytest.MonkeyPatch
+    enabled: str | None, provision: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("HURON_DATABASE_URL", raising=False)
-    monkeypatch.delenv("HURON_POLARIS_ENABLED", raising=False)
     if enabled is not None:
         monkeypatch.setenv("HURON_POLARIS_ENABLED", enabled)
+    if provision is not None:
+        monkeypatch.setenv("HURON_POLARIS_PROVISIONING_ENABLED", provision)
     assert await main() is None
 
 
@@ -24,6 +28,7 @@ async def test_disabled_worker_needs_no_configuration(
     ("key", "value"),
     [
         ("HURON_POLARIS_ENABLED", "unexpected"),
+        ("HURON_POLARIS_PROVISIONING_ENABLED", "unexpected"),
         ("HURON_PROVISION_REQUEST_ID", "private-token"),
         ("HURON_PROVISION_CLIENT_SECRET", None),
         ("HURON_DATABASE_URL", ""),
@@ -62,6 +67,7 @@ async def test_worker_processes_one_missing_request_quietly(
 
 def _configure(monkeypatch: pytest.MonkeyPatch, database: str) -> None:
     monkeypatch.setenv("HURON_POLARIS_ENABLED", "1")
+    monkeypatch.setenv("HURON_POLARIS_PROVISIONING_ENABLED", "true")
     monkeypatch.setenv("HURON_DATABASE_URL", database)
     monkeypatch.delenv("HURON_PROVISION_LOCATION", raising=False)
     for name, value in {

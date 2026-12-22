@@ -194,6 +194,7 @@ class Settings(BaseSettings):
     raw_profiles: dict[str, RawProfile] = {}
     filesystem_enabled: bool | None = None
     polaris_enabled: bool = False
+    polaris_provisioning_enabled: bool = False
     polaris_readers: tuple[ReaderSettings, ...] = ()
     database_url: str = ""
     store: Literal["postgres", "memory"] = "postgres"

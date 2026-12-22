@@ -166,6 +166,7 @@ async def build_runtime(
         tuple(v.identity(k) for k, v in settings.active_raw_profiles.items()),
         filesystem_enabled=settings.filesystem_enabled is not False,
         polaris_enabled=settings.polaris_enabled,
+        polaris_provisioning_enabled=settings.polaris_provisioning_enabled,
         authorization_revision=settings.authorization_revision,
         authorization_mode=settings.authorization_mode,
         policy=settings.policy,

@@ -166,7 +166,7 @@ function operation(action: Operation) {
 			const target = scope(event);
 			const { catalog, path } = target;
 			const client = api(event);
-			const { canLink, canProvision, binding, parent, linked } = await guarded(
+			const { canLink, canProvision, binding, parent, linked, permissions } = await guarded(
 				event,
 				current(event, target)
 			);
@@ -210,7 +210,8 @@ function operation(action: Operation) {
 				);
 				return base + '/assets/' + asset.id + '?saved=1';
 			}
-			if (!canProvision) error(403);
+			if (!permissions.can_provision) error(403);
+			if (!canProvision) error(409);
 			if (action === 'provision') {
 				if (form.kind !== 'icechunk' && form.kind !== 'namespace')
 					throw new Invalid('Choose a namespace or an Icechunk repository.');

@@ -49,7 +49,7 @@ async def hierarchy(
     return HierarchyOut(
         linked=linked,
         native_enabled=runtime.polaris_http is not None,
-        provision_enabled=runtime.settings.polaris_enabled,
+        provision_enabled=runtime.lake.provision.enabled,
         can_manage=manage,
         can_link=manage,
         can_provision=manage and path is not None,
