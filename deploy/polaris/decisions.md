@@ -15,6 +15,46 @@ The service compares the active revision, configuration fingerprint, token polic
 A registration approval selects an object. It grants no role.
 Keep approvals separate from the [metadata reader](README.md#native-metadata) and provisioning credentials.
 
+## Prepare the listener
+
+1. Use one private listener and one independent secret per Polaris deployment.
+   Restrict ingress to that deployment. Require authenticated HTTPS outside loopback.
+   Disable request logging, tracing of headers and bodies, redirects and caching on this route.
+2. Set `HURON_CONFIG_FILE` to a private copy of the API configuration.
+   Preserve the instance ID, authorization settings, declarations, company issuer and token lifetime.
+   Require `polaris_enabled` and `oidc_groups`. Omit secrets for all other services.
+3. Set `HURON_DATABASE_URL` for a dedicated role on the Huron primary.
+   Check the database identity independently. A restored copy can have identical IDs and stale grants.
+   Grant schema usage and read access to `authorization_config`, `grants`, `user_grants`, `catalogs`, `namespaces` and `backend_bindings` in `huron`.
+   Deny changes and access to signing keys. The service performs no bootstrap.
+4. Use a dedicated tool audience and client IDs distinct from browser and CLI clients.
+   Require `aud` to include the audience and authorized client. For multiple recipients require `azp` to identify that client.
+   Include the audience and LDAP group claim in the signed **access token** that Polaris receives.
+   The metadata API uses the company ID token. Configure both mappers consistently.
+5. Generate 32 random bytes. Supply their 64 lowercase hexadecimal digits as `HURON_DECISION_SECRET` to Huron and as the service credential to Polaris.
+   Keep the value in the secret store. Do not place it in the approval file.
+6. Set `HURON_DECISION_FILE` to a private JSON file like this example. Replace all example values before use.
+
+```json
+{
+  "instance_id": "0969aa50-ac14-4aa7-b00a-f7f97a349777",
+  "deployment": "isolated",
+  "audience": "tool",
+  "client_ids": ["tool"],
+  "registrations": [{
+    "realm": "TEST",
+    "catalog": "wind",
+    "namespace": ["samples"],
+    "format": "icechunk",
+    "name": "grid",
+    "registration_id": "123",
+    "location": "s3://trial/grid/",
+    "table_uuid": null,
+    "binding_fingerprint": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  }]
+}
+```
+
 ## Enroll a registration
 
 1. Read `GET /api/v1/catalogs/{catalog}/namespaces/{path}/binding` as an authorized Huron administrator.
@@ -59,3 +99,16 @@ The service emits JSON audit events to standard error. Retain them privately.
 For valid requests each event includes the request ID, action, mode and outcome.
 The actor UUID identifies a verified account. The binding fingerprint identifies an approved scope.
 Unknown fields use `null`. The response contains no storage credentials.
+
+## Rotation and suspension
+
+Group evidence ends at the earliest of token expiry, 15 minutes from issue and the configured Huron lifetime from issue.
+A new decision cannot renew that deadline. Reauthenticate to refresh membership.
+Use a new key ID when rotating company keys. Unknown keys can trigger a JWKS refresh once per minute.
+Restart the listener to discard cached verification keys immediately after an emergency rotation.
+
+To change the service secret or approvals, suspend issuance and renewal. Wait for outstanding leases to expire.
+Stop all old listeners. Install the new settings on both sides and start the private listener.
+Check valid and invalid requests, including an old secret and a replaced object, before resuming access.
+For rollback, keep issuance off. Restore the previous configuration and repeat the discovery and provisioning checks.
+A stopped listener cannot revoke a lease that storage already honors.
