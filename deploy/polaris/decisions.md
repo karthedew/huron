@@ -1,5 +1,6 @@
 # Private Huron decisions for Polaris
 
+Use this service only in an isolated trial until the [provider checks](../../roadmap/local-polaris-implementation.md#m203-qualify-the-provider-before-activation) pass.
 The public API does not serve this route. No default stack starts the decision service.
 
 ## Authority
@@ -112,3 +113,30 @@ Stop all old listeners. Install the new settings on both sides and start the pri
 Check valid and invalid requests, including an old secret and a replaced object, before resuming access.
 For rollback, keep issuance off. Restore the previous configuration and repeat the discovery and provisioning checks.
 A stopped listener cannot revoke a lease that storage already honors.
+
+## Run the adapter trial
+
+Start with the [decision tests](../../tests/integration/test_polaris_authorization.py) and [store contracts](../../tests/contract/test_native_authorization.py).
+These tests use a signed test issuer. The [adapter trial](../../tests/integration/test_polaris_adapter.py) runs real Keycloak, Polaris, Huron and RustFS in isolation.
+It requires the [pinned companion images](README.md#run-the-check), RustFS 1.0.0-beta.8 and Keycloak 26.8.2.
+The [pilot fixture](../../tests/support/polaris_pilot.py) pins the Keycloak image and generates fresh accounts.
+The test creates a disposable catalog, a restricted metadata principal and an independent database role for decisions.
+
+Use the modified Polaris checkout based on `950625734`. Read its `site/content/in-dev/unreleased/managing-security/external-pdp/huron.md`.
+Set `JAVA_HOME` to the JDK 21 directory and `engine_python` to an absolute Python executable with Icechunk, NumPy and Zarr.
+Run from the Huron root with the Gradle distribution and dependencies available locally.
+
+```sh
+export JAVA_HOME
+polaris=$(cd ../polaris && pwd)
+(cd "$polaris" && ./gradlew --offline :polaris-extensions-icechunk:check :polaris-server:assemble) &&
+  HURON_TEST_POLARIS_JAR="$polaris/runtime/server/build/quarkus-app/quarkus-run.jar" \
+  HURON_TEST_ICECHUNK_PYTHON="$engine_python" \
+  uv run --offline --no-sync pytest -raP tests/integration/test_polaris_adapter.py
+```
+
+Require a passing test with at least two reader renewals. Compare the original snapshot and all 12 chunks.
+Check storage denial within 15 seconds of the Reader grant change and a successful control read at denial.
+RustFS can return the same session-token field to two principals. Compare the full lease identity and exercise both sessions.
+Check denial after replacement at the same prefix and a different prefix. Keep Iceberg tool operations disabled.
+Repeat the [site checkpoint](../../docs/deployment/local-polaris.md) before enabling any user data access.

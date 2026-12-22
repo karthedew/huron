@@ -5,6 +5,10 @@ It uses loopback ports, generated credentials and a private FILE warehouse.
 Keep this configuration on a test host. It allows local storage and uses temporary signing keys.
 The regular Huron stacks do not start these services.
 
+For the local rollout, use the [site inventory and recovery checks](../../docs/deployment/local-polaris.md).
+For group-based Icechunk access, use the [Huron authorizer trial](decisions.md#run-the-adapter-trial).
+The direct-account broker below has separate tests.
+
 ## Run the check
 
 Use Docker Compose, PostgreSQL 18 client tools and the Huron test environment.

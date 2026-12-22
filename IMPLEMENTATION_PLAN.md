@@ -1,13 +1,17 @@
 # Huron implementation plan
 
-**M11–M16 are complete in the working tree on `develop`.** See the [deployment evidence](#deployment-evidence-2026-12-19) before rollout.
-The reviewed baseline is `a073409e`. Use [§11](#11-milestones) for active work and [§10](#10-plan-wide-rules) for verification.
-The earlier repository setup, storage and release tasks are historical. Preserve the checkout, existing databases, data and grants.
+**M17–M21 cover the local Polaris and Icechunk rollout.** Isolated implementation and verification are under way. Live acceptance remains open.
+Start with [M17.1](#m171-inventory-the-target-and-verify-recovery). Preserve the existing databases, storage, registrations and grants.
+Deliver read-only discovery first. Enable registration and native tool access independently.
+Keep `oidc_groups`. [Huron decides access](#amendment-2026-12-21--huron-authorization-for-polaris) and Polaris enforces each decision.
+
+M11–M16 are complete at `2fbff8c4`. Compare the [implementation evidence](#deployment-evidence-2026-12-19) with the [local baseline](#local-rollout-baseline-2026-12-20).
+Use [§11](#11-milestones) for task status, the [rollout guide](roadmap/local-polaris-implementation.md) for procedures and [§10](#10-plan-wide-rules) for verification.
 
 ## How to execute this plan
 
 1. Read [AGENTS.md](AGENTS.md), the latest applicable amendments in §3 and the task's dependencies.
-2. Select one ready task in M11–M16. Follow dependencies in order. Use §12 for decisions that affect later tasks.
+2. Select one ready task in [§11](#11-milestones). Follow dependencies in order. Use §12 for decisions that affect later tasks.
 3. Set its `Status` to `in progress`. Start with a failing behavior check or a reproducible configuration check.
 4. Make the smallest complete change. Include migrations, adapters, clients, documentation and tests affected by its contract.
 5. Run §10 and the task's verification. Record the revision, environment, results, skips and unresolved limits under the task.
@@ -407,6 +411,7 @@ The [December metadata amendment](#amendment-2026-12-06-manage-raw-collection-me
 - **D-30. Separate authorities.** Huron authorizes catalog operations and mediated reads.
   The filesystem checks direct access. Polaris authorizes vending and the storage system checks issued credentials.
   A metadata grant alone cannot authorize data access. Engines own computation and data writes.
+  The [local authorization amendment](#amendment-2026-12-21--huron-authorization-for-polaris) replaces the Polaris authorization rules for M17–M21.
 - **D-31. Order writes and revocation.** Bind each mutation to its original resource ID.
   Order the final privilege check and local mutation against every grant change that can invalidate the decision.
   When revocation wins, reject the waiting write without a mutation or success audit.
@@ -519,6 +524,8 @@ A retry permits inspection only. Block ambiguous results and keep the parent res
 
 ### Amendment (2026-12-19) — Direct tool identities
 
+This records the M15.1 broker design. For the local rollout, use [Huron authorization for Polaris](#amendment-2026-12-21--huron-authorization-for-polaris).
+
 Use a separate trusted tool broker for an explicitly approved account and native registration.
 Verify the issuer and subject for a person or workload. Require current direct Huron privileges at each issue and renewal.
 Use Reader privileges for reads and Contributor privileges for writes. Ignore group grants on this path.
@@ -537,6 +544,55 @@ See the [tool procedure](deploy/polaris/README.md#direct-tool-access).
 Keep “Collections” for the existing records. Use “Assets” for the local descriptions of all three kinds.
 Show native tables and repositories separately from their local descriptions. Keep the existing identifiers and links.
 
+### Amendment (2026-12-21) — Local Polaris rollout
+
+M17–M21 extend D-35 with deployment work for the existing local Datalake, Polaris and RustFS services.
+M11–M16 retain their completed implementation status. Their isolated trials do not establish readiness for this installation.
+M18 delivers read-only discovery. M19 adds registration. M20 adds authenticated tool access and native data operations.
+M21 checks recovery at each enabled stage. A completed stage does not imply that later capabilities are ready.
+
+Keep the existing databases, registrations and storage. Record the actual Polaris realm instead of assuming the companion's `HURON` realm.
+Keep the Keycloak `company` realm separate from the Polaris realm. Keycloak `master` accounts administer the identity provider.
+Keep the existing binding, reader and provisioning safeguards. Apply the authorization amendment below to native tool access.
+
+Run destructive and replacement checks only against disposable resources. Use isolated services for outage and restore trials first.
+Then apply the reviewed configuration to the named target. This permits the planned target changes under §10.
+Keep credentials and backups private. Record only configuration references, resource identities and sanitized results in the repository.
+
+### Amendment (2026-12-21) — Huron authorization for Polaris
+
+For M17–M21 this amendment supersedes the Polaris rules in D-30 and the direct-account broker requirement from 19 December.
+Keep the existing `oidc_groups` configuration. Keycloak authenticates users and supplies LDAP group names in the signed OIDC claim.
+Huron maps those groups to current scoped roles. Polaris asks Huron for authorization and enforces the answer.
+Polaris supplies short storage leases to authorized tools. RustFS enforces each lease. Engines read and write data directly.
+
+**One role assignment covers metadata and data.** Keep discovery, reading, writing and administration distinct operations.
+Use the [five existing roles](src/huron/core/security/rbac/roles.py). A user needs no additional data grant or personal Polaris role.
+
+| Effective role | Scope | Access to enabled native resources |
+| --- | --- | --- |
+| Reader | Organization | Discover metadata and read data |
+| Contributor | Organization | Reader access, data writes and supported native commits |
+| Catalog Admin | One catalog | Contributor access and existing catalog management operations |
+| Org Admin | Organization | Catalog Admin access across the organization |
+| Platform Admin | Deployment | Administration and data access across the deployment |
+
+Organization roles cover current and future catalogs. Without an applicable role, hide protected resources and deny data access.
+Enabling a format makes its approved data available to existing groups within scope. Review that impact before activation.
+Keep other deployments' assignment modes intact. This decision leaves filesystem permissions unchanged.
+
+**Separate deployment controls.** Keep discovery available while provisioning and tool access are off.
+Require both `polaris_enabled` and `polaris_provisioning_enabled` for provisioning. The new setting defaults to false.
+Require current Huron authority and unexpired group evidence at dispatch. Keep committed requests recoverable by inspection.
+Qualify native tool access separately for each format. No role permits access to a disabled format or an unapproved registration.
+Keep the metadata principal and provisioner restricted to their own operations. Neither can obtain storage leases.
+
+**Current authorization.** Check caller evidence, current grants, binding revisions and the exact native identity for each decision.
+Polaris must deny access when Huron cannot decide. Never substitute a cached permission, service identity or broader native grant.
+Preserve the 12-second lease ceiling. Require storage denial within 15 seconds of committed removal of the last applicable Huron grant.
+Measure LDAP membership changes separately. Group evidence expires at the earlier of company token expiry and 15 minutes after its issue.
+A shorter Huron token lifetime also applies. A new exchange of the same company token cannot extend the group deadline.
+
 ## 4. Architecture
 
 ### 4.1 Components
@@ -545,6 +601,8 @@ The web server and CLI call the API. The API coordinates domain operations and c
 PostgreSQL holds the durable state. Valkey can hold sessions and cached answers under the existing deployment rules.
 The API and web server need no NFS mount. The owner worker and read service use separate identities.
 The Polaris adapter calls published interfaces. Never query another service's schema to serve a request.
+For native tools, a Polaris authorizer calls a private Huron decision endpoint.
+The endpoint uses local bindings, registration evidence and current grants. It never calls Polaris during the decision.
 
 ### 4.2 Package tree
 
@@ -677,6 +735,12 @@ The metadata principal must lack data delegation, mutation and grant-management 
 Restrict the provisioner to approved operations. Tools request credentials from Polaris and use storage directly.
 Keep storage credentials out of the metadata API, browser, logs, audit details and cursors.
 
+For group requests, store the verified authorization deadline with the intent. Never store a bearer token.
+Check the deadline before preliminary inspection and again under the dispatch locks after any wait.
+Cancel a pending group request if the deadline is missing or has passed. Treat equality as expired.
+Require a fresh authenticated request and operator approval to create the child after cancellation.
+Expiration after committed dispatch permits inspection of the original result under worker authority.
+
 Use a durable intent for hierarchy changes. Bind it to the resource, actor, requested action and binding revision.
 Authorize dispatch in a short transaction ordered with revocation. Check the original actor, binding and revision.
 If revocation wins, cancel dispatch. Once dispatch commits, the remote operation can finish after revocation.
@@ -684,6 +748,12 @@ Reconcile the observed result under the worker's authority. Keep it hidden from 
 After a timeout or partial failure, inspect the registration before any retry. Authorize any new dispatch separately.
 A failed credential request can follow successful creation. Never infer continuity from a repeated name and location.
 When evidence is insufficient, block the operation. Preserve pending records when disabling a module.
+
+For native tools, bind each decision to the verified caller, operation, deployment, realm, exact registration and current Huron link.
+Require an exclusive storage prefix and pin the Iceberg table UUID. Prove Icechunk continuity independently of name and location.
+Check before issuing or renewing credentials. Recheck identity and authority after generation, before delivery.
+Discard the lease on any mismatch or failure. Authorize each native commit separately.
+Keep storage credentials out of the decision service. Never hold a Huron transaction during remote calls.
 
 ## 7. Persistence
 
@@ -712,6 +782,7 @@ Apply the remote paging rules only to new continuations that depend on a backend
 | Contract | Required behavior |
 | --- | --- |
 | Capabilities | Authenticated deployment features and assignment sources. Check the caller and resource separately. Omit credentials and private endpoints. |
+| Provisioning | Report the effective switch in `provision_enabled`. Keep `can_provision` specific to caller and scope. While disabled, reject mutations and preserve authorized status reads. |
 | Edits | Keep the original strong tag for organization, catalog and namespace edits, and the collection version tag for collection writes. Compare the prior direct group set on replacement. |
 | Precondition errors | Return 428 for a missing required tag, 412 for a stale tag and 409 for a changed group set or conflicting claim. Preserve the current optional inputs until a documented client transition. |
 | Authority | Return 404 for hidden or missing resources and 403 for a denied action on a visible one. Never apply a waiting write to a replacement ID. |
@@ -782,6 +853,11 @@ New test files named below are deliverables. Run their commands after adding the
 | M14 | M14.1–M14.3 | Polaris persistence, protected metadata reads and hierarchy operations |
 | M15 | M15.1–M15.3 | Direct tool access, management clients and discovery |
 | M16 | M16.1 | Verification and deployment guidance for each enabled combination |
+| M17 | M17.1–M17.2 | Inventory, recovery baseline and verified company accounts |
+| M18 | M18.1–M18.2 | Read-only discovery with provisioning disabled by default |
+| M19 | M19.1 | Namespace creation and Icechunk registration with current authority at dispatch |
+| M20 | M20.1–M20.3 | Huron group authorization for Polaris and verified native data access |
+| M21 | M21.1 | Repeatable deployment, recovery and capability-specific acceptance |
 
 ### Milestone 11 — PostgreSQL 18
 
@@ -1330,6 +1406,276 @@ New test files named below are deliverables. Run their commands after adding the
     The updated clients and guides cover M10.7 with current storage and asset actions.
   - Independent review verified the corrected configuration, test selections and [deployment evidence](#deployment-evidence-2026-12-19).
     The remaining site checks apply to the selected deployments.
+
+### Local rollout baseline (2026-12-20)
+
+These observations describe the last local inspection. Recheck them in M17 before changing the installation.
+
+| Area | Recorded state | Remaining work |
+| --- | --- | --- |
+| Application | API and web images use revision `2fbff8c4`. The web entry point is `http://localhost:3000`. | Record immutable image IDs and repeat readiness checks. |
+| Identity | Keycloak persists its state in PostgreSQL. Huron authenticates against `company` and uses `oidc_groups`. | Verify the intended user's company account and Huron identity. |
+| Account issue | The last failed sign-in used a `karl` account in `master`. The company realm then had no users. | Recheck the current accounts before creating anything. |
+| Local hierarchy | The Huron database contains the Constellation Insights organization. | Select and map the existing native catalogs explicitly. |
+| Polaris | `polaris_enabled` is true. Readers and native bindings are absent. | Connect independently approved readers and bindings. |
+| Storage | Existing Polaris registrations and RustFS storage remain in the earlier Kubernetes stack. | Verify compatibility, identity continuity and storage permissions. |
+| Operations | The local Compose files are under ignored `.local/datalake/`. The original web deployment remains available. | Produce a versioned, secret-free procedure and check recovery. |
+| Tools | The private broker requires direct grants. The installation has no provisioning worker or Polaris authorizer that consults Huron. | Qualify registration in M19 and group-based tool access in M20 independently. |
+
+Keep the existing topology for this rollout. Database consolidation, NFS, Solr, Ossie and Airflow changes are outside its scope.
+Use the [Polaris guide](deploy/polaris/README.md) for reader and worker grants. Its direct-account checks cover the M15.1 broker.
+Use the [operator guide](docs/operator.md#promote-a-release) for release and recovery procedures.
+
+**Release order.** Complete M17.1, M17.2 and the M18.1 pilot in order.
+After the pilot, M18.2, M19.1 and M20.1 can proceed independently. Accept discovery with the M21.1 checks first.
+M20 can use an operator-prepared disposable registration. Require M19.1 only if Huron creates it.
+Repeat M21.1 when enabling registration or either data format. Keep any unqualified capability disabled.
+
+### Milestone 17 — Establish the local baseline
+
+#### M17.1 Inventory the target and verify recovery
+
+- Dependencies: M16.1.
+- Scope:
+  - Identify the instance, Compose project, cluster, context and namespace. Compare the live inventory with the local baseline.
+  - Record image IDs, database versions, owners, extensions, schema revisions, persistent volumes and the current authorization revision.
+  - Inventory the actual Polaris realm, catalogs, ordered namespace components, registrations and Iceberg UUIDs.
+  - Distinguish an Icechunk registration from an initialized repository. Record existing writers and who can transfer native grants.
+  - Select the initial catalog and namespace subset for Constellation Insights. Reserve separate trial resources and storage prefixes.
+  - Check the installed Polaris build, authentication mode, authorizer, Icechunk routes and RustFS credential settings.
+    Identify current callers and service identities before proposing a change to Polaris.
+  - Check connectivity from the API and future worker processes. Use HTTPS or a reviewed loopback route under the existing endpoint rules.
+  - Save private backups of Huron, Keycloak and Polaris state, including roles and grants. Coordinate the storage recovery point.
+  - Restore the backups in isolation. Preserve the existing services and volumes.
+- Deliverables: Start `docs/deployment/local-polaris.md` with the inventory, selected scope, secret references and recovery evidence.
+  Record the actual cluster and context. Keep credentials, database dumps and private locations outside version control.
+- Acceptance: The selected native objects match the inventory. Restored accounts, grants, IDs and records match their source.
+  The intended processes can reach the approved endpoints. The inventory identifies each unresolved compatibility or ownership condition.
+- Verification: Compare inventories before and after inspection. Require HTTP 200 from `/readyz` and check capabilities after sign-in.
+  Record exact versions, restored identities, application reconnects and a disposable write on the restored copy.
+- Status: in progress.
+- Execution (2026-12-21, `2fbff8c4`): Datalake runs in the `datalake-local` Compose project. Polaris runs in the `kind-lakehouse` cluster.
+  The existing company account has the administrator groups. The API container cannot reach Polaris on its own loopback address.
+  Keep registration and tool access off. See the [checkpoint record](docs/deployment/local-polaris.md).
+
+#### M17.2 Verify company sign-in and application roles
+
+- Dependencies: M17.1.
+- Scope:
+  - Verify the intended account in Keycloak `company`. Preserve the separate `master` administrator.
+  - Create a missing company account only after checking the existing users. Complete the account's password and required actions.
+  - Check the issuer, audience, allowed clients and `groups_pointer` in the existing `oidc_groups` configuration.
+  - Check browser and CLI sign-in. Match the Huron account UUID to the verified company issuer and subject.
+    The [exchange](src/huron/core/security/broker/exchange.py) uses a username in the Huron token's `sub` field.
+  - Check the platform administrator, organization Reader and a user without grants. Preserve the current group assignments.
+- Acceptance: The intended administrator can manage Constellation Insights. A reader cannot administer it.
+  A user without grants can sign in but cannot discover protected records. Sign-out and a fresh sign-in work.
+  An empty group array supplies no roles. Missing or malformed group evidence prevents sign-in.
+  A restart preserves the intended account identity. Ubuntu account federation is not required.
+- Verification: Record the browser and CLI outcomes without tokens or passwords. Recheck changed group membership after a fresh sign-in.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The existing company account needs no new membership. An isolated Keycloak trial verified three distinct roles, account UUIDs, sign-in and sign-out. Live role-separated sessions remain unverified.
+
+### Milestone 18 — Connect existing Polaris metadata
+
+#### M18.1 Adopt one catalog through a restricted reader
+
+- Dependencies: M17.1 and M17.2.
+- First check: Reproduce the [current reservation behavior](tests/unit/api/test_provisioning.py) with Polaris enabled and the worker stopped.
+  Change the test to require rejection by default for an authorized administrator with a current binding tag.
+- Scope:
+  - Add `polaris_provisioning_enabled` to [API settings](src/huron/applications/api/settings.py) and the backend configuration.
+    Read `HURON_POLARIS_PROVISIONING_ENABLED` in the [worker](src/huron/applications/polaris/worker.py). Apply both switches on each process.
+  - Enforce the switch in [provisioning](src/huron/core/lake/provision/operations.py). Preserve claims, pending work and the current authority checks.
+    Return 409 for an otherwise valid create, retry or cancellation while disabled. Keep authorized list and status reads available.
+  - Update the [hierarchy response](src/huron/applications/api/routes/v1/endpoints/bindings.py), CLI, web, configuration examples and deployment templates.
+    Keep enabled features distinct from user privileges. Require explicit opt-in in fixtures that exercise registration.
+  - Stop old workers and drain older API replicas before relying on the switch. Keep worker credentials outside the API.
+  - Create only the missing local catalog and namespaces. Select `polaris` explicitly where creation must skip filesystem work.
+  - Link the catalog before its namespaces. Read each child tag after linking its parent. Preserve ordered native components.
+    Skip exact matches on repeated setup. Stop on a changed ID, parent, target or revision.
+  - Approve native identities independently of those claims. Preserve individual Iceberg UUIDs and Icechunk grant continuity.
+  - Create one metadata principal per approved catalog. Add a separate detail role for each nested namespace.
+  - Grant reads on individual registrations. Keep creation, deletion, data access, credential vending and delegation outside the reader.
+  - Configure `polaris_readers` with reviewed local IDs and secret references. Keep the reader secret on the API server.
+- Acceptance: The API, CLI and web show the approved native namespace and details with provisioning off.
+  Rejected requests create no reservation or success audit. A disabled worker makes no remote call, including for earlier requests.
+  Unapproved siblings and inaccessible details remain hidden. Responses and browser traffic contain no native credentials or storage locations.
+  Existing registrations and stored objects remain unchanged. A remote failure leaves local metadata available.
+- Verification: Test both switches in all four combinations, including omitted provisioning settings on upgrade.
+  Check [worker behavior](tests/contract/test_polaris_worker.py), [client controls](web/src/lib/server/hierarchy.test.ts) and [deployment overrides](scripts/check_deployments.py).
+  Run the disposable [metadata checks](tests/integration/test_polaris_metadata.py) before the target smoke checks.
+  Test stale bindings and replacement objects on disposable registrations. Require a new approval after replacement.
+  Apply the M17.2 role checks to the pilot before expanding the scope or starting optional work.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): An administrator previously received 202 with discovery alone. The API now returns 409 in that case. The worker, CLI, web and deployment templates use the separate switch. Independent review found no remaining switch issue. Live reader approval and routing remain open.
+
+#### M18.2 Complete the selected discovery scope
+
+- Dependencies: M18.1.
+- Scope:
+  - Repeat the reviewed mapping for the selected catalogs and namespaces. Record excluded objects and the reason for each exclusion.
+  - Add local asset descriptions where useful. Use explicit schema versions, opaque references and the current namespace binding revision.
+  - Keep native objects, local descriptions and scientific relationships distinct. An asset description does not grant data access.
+  - Compare the [reader limits](deploy/polaris/README.md#native-metadata) with the inventory. Include unapproved siblings in the native scan budget.
+    Check single-use cursors, expiry and process restart. Record exclusions when the service cannot complete a listing.
+- Acceptance: Approved Icechunk repositories and available Iceberg tables appear consistently in both clients.
+  Local asset search follows current Huron permissions. Hidden objects do not contribute names, details or counts.
+  Empty, disabled, unlinked and unavailable states remain distinct. The selected objects retain their original native identities.
+- Verification: Compare the selected inventory with API, CLI and browser results for all three account roles from M17.2.
+  Run the M21.1 recovery checks for the read-only stage before declaring it operational.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The disposable pilot showed approved Icechunk and Iceberg objects in both clients. It hid unapproved siblings. The 22 live registrations remain outside the trial.
+
+### Milestone 19 — Enable controlled registration
+
+#### M19.1 Check current authority and operate the provisioning worker
+
+- Dependencies: M18.1. This capability is separate from adoption and read-only discovery.
+- First check: Pause a pending group request during remote inspection. Advance the clock to its deadline with all grants unchanged.
+  Require cancellation before dispatch and zero remote creates.
+- Scope:
+  - Carry verified `claims.exp` from [authentication](src/huron/applications/api/authorization/actors.py) into the durable group request.
+    Refuse client-supplied deadlines. Keep tokens out of storage, responses and logs.
+  - Add a migration from the actual head, the [intent field](src/huron/core/lake/provision/models.py) and [both store adapters](src/huron/core/metastore/provision/store.py).
+    Preserve historical rows and receipts. Leave unknown deadlines absent. Stop older workers before upgrade or rollback.
+  - In the [worker](src/huron/core/lake/provision/worker.py), apply §6.2 before inspection and at the final dispatch decision.
+    Recheck the original actor, current grants, active policy, target, revisions and evidence deadline under the existing locks.
+    Keep external I/O outside the transaction. Never extend a deadline on restart or retry.
+  - Reserve an exclusive native subtree for new resources. Check which other principals can mutate it.
+  - Prepare a separate worker principal and process using the [provisioning procedure](deploy/polaris/README.md#hierarchy-requests).
+  - Record each exact parent ID, binding fingerprint, kind, name and required storage location in a private operator approval.
+  - Review outstanding requests. Enable provisioning explicitly on the API and worker for the trial.
+    Submit one namespace request and one Icechunk registration request on disposable resources.
+  - Inspect the durable result before independently approving its binding and reader access.
+  - Document the command for one request, worker restart and uncertain-result recovery. Keep worker credentials outside the API and web.
+- Acceptance: The worker creates only the approved child. Revocation before dispatch or missing or expired group evidence cancels pending work.
+  After committed dispatch, preserve receipt-based inspection even if authority expires. Hide results from callers who lose access.
+  A lost response requires inspection of the original operation. Recovery never repeats creation. Keep uncertain reservations.
+  The result identifies a registration only. It does not claim that an Icechunk engine initialized the repository.
+- Verification: Extend [store tests](tests/contract/test_provision_store.py) and [dispatch tests](tests/contract/test_provision.py).
+  Cover populated upgrades, missing deadlines, equality, lock waits, restart and revocation on both sides of dispatch.
+  Check `directory` and `internal` compatibility. Run [provisioning checks](tests/integration/test_polaris_provisioning.py) in isolation.
+  Check both disposable target requests, suspension, restart and unchanged preexisting registrations on the local installation.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): Migration `0013_provision_group_deadline` preserves existing work. The worker now rolls back a late dispatch and its audit event together. Review reproduced waits on the request and audit tables. Both cases and a competing dispatch now pass. Live registration stays off.
+
+### Milestone 20 — Authorize Polaris tools through Huron
+
+#### M20.1 Define the authorization contract and implement the role checks
+
+- Dependencies: M17.2 and M18.1. Keep `oidc_groups` and existing group assignments throughout.
+- First check: Use the same authenticated Reader for discovery and a native read. A write must fail.
+  Remove the last applicable Huron grant. Repeat both reads with the original token.
+- Scope:
+  - Map verified group claims to current [Huron privileges](src/huron/core/security/rbac/authorize.py) for the operations in §3.
+    Review which groups gain access to data in existing and future catalogs. Keep inactive grants inactive.
+  - Define a private, versioned decision contract with an authenticated Polaris service and independently verifiable caller evidence.
+    Specify issuer, audience, allowed clients, subject, expiry, group deadline, policy, transport and key rotation.
+  - Bind each request to its action, service deployment, realm, catalog, ordered namespace components and resolved resource identity.
+    Include the format, registration name and access mode where applicable. Map service identity to deployment on the server.
+  - Add a reverse lookup to the [binding port](src/huron/core/lake/bindings/models.py) and [both stores](src/huron/core/metastore/bindings/store.py).
+    Resolve one current Huron resource. Compare the reviewed registration, binding and parent revisions with the current mapping.
+    Keep registration evidence separate from user assignments. Reject ambiguity, missing evidence and replacements.
+  - Prove how to enroll and check the original Icechunk identity. Pin each Iceberg table UUID. Require an exclusive storage prefix.
+    A matching name, path or location cannot prove identity. Leave unsupported formats disabled.
+- Acceptance: Reader access covers discovery and reads. Contributor adds writes. Preserve administrator inheritance within scope.
+  Missing or malformed group claims fail authentication. Empty membership gives no role. A direct grant alone gives no access here.
+  Removing one of several grants preserves other valid authority. Removing the last one denies the next decision.
+- Verification: Add domain tests and shared memory and PostgreSQL contracts for the lookup and role matrix.
+  Exercise two catalogs in one organization, a second organization, stale policy, relinking, replacement and revocation.
+  Record the private contract and test cases for both implementations. Require evidence from the actual fork before choosing an identity field.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The [decision contract](deploy/polaris/decisions.md) uses current Huron roles and ordered binding lookup in both stores. Review identified a repeated exchange and a database isolation default that could extend access. Both regression checks now pass.
+
+#### M20.2 Connect the Polaris authorizer to Huron
+
+- Dependencies: M20.1. Use isolated services and explicitly selected disposable registrations. Keep normal issuance off.
+- First check: With an authenticated tool and a valid registration, interrupt the Huron decision service.
+  Require Polaris to withhold credentials on initial issue and renewal.
+- Scope:
+  - Implement the private Huron endpoint and a `PolarisAuthorizer` adapter in the Polaris fork.
+    Check service identity and original caller evidence for every request. Never accept caller-supplied roles or group headers as proof.
+  - Use the M20.1 contract and fresh authorization for every native operation. Deny unknown actions and unexpected targets.
+    Keep the decision local to Huron's store. Return only the decision and safe correlation information.
+  - Preserve the restricted M18 reader, M19 worker and unrelated callers when selecting the service-wide authorizer.
+    Test the installed realm's authentication settings. Keep user requests separate from service principal privileges.
+  - Check the original resolved registration before vending and again before credential delivery.
+    Extend both issue and refresh paths where the authorizer runs only before generation.
+    Validate the prefix, operation, lifetime and current Huron decision. Discard a result if authority or identity changed.
+  - Keep the private endpoint outside the browser and public metadata routes. Never send Huron storage credentials.
+    Audit actor ID, action, scope, outcome and correlation ID without tokens, raw claims or private locations.
+  - Document the service configuration, rollout, suspension and rollback in both repositories.
+- Acceptance: A Keycloak-authenticated tool obtains only the requested permitted access. A Reader never receives write credentials.
+  Deny stale or expired evidence, wrong audiences, disallowed clients and substitutions of caller or resource.
+  A timeout, malformed answer or outage prevents issue and renewal. No cached or broader fallback can grant access.
+  Revocation during credential generation prevents delivery. Exact service restrictions survive the authorizer change.
+- Verification: Add authenticated integration tests in `tests/integration/test_polaris_authorization.py` and corresponding tests in the fork.
+  Exercise real sign-in, callbacks, denied calls, key rotation, concurrent revocation and service restart.
+  Run §10 and the fork's applicable checks. Record both source revisions and image IDs.
+  A test that constructs an actor directly cannot prove authentication.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The private Huron listener and opt-in Icechunk adapter passed an isolated Keycloak trial. Huron outages prevented issue and renewal. The installed Polaris service has not changed.
+
+#### M20.3 Qualify native data access and credential renewal
+
+- Dependencies: M20.2. Include M19.1 when Huron creates the trial registration.
+- First check: Establish whether the installed Icechunk and Zarr runtime can replace credentials during an operation.
+  Use a separate engine environment and exclusive disposable objects on the target provider.
+- Scope:
+  - Inspect existing repositories first. Initialize only a new trial prefix with an authorized writer.
+    Write a deterministic array across multiple chunks and commit a snapshot.
+    Compare values and snapshot ID from a fresh Reader process.
+  - Exercise at least two renewals during one operation. Check expiry during I/O, denial of reader writes and isolation from adjacent prefixes.
+    Replace disposable registrations at the same and a different prefix. Deny old approvals on issue and renewal.
+  - Remove the last effective Huron group grant immediately after renewal. Measure the full interval to storage denial.
+    Record last success, first denial and a working control read on the same object. Test LDAP membership removal separately.
+  - For selected Iceberg access, check reads, refresh paths and a native commit on a disposable table.
+    Check the original UUID and write locations. Require current Huron authority for the commit.
+  - After qualification, pause writes, dispatch and issuance. Reconcile pending work. Check for drift since rehearsal.
+    Deploy the tested authorizer and Huron service with the existing group policy. Activate only qualified formats and scopes.
+    Repeat sign-in, metadata, service isolation, native operations and denied cases before reopening writes.
+- Acceptance: Array values and snapshot identity persist. Renewal preserves the authenticated account and exact registration.
+  Each lease lasts at most 12 seconds. Storage denies access within 15 seconds of committed Huron revocation, including propagation.
+  Fresh claims reflect membership changes. Expired evidence cannot authorize renewal. Report remaining lease time separately.
+  Keep issuance disabled if renewal, isolation, identity or the measured bound fails.
+  After activation failure, stop issuance, drain leases and restore the last verified configuration. Retest discovery and any enabled registration.
+- Verification: Extend the [engine helper](tests/support/polaris_icechunk.py) and run the authenticated M20.2 tests against the installed versions.
+  Run the [broker regression checks](tests/integration/test_polaris_access.py) separately with the required optional services.
+  Neither broker results nor skipped tests establish acceptance for the new path. Record timings without credential material.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The [provider trial](tests/integration/test_polaris_adapter.py) used tokens from an isolated Keycloak `company` realm. Separate clients handled metadata and tool access. The trial verified an array snapshot through three renewals. Keep both formats disabled on the installed service.
+
+### Milestone 21 — Verify operation and recovery
+
+#### M21.1 Publish and exercise the deployment procedure
+
+- Dependencies: M18.2 for the read-only checkpoint. Include M19.1 and M20.3 when enabling those capabilities.
+  M18.2 uses this task's checks without depending on its final completion.
+- Scope:
+  - Maintain the versioned `docs/deployment/local-polaris.md` started in M17.1.
+  - Add reusable, secret-free deployment inputs and checked commands. Keep machine-specific inventory and private files clearly identified.
+  - Check that repeated setup preserves identities and produces no duplicate hierarchy, bindings or grants.
+  - Recreate application containers with the same persistent volumes. Repeat sign-in, approved reads and enabled tool operations.
+  - Test reader interruption, module disablement and recovery. Preserve local metadata and native claims throughout.
+  - Suspend provisioning independently. Check that no request dispatches. Recover earlier dispatches by inspection.
+    When tool access is active, interrupt Huron authorization. Require denial of new leases and renewals until recovery.
+  - Capture a new inventory and coordinated private backups for each checkpoint. Restore in isolation.
+    Compare accounts, grants, bindings, deadlines, receipts, revisions and audit history with that checkpoint.
+  - Compare native registrations, Iceberg UUIDs, Icechunk snapshot IDs and representative stored values before and after recovery.
+    Use a storage owner for checks outside Huron's enabled scope. Keep storage privileges out of the metadata reader.
+  - State whether recovery retains the original warehouse. Storage-loss recovery requires a separate warehouse backup and restore trial.
+  - Check the existing web-selector rollback. Document that it changes the entry point but does not undo metadata or native writes.
+  - Before any recovery switch, stop writes, worker dispatch and issuance. Drain leases and reconcile pending requests and later revocations.
+- Acceptance: Another operator can repeat the documented deployment from its recorded inputs.
+  Restart and recovery preserve the reviewed identities, permissions and checked native data within the recorded recovery boundary.
+  Replacement secrets never appear in repository evidence.
+  Each capability has its own result: read-only discovery, registration, Icechunk data access and selected Iceberg tool access.
+  A deferred capability remains explicitly disabled. Its absence cannot count as a successful test.
+- Verification: Run the applicable §10 checks and target smoke checks. Record image IDs, commands, results, skips and recovery limits in §13.
+  Require independent review of the final evidence. Repeat this checkpoint after each later capability becomes active.
+- Status: in progress (isolated work only).
+- Execution (2026-12-21, working tree from `2fbff8c4`): The [site procedure](docs/deployment/local-polaris.md) records the isolated logical restores. Coordinated warehouse checks, application reconnection and the live selector exercise remain open.
 
 ### Historical milestones M0–M10
 
@@ -2397,10 +2743,9 @@ memory store in the unit tier.
 
 ## 12. Decisions, risks and deferred validation
 
-### Choices for later tasks
+### Decisions for completed implementation tasks
 
-M11 and M12 have no outstanding policy questions. Resolve each choice before the named work depends on it.
-Record the selected policy and its evidence in §3. Keep unsupported operations disabled.
+These choices explain the M11–M16 implementation evidence. The [local authorization amendment](#amendment-2026-12-21--huron-authorization-for-polaris) governs M17–M21.
 
 | Before | Decision | Evidence and proposed starting point |
 | --- | --- | --- |
@@ -2410,6 +2755,21 @@ Record the selected policy and its evidence in §3. Keep unsupported operations 
 | M14.3 | Provisioning authority | [Restricted hierarchy requests](#amendment-2026-12-19--restricted-hierarchy-requests) require an exclusive parent and explicit approval. Keep initialization and writes with tools. |
 | M15.1 | Direct identities and revocation delay | [Direct tool identities](#amendment-2026-12-19--direct-tool-identities) use an exclusive role and a measured provider limit. |
 | M15.2 | Display terminology | [Hierarchy labels](#amendment-2026-12-19--hierarchy-labels) preserve existing names and distinguish local descriptions. |
+
+### Local rollout decisions
+
+Resolve these site and integration questions before enabling the affected capability.
+Keep read-only discovery independent of the later tool decisions. The role mapping and dispatch deadline are settled in §3.
+
+| Before | Decision | Proposed starting point |
+| --- | --- | --- |
+| M18.1 | Initial catalog scope, local mapping and service route | Use the existing Polaris realm and a small reviewed subset for Constellation Insights. Verify the route from the API process. |
+| M18.1 | Registration continuity and replacement authority | Use exact object grants and isolated nested-namespace roles. Disable any scope where another actor can silently transfer these grants. |
+| M19.1 | Exclusive subtree and worker ownership | Reserve new trial resources. Keep existing-object adoption separate from creation. |
+| M20.1 | Original caller and native identity | Check issuer, audience, client and group evidence. Prove that the resolved identity distinguishes same-name replacements. Record group access across all enabled catalogs. |
+| M20.2 | Polaris integration and service isolation | Agree on transport and key rotation. Identify both delivery checks in each format. Test coexistence with existing callers and denial during Huron outages. |
+| M20.3 | Provider lifetime and engine renewal | Measure RustFS enforcement and engine renewal with the installed versions. Distinguish Huron grant removal from group evidence expiry. |
+| M21.1 | Enabled capabilities and handoff scope | Accept browsing separately. Report registration and each format's tool access independently. |
 
 ### What the trials established
 
@@ -2444,7 +2804,9 @@ These checks do not block the implementation queue or an unrelated deployment. R
 ## 13. Definition of done
 
 An individual task is complete when its acceptance checks and §10 pass with an independent verification note.
-The full release requires all active M11–M16 tasks, their policy decisions and evidence for the selected deployments.
+The implementation release requires M11–M16, their policy decisions and the recorded implementation evidence.
+The local rollout requires M17, M18 and M21. Add M19 for registration and M20 for native tool access.
+Mark each selected capability ready only after its target checks pass. Planning or enabling a switch does not satisfy them.
 The historical backlog, experimental scripts and optional services are outside this completion count.
 
 - Record revision, database version, image identifiers, enabled modules and executed test selections.
@@ -2452,6 +2814,47 @@ The historical backlog, experimental scripts and optional services are outside t
 - Compare the generated API, CLI reference, web types and guides with the delivered behavior.
 - Record unresolved deployment checks from §12 with their triggers. Do not claim readiness for a path that still needs validation.
 - Keep prior release records intact. A verification note may link to reproducible evidence but must contain no credentials.
+
+### Local rollout evidence
+
+Record each M21.1 checkpoint here with the date, environment, image IDs, checks, reviewer and recovery boundary.
+Use a separate result for each capability. Report deferred capabilities as disabled and describe any untested recovery scenario.
+
+| Capability | Required evidence | Current result |
+| --- | --- | --- |
+| Discovery | M17 accounts and restore, M18 inventory, hidden siblings, provisioning off and reader recovery | Blocked on approved scope, route and coordinated recovery |
+| Registration | M19 deadline and grant checks, both child types, suspension and recovery without replay | Deferred and disabled on site |
+| Icechunk | M20 group decisions, array values, snapshots, renewals, revocation and isolation | Deferred and disabled on site |
+| Iceberg | M20 group decisions, original UUID, native commit, renewal and isolation when selected | Deferred and disabled on site |
+
+### Local rehearsal evidence (2026-12-21)
+
+The [site procedure](docs/deployment/local-polaris.md) records the installed inventory, image identifiers, lease timings and recovery boundary.
+The [implementation guide](roadmap/local-polaris-implementation.md#verification-commands-and-evidence) lists the repeatable commands.
+These results cover the Huron working tree from `2fbff8c4` and the adjacent Polaris fork from `950625734`.
+They do not constitute acceptance of a live release.
+
+| Check | Result |
+| --- | --- |
+| Inventory and recovery | The two inventories matched for 22 registrations and one Iceberg UUID. The three PostgreSQL 18.6 logical restores matched after normalization. Role comparisons and disposable writes passed. |
+| Identity and discovery | Keycloak 26.8.2, PostgreSQL, Polaris and Chromium ran on disposable services. Three accounts exercised the API, CLI and browser. The trial covered both formats, namespace detail, restart and reader interruption. |
+| Registration | Disabled creation changed from 202 to 409 with zero reservations. Isolated trials verified lost-response recovery. The worker rolled back expired dispatches after catalog, request and audit waits. |
+| Group decisions | The private listener checked signed claim expiry, key rotation, scoped grants, binding changes and concurrent revocation. Fresh claims and old evidence were checked separately at the 900-second limit. A shorter token lifetime now starts at original issue. |
+| Provider | The opt-in fork required a fresh decision before release of each lease. A real Keycloak trial verified a Contributor write and a separate Reader process. Removal of the Reader grant blocked discovery, new credentials and renewal. The last run measured storage denial at 11.885 seconds with a successful control. |
+| Huron gate | `make gate` passed 1,598 checks with PostgreSQL 18.7, pgvector and `pg_trgm` 1.6. `make test-contract` passed 276 tests. Both pgvector checks skipped on stock PostgreSQL 18.6 passed on the pgvector image. |
+| Huron integration | All 71 cases passed across runs. The final `make test-integration` passed 59 cases with a dedicated Valkey endpoint after correcting its URL. The 12 optional Polaris cases passed in separate service runs. |
+| Coverage | The gate reported 99% overall. Adding the native authorization and private listener tests gave 100% line coverage on all 22 changed Python files under `src/huron`. |
+| Polaris build | JDK 21.0.8 and Gradle 9.7.1 passed `format compileAll :polaris-extensions-icechunk:check`. All 130 unit and 9 integration tests passed. The 11 reviewed files matched the built source. |
+| Contracts and templates | OpenAPI and generated web types stayed unchanged. The snapshot, deployment renders, Compose configurations, CLI reference, documentation links and writing checks passed. |
+| Web | Check, lint, build and all 1,879 unit tests passed. Chromium passed 274 cases including raw storage and Valkey replica checks. Only the optional management screenshots were skipped. Inspection covered 18 documentation captures. The offline Svelte autofixer was unavailable. No Svelte components changed. |
+
+Independent review reproduced late expiry at two database writes, stale grants under a repeatable-read default and a repeated exchange that extended group authority.
+The revised checks passed. The Polaris review required per-principal sessions, zero credential caching and removal of private location details from errors.
+The follow-up review checked those changes and the opt-in registration header. The trial review added both replacement locations and independent storage reads.
+
+The original warehouse remains in place. No coordinated warehouse restore, active-site route change or failover has occurred.
+Obtain owner approval for the selected scope and verify the actual API and worker networks before the first site change.
+Verify membership removal against the site's directory separately from grant removal. External Iceberg tool use stays disabled.
 
 ### Deployment evidence (2026-12-19)
 
@@ -2518,7 +2921,7 @@ Valkey 8.1.13 used `9691d2ab6f43`.
   Local checks exercised the workflows' Make targets. The Linux runner and macOS schedule have not run here.
   Compose validation and Helm, Kustomize, Podman and Swarm rendering passed. Validate runtime behavior on the intended platform.
 - Before claiming OpenShift capacity, run the [capacity checks](docs/proposals/performance-tests.md#openshift-validation) at 100 and then 500 active users.
-- Keep direct tool access off until the target provider meets the identity, exclusive prefix and revocation conditions in M15.1.
+- Keep native tool access off until the target passes M20. The earlier M15.1 broker trial covered a different authorization path.
   Use a dedicated reader role per approved catalog and separate provisioning credentials.
 - Apply the [deferred checks](#deferred-validation) when introducing real NFS, Solr or an Ossie consumer, or moving an existing PostgreSQL 16 installation to 18.
   Use a verified backup for incompatible rollback. Reconcile external writes, changed grants and pending work before reopening traffic.
