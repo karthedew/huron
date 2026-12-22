@@ -85,6 +85,18 @@
 		<SectionNav label="Assets" sections={tabs} />
 	</div>
 	<PageExpiredNotice />
+	{#if data.enabled && !data.path && view === 'namespace'}
+		<p class="text-sm text-app-muted">
+			Open a linked namespace from the
+			<a
+				class="underline"
+				href={resolve('/(app)/catalogs/[catalog=segment]/(overview)', {
+					catalog: data.catalogName
+				})}>catalog overview</a
+			>. Under <strong>Assets</strong>, choose <strong>Icechunk</strong> or
+			<strong>Iceberg</strong>.
+		</p>
+	{/if}
 	{#if page.url.searchParams.get('saved') === '1'}<p
 			role="status"
 			class="text-sm font-semibold text-app-success"

@@ -25,6 +25,14 @@
 	const user = $derived(data.user);
 	const mode = $derived(data.deployment?.authorization_mode ?? data.authorizationMode);
 	const feature = $derived(data.deployment);
+	const catalogs = $derived(
+		[
+			feature?.modules.includes('raw') && 'Raw collections',
+			feature?.modules.includes('polaris') && 'Polaris (Icechunk and Iceberg)'
+		]
+			.filter(Boolean)
+			.join(' · ')
+	);
 	const loginCommands = [cliCommand({ verb: 'login' }), cliCommand({ verb: 'whoami' })].join('\n');
 
 	const sections = $derived([
@@ -218,9 +226,7 @@
 					<dl class="mt-3 mb-0 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2 lg:grid-cols-2">
 						<div>
 							<dt class="text-xs font-semibold text-app-muted">Catalogs</dt>
-							<dd class="mt-1 ml-0">
-								{feature.modules.includes('raw') ? 'Raw collections' : 'Unavailable'}
-							</dd>
+							<dd class="mt-1 ml-0">{catalogs || 'Unavailable'}</dd>
 						</div>
 						<div>
 							<dt class="text-xs font-semibold text-app-muted">Roles assigned to</dt>

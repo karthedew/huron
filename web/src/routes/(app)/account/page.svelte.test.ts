@@ -11,15 +11,15 @@ vi.mock('$app/state', () => state);
 async function show(
 	roleSentences: RoleSentence[] | null,
 	groups = ['helio-contributors'],
-	internal = false,
+	modules: string[] | null = null,
 	admin = false
 ) {
 	render(Page, {
 		props: {
 			data: {
-				deployment: internal
+				deployment: modules
 					? {
-							modules: ['raw'],
+							modules,
 							authorization_mode: 'internal',
 							organizations_managed: true,
 							group_assignments: false,
@@ -77,8 +77,19 @@ const SENTENCES: RoleSentence[] = [
 ];
 
 describe('/account page', () => {
+	it.each([
+		{ modules: ['raw', 'polaris'], catalogs: 'Raw collections · Polaris (Icechunk and Iceberg)' },
+		{ modules: ['polaris'], catalogs: 'Polaris (Icechunk and Iceberg)' },
+		{ modules: ['raw'], catalogs: 'Raw collections' },
+		{ modules: [], catalogs: 'Unavailable' }
+	])('shows the supported catalog features for $modules', async ({ modules, catalogs }) => {
+		await show([], [], modules);
+		const features = screen.getByRole('region', { name: 'Service features' });
+		expect(within(features).getByText(catalogs)).toBeVisible();
+	});
+
 	it('keeps platform management out of personal settings for administrators', async () => {
-		await show(SENTENCES, [], false, true);
+		await show(SENTENCES, [], null, true);
 		expect(screen.queryByRole('link', { name: 'New organization' })).not.toBeInTheDocument();
 		expect(screen.queryByRole('link', { name: 'Platform access' })).not.toBeInTheDocument();
 	});
@@ -112,7 +123,7 @@ describe('/account page', () => {
 	});
 
 	it('directs users to their account ID when the service assigns roles internally', async () => {
-		await show([], [], true);
+		await show([], [], ['raw']);
 		expect(screen.getByRole('region', { name: 'Account access' })).toHaveTextContent(
 			'give your account ID'
 		);
