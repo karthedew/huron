@@ -28,6 +28,7 @@ async def current_actor(request: Request, runtime: RuntimeDep) -> Actor:
         claims.user_id,
         authorization_mode=runtime.settings.authorization_mode,
         policy=runtime.settings.policy,
+        group_deadline=claims.exp if runtime.settings.authorization_mode == "oidc_groups" else None,
     )
 
 

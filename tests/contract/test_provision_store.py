@@ -17,14 +17,24 @@ from huron.core.security.rbac import Actor
 from huron.pkg.errors import Conflict, Invalid, NotFound
 from huron.pkg.identifiers import new_id
 from tests.support.catalog import tree
+from tests.support.clock import START
 from tests.support.postgres import alembic_config, migrated_database, with_database
 
 pytestmark = pytest.mark.contract
 
 
-async def test_provision_preserves_the_actor_target_and_receipt(binding_store: UnitOfWork) -> None:
+@pytest.mark.parametrize("mode", ["directory", "internal", "oidc_groups"])
+async def test_provision_preserves_the_actor_target_and_receipt(
+    binding_store: UnitOfWork, mode: str
+) -> None:
     """Only observed state and progress can change after an insert."""
     request = _request()
+    actor = replace(
+        request.actor,
+        authorization_mode=mode,
+        group_deadline=START if mode == "oidc_groups" else None,
+    )
+    request = replace(request, actor=actor)
     namespace = request.binding.namespace_id
     assert namespace
     async with binding_store.transaction() as tx:
@@ -168,13 +178,70 @@ def test_provision_downgrade_refuses_even_cancelled_history(database_url: str) -
         config = alembic_config(url)
         command.upgrade(config, "0011_provision_requests")
         command.downgrade(config, "0010_asset_metadata")
-        command.upgrade(config, "0011_provision_requests")
+        command.upgrade(config, "head")
         actor = Actor("member", "A reader", frozenset())
         intent = replace(_request(), actor=actor, state="cancelled")
         asyncio.run(_history(url, intent, write=True))
         with pytest.raises(DBAPIError, match="cannot downgrade recorded provision requests"):
             command.downgrade(config, "0010_asset_metadata")
         asyncio.run(_history(url, intent, write=False))
+
+
+def test_upgrade_keeps_group_requests_and_receipts_without_inventing_deadlines(
+    database_url: str,
+) -> None:
+    """Unknown expiry remains absent, even on work that must be inspected after restart."""
+    revision = "0012_asset_search"
+    with migrated_database(with_database(database_url, "postgres"), revision) as url:
+        config = alembic_config(url)
+        legacy = asyncio.run(_legacy_requests(url))
+        command.upgrade(config, "head")
+        with pytest.raises(DBAPIError, match="pending group requests"):
+            command.downgrade(config, revision)
+        for intent in legacy:
+            asyncio.run(_history(url, intent, write=False))
+
+
+def test_downgrade_cannot_drop_recorded_group_evidence(database_url: str) -> None:
+    """Keep the original deadline even after dispatch."""
+    with migrated_database(with_database(database_url, "postgres")) as url:
+        request = _request()
+        actor = replace(request.actor, authorization_mode="oidc_groups", group_deadline=START)
+        intent = replace(request, actor=actor, state="dispatched")
+        asyncio.run(_history(url, intent, write=True))
+        with pytest.raises(DBAPIError, match="cannot downgrade provision group evidence"):
+            command.downgrade(alembic_config(url), "0012_asset_search")
+        asyncio.run(_history(url, intent, write=False))
+
+
+async def _legacy_requests(url: str) -> list[Intent]:
+    db = await asyncpg.connect(url)
+    try:
+        rows = await db.fetch(
+            """insert into huron.provision_requests
+               select gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),7,4,
+                      'lab','HURON','ice',array['parent'],'1234',
+                      'carol','Carol',array['admins'],null,'oidc_groups','groups',
+                      'namespace',state,'receipt-'||state,state,'unknown'
+               from unnest(array['pending','dispatched','blocked','cancelled']) as state
+               returning id, catalog_id, namespace_id, state"""
+        )
+    finally:
+        await db.close()
+    target = NativeTarget("lab", "HURON", "ice", ("parent",), "1234")
+    actor = Actor("carol", "Carol", frozenset({"admins"}), None, "oidc_groups", "groups")
+    return [
+        Intent(
+            row["id"],
+            Binding(row["catalog_id"], row["namespace_id"], 7, target, 4),
+            actor,
+            "namespace",
+            row["state"],
+            "receipt-" + row["state"],
+            row["state"],
+        )
+        for row in rows
+    ]
 
 
 async def _history(url: str, intent: Intent, *, write: bool) -> None:

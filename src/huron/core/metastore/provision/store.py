@@ -114,8 +114,9 @@ class PostgresProvision:
                 id,catalog_id,namespace_id,binding_revision,parent_revision,
                 deployment,realm,native_catalog,native_namespace,native_identity,
                 actor_subject,actor_display_name,actor_groups,actor_user_id,
-                authorization_mode,actor_policy,kind,name,receipt,state,observed)
-               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+                authorization_mode,actor_policy,group_deadline,kind,name,receipt,state,observed)
+               values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+                       $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
                on conflict do nothing""",
             request.id,
             binding.catalog_id,
@@ -133,6 +134,7 @@ class PostgresProvision:
             actor.user_id,
             actor.authorization_mode,
             actor.policy,
+            actor.group_deadline,
             request.kind,
             request.name,
             request.receipt,
@@ -217,6 +219,7 @@ def _intent(row: asyncpg.Record) -> Intent:
         row["actor_user_id"],
         row["authorization_mode"],
         row["actor_policy"],
+        row["group_deadline"],
     )
     return Intent(
         row["id"],

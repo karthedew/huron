@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, Protocol
 
 if TYPE_CHECKING:
+    from datetime import datetime
     from uuid import UUID
 
     from huron.core.lake.bindings.models import Binding
@@ -39,6 +40,13 @@ class Intent:
     receipt: str = field(repr=False)
     state: ProvisionState = "pending"
     observed: ProvisionObservation = "unknown"
+
+    def evidence_valid_at(self, now: datetime) -> bool:
+        """Require unexpired evidence for a pending request made with OIDC groups."""
+        if self.actor.authorization_mode != "oidc_groups":
+            return True
+        deadline = self.actor.group_deadline
+        return deadline is not None and now < deadline
 
 
 class ProvisionStore(Protocol):

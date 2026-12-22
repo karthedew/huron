@@ -145,10 +145,16 @@ Grant only the operations in use, on that parent. The table grant can cover more
 This worker supports Icechunk registration only. Leave Iceberg creation and all engine writes to tools.
 Use a different principal for the [metadata reader](#native-metadata).
 
-Apply migration `0011_provision_requests` before starting the API or worker.
+Stop older provisioning workers and drain older API replicas before upgrade or rollback.
+Apply migrations through `0013_provision_group_deadline` before you start the API or worker.
+Leave missing group deadlines empty. Never estimate them from the migration time.
+Keep the upgraded database during an application rollback. Leave older workers stopped and disable Polaris on older APIs.
+Remove `polaris_provisioning_enabled` from the YAML file before you start an older API that rejects this key.
+The downgrade refuses any recorded deadline or pending OIDC group request.
+
 Grant the Huron runtime `SELECT`, `INSERT` and `UPDATE (state, observed)` on `huron.provision_requests`.
 Protect the table and backups. They contain the original actor, group snapshot, native target and private receipt.
-The migration refuses a downgrade when the table has any records.
+Migration `0011_provision_requests` refuses a downgrade when the table has any records.
 
 ### Submit and inspect a request
 
@@ -167,6 +173,10 @@ Run `datalake get hierarchy CATALOG --namespace PATH`. Check that `linked`, `pro
    Cancellation makes no remote call.
 
 The worker checks authority before inspection and again under the grant and catalog locks before dispatch.
+For OIDC group requests, it checks the verified deadline at both points.
+The deadline cannot exceed the expiry of either the company token or the Huron token.
+The worker cancels pending requests at or after that deadline. It also cancels pending group requests with no deadline.
+After cancellation, sign in again and submit a new request for separate approval.
 An unavailable initial inspection leaves the request pending. Resolve the outage and run the worker again.
 A revocation before dispatch cancels the request. A committed dispatch can finish after revocation.
 The worker records its result without using the former caller's permissions.

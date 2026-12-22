@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import replace
+from datetime import timedelta
 from typing import Literal
 from uuid import uuid4
 
@@ -14,7 +15,7 @@ from huron.core.lake.transaction import UnitOfWork
 from huron.core.metastore.postgres import PostgresStore, PostgresTransaction
 from huron.core.security.rbac import Role, Scope
 from huron.pkg.errors import Conflict, Forbidden, Invalid, NotFound, Unavailable
-from tests.support.clock import frozen
+from tests.support.clock import START, frozen
 from tests.support.lake import CATALOG_ADMIN, PLATFORM_ADMIN, SETTINGS, seed_catalog
 
 pytestmark = pytest.mark.contract
@@ -23,6 +24,21 @@ PATH = "solar-wind"
 ROOT = NativeTarget("test", "HURON", "wind", (), "catalog1")
 CHILD = replace(ROOT, namespace=("space.10s",), identity="space1")
 PROVISION = replace(SETTINGS, polaris_enabled=True, polaris_provisioning_enabled=True)
+GROUPS = replace(
+    PROVISION, authorization_revision=2, authorization_mode="oidc_groups", policy="groups"
+)
+GROUP_ADMIN = replace(
+    CATALOG_ADMIN,
+    authorization_mode="oidc_groups",
+    policy="groups",
+    group_deadline=START + timedelta(minutes=1),
+)
+GROUP_OWNER = replace(
+    PLATFORM_ADMIN,
+    authorization_mode="oidc_groups",
+    policy="groups",
+    group_deadline=START + timedelta(minutes=15),
+)
 
 
 class Remote:
@@ -412,6 +428,194 @@ async def test_request_history_is_specific_to_the_original_link(
     assert not (await lake.provision.listing(CATALOG_ADMIN, CAT, PATH, 1, None)).items
 
 
+async def test_group_evidence_can_expire_during_inspection_with_unchanged_grants(
+    lake: Lake, binding_store: UnitOfWork
+) -> None:
+    """At the group deadline, cancel the pending request before committing any dispatch."""
+    clock = frozen()
+    request = await _group_request(lake, binding_store)
+    remote = Remote()
+    remote.interrupt = "preflight"
+    remote.resume.clear()
+    worker = ProvisionWorker(binding_store, clock, True, remote)
+    task = asyncio.create_task(worker.run(request.id))
+    try:
+        await asyncio.wait_for(remote.entered.wait(), 5)
+        clock.advance(timedelta(minutes=1))
+    finally:
+        remote.resume.set()
+    await task
+    assert remote.calls == ["inspect"]
+    status = await lake.provision.status(GROUP_OWNER, CAT, PATH, request.id)
+    assert status == replace(request, state="cancelled")
+    page = await lake.audit.for_catalog(GROUP_OWNER, CAT)
+    events = [e for e in page.items if e.detail.get("request_id") == str(request.id)]
+    assert [e.action for e in events] == ["provision.cancel", "provision.request"]
+
+
+@pytest.mark.parametrize("reason", ["missing", "expired", "policy", "revocation"])
+async def test_pending_group_request_requires_current_authority_before_inspection(
+    lake: Lake, binding_store: UnitOfWork, reason: str
+) -> None:
+    """Neither a restart nor a new policy can renew the original evidence."""
+    clock = frozen()
+    request = await _group_request(lake, binding_store, missing=reason == "missing")
+    remote = Remote()
+    owner = GROUP_OWNER
+    if reason == "expired":
+        remote.available = False
+        await ProvisionWorker(binding_store, clock, True, remote).run(request.id)
+        assert remote.calls == ["inspect"]
+        remote = Remote()
+        clock.advance(timedelta(minutes=1))
+    elif reason == "policy":
+        await bootstrap(
+            binding_store, clock, replace(GROUPS, authorization_revision=3, policy="revised")
+        )
+        owner = replace(owner, policy="revised")
+    elif reason == "revocation":
+        await lake.grants.set_catalog_role(owner, CAT, Role.CATALOG_ADMIN, [])
+    await ProvisionWorker(binding_store, clock, True, remote).run(request.id)
+    assert remote.calls == []
+    status = await lake.provision.status(owner, CAT, PATH, request.id)
+    assert status == replace(request, state="cancelled")
+    tag = request.binding.fingerprint()
+    with pytest.raises(Conflict):
+        await lake.provision.retry(owner, CAT, PATH, tag, request.id)
+    fresh = await lake.provision.request(owner, CAT, PATH, tag, request.kind, request.name)
+    assert fresh.id != request.id and fresh.receipt != request.receipt
+
+
+@pytest.mark.parametrize("wait", ["catalog", "request", "audit"])
+async def test_worker_rechecks_group_expiry_after_the_dispatch_lock_wait(
+    uow: PostgresStore,
+    wait: str,
+) -> None:
+    """Hold the worker at each dispatch write until its original evidence expires."""
+    lake = await _linked_lake(uow)
+    request = await _group_request(lake, uow)
+    clock = frozen()
+    remote = Remote()
+    remote.interrupt = "preflight"
+    remote.resume.clear()
+    worker = ProvisionWorker(uow, clock, True, remote)
+    async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
+        tasks.create_task(worker.run(request.id))
+        await remote.entered.wait()
+        async with uow.transaction() as tx:
+            if wait == "catalog":
+                await tx.lock_catalog(request.binding.catalog_id)
+            elif wait == "request":
+                await tx.connection.execute(
+                    "select id from huron.provision_requests where id = $1 for update", request.id
+                )
+            else:
+                await tx.connection.execute("lock table huron.audit in share mode")
+            remote.resume.set()
+            await _wait_for_lock(tx)
+            clock.advance(timedelta(minutes=1))
+    assert remote.calls == ["inspect"]
+    status = await lake.provision.status(GROUP_OWNER, CAT, PATH, request.id)
+    assert status == replace(request, state="cancelled")
+    page = await lake.audit.for_catalog(GROUP_OWNER, CAT)
+    events = [e for e in page.items if e.detail.get("request_id") == str(request.id)]
+    assert [e.action for e in events] == ["provision.cancel", "provision.request"]
+
+
+async def test_late_expiry_cannot_cancel_another_workers_committed_dispatch(
+    uow: PostgresStore,
+) -> None:
+    """A worker with a slower clock wins the catalog lock immediately after rollback."""
+    lake = await _linked_lake(uow)
+    request = await _group_request(lake, uow)
+    first, other = Remote(), Remote()
+    first_clock, other_clock = frozen(), frozen()
+    for remote in (first, other):
+        remote.interrupt = "preflight"
+        remote.resume.clear()
+    async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
+        tasks.create_task(ProvisionWorker(uow, first_clock, True, first).run(request.id))
+        tasks.create_task(ProvisionWorker(uow, other_clock, True, other).run(request.id))
+        await asyncio.gather(first.entered.wait(), other.entered.wait())
+        async with uow.transaction() as tx:
+            await tx.connection.execute("lock table huron.audit in share mode")
+            first.resume.set()
+            first_pid = await _wait_for_lock(tx)
+            other.interrupt = "outage"
+            other.resume.set()
+            await _wait_for_lock(tx, first_pid)
+            first_clock.advance(timedelta(seconds=60))
+            other_clock.advance(timedelta(seconds=59))
+    assert first.calls == ["inspect"]
+    assert other.record == request.receipt
+    status = await lake.provision.status(GROUP_OWNER, CAT, PATH, request.id)
+    assert status == replace(request, state="blocked")
+    page = await lake.audit.for_catalog(GROUP_OWNER, CAT)
+    events = [e for e in page.items if e.detail.get("request_id") == str(request.id)]
+    assert [e.action for e in events] == [
+        "provision.blocked",
+        "provision.dispatch",
+        "provision.request",
+    ]
+
+
+@pytest.mark.parametrize("interrupt", ["after", "outage"])
+async def test_only_receipt_inspection_survives_group_expiry_and_revocation_after_dispatch(
+    lake: Lake, binding_store: UnitOfWork, interrupt: str
+) -> None:
+    """Recover a dispatched or blocked registration without a second create or a new deadline."""
+    request = await _group_request(lake, binding_store)
+    clock = frozen()
+    clock.advance(timedelta(seconds=59))
+    remote = Remote()
+    remote.interrupt = interrupt
+    worker = ProvisionWorker(binding_store, clock, True, remote)
+    if interrupt == "after":
+        with pytest.raises(asyncio.CancelledError):
+            await worker.run(request.id)
+    else:
+        await worker.run(request.id)
+        assert (await lake.provision.status(GROUP_OWNER, CAT, PATH, request.id)).state == "blocked"
+    assert remote.record == request.receipt
+    clock.advance(timedelta(seconds=2))
+    await lake.grants.set_catalog_role(GROUP_OWNER, CAT, Role.CATALOG_ADMIN, [])
+    if interrupt == "outage":
+        await lake.provision.retry(
+            GROUP_OWNER, CAT, PATH, request.binding.fingerprint(), request.id
+        )
+    remote.available = True
+    await ProvisionWorker(binding_store, clock, True, remote).run(request.id)
+    assert remote.calls.count("create") == 1
+    status = await lake.provision.status(GROUP_OWNER, CAT, PATH, request.id)
+    assert status == replace(request, state="applied", observed="matched")
+    with pytest.raises((Forbidden, NotFound)):
+        await lake.provision.status(GROUP_ADMIN, CAT, PATH, request.id)
+
+
+async def test_internal_account_grants_do_not_require_group_evidence(
+    lake: Lake, binding_store: UnitOfWork
+) -> None:
+    """Keep direct account authorization independent of group expiry."""
+    settings = replace(
+        PROVISION,
+        authorization_revision=2,
+        authorization_mode="internal",
+        platform_admin_group="",
+        platform_admin_user_id=PLATFORM_ADMIN.user_id,
+        policy="accounts",
+    )
+    clock = frozen()
+    await bootstrap(binding_store, clock, settings)
+    admin = replace(PLATFORM_ADMIN, authorization_mode="internal", policy="accounts")
+    tag = (await lake.bindings.get(admin, CAT, PATH)).fingerprint()
+    request = await lake.provision.request(admin, CAT, PATH, tag, "icechunk", "data")
+    clock.advance(timedelta(days=1))
+    remote = Remote()
+    await ProvisionWorker(binding_store, clock, True, remote).run(request.id)
+    assert remote.record == request.receipt
+    assert (await lake.provision.status(admin, CAT, PATH, request.id)).state == "applied"
+
+
 async def _wait_for_lock(tx: PostgresTransaction, blocker: int | None = None) -> int:
     while True:
         pid = await tx.connection.fetchval(
@@ -432,3 +636,10 @@ async def _linked_lake(store: UnitOfWork) -> Lake:
         before = await lake.bindings.get(CATALOG_ADMIN, CAT, path)
         await lake.bindings.link(CATALOG_ADMIN, CAT, before.fingerprint(), target, path)
     return lake
+
+
+async def _group_request(lake: Lake, store: UnitOfWork, *, missing: bool = False) -> Intent:
+    await bootstrap(store, frozen(), GROUPS)
+    actor = replace(GROUP_ADMIN, group_deadline=None) if missing else GROUP_ADMIN
+    tag = (await lake.bindings.get(actor, CAT, PATH)).fingerprint()
+    return await lake.provision.request(actor, CAT, PATH, tag, "namespace", "trial")

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import uuid
+    from datetime import datetime
 
 __all__ = ["Actor"]
 
@@ -21,3 +22,4 @@ class Actor:
     user_id: uuid.UUID | None = None
     authorization_mode: str = "directory"
     policy: str | None = None
+    group_deadline: datetime | None = None

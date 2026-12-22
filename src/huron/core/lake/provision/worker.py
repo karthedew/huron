@@ -10,7 +10,7 @@ from huron.core.lake.audit import Action
 from huron.core.lake.lookups import protect
 from huron.core.lake.provision.records import audit, current_binding
 from huron.core.security.rbac import Authorizer, Privilege, Scope
-from huron.pkg.errors import Unavailable
+from huron.pkg.errors import Unauthenticated, Unavailable
 
 if TYPE_CHECKING:
     from uuid import UUID
@@ -47,7 +47,11 @@ class ProvisionWorker:
             evidence = await self._inspect(row)
             if evidence == "unknown":
                 return
-            approved = await self._decide(request_id, evidence)
+            try:
+                approved = await self._decide(request_id, evidence)
+            except _DispatchExpired:
+                await self._cancel_expired(row)
+                return
             if approved is None:
                 return
             row = approved
@@ -84,7 +88,8 @@ class ProvisionWorker:
     async def _pending(
         self, tx: Transaction, catalog: Catalog, row: Intent, evidence: ProvisionObservation | None
     ) -> Intent | None:
-        if not await _authorized(tx, row):
+        # Sample time after the lock waits and grant lookup, on both sides of inspection.
+        if not await _authorized(tx, row) or not row.evidence_valid_at(self._clock.now()):
             cancelled = replace(row, state="cancelled")
             await self._record(tx, catalog, cancelled, Action.PROVISION_CANCEL)
             return None
@@ -95,7 +100,20 @@ class ProvisionWorker:
             return None
         dispatched = replace(row, state="dispatched")
         await self._record(tx, catalog, dispatched, Action.PROVISION_DISPATCH)
+        # Either write can wait. Roll back the dispatch and its audit entry together.
+        if not row.evidence_valid_at(self._clock.now()):
+            raise _DispatchExpired("group evidence expired before dispatch")
         return dispatched
+
+    async def _cancel_expired(self, pending: Intent) -> None:
+        async with self._store.transaction() as tx:
+            await tx.lock_catalog(pending.binding.catalog_id)
+            # Another worker may have committed a dispatch after the rollback.
+            if await tx.provision.get(pending.id) == pending:
+                catalog = await tx.catalogs.get(pending.binding.catalog_id)
+                assert catalog is not None
+                cancelled = replace(pending, state="cancelled")
+                await self._record(tx, catalog, cancelled, Action.PROVISION_CANCEL)
 
     async def _block(self, tx: Transaction, catalog: Catalog, row: Intent) -> None:
         blocked = replace(row, state="blocked", observed="conflict")
@@ -135,6 +153,10 @@ class ProvisionWorker:
     async def _record(self, tx: Transaction, catalog: Catalog, row: Intent, action: Action) -> None:
         await tx.provision.save(row)
         await audit(tx, self._clock, catalog, _WORKER, action, row)
+
+
+class _DispatchExpired(Unauthenticated):
+    """Abort the transaction when evidence expires during a dispatch write."""
 
 
 async def _authorized(tx: Transaction, row: Intent) -> bool:

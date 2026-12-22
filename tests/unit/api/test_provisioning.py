@@ -1,6 +1,10 @@
 """Conditional provisioning requests at the management boundary."""
 
-from uuid import uuid4
+from dataclasses import asdict
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+import pytest
 
 from tests.support.api import Service, service
 
@@ -102,6 +106,44 @@ async def test_pending_requests_survive_disablement_and_cancel_without_a_remote_
         assert "no-store" in rows.headers["cache-control"]
         again = await c.post(URL, headers=headers, json=CREATE)
         assert again.status_code == 202 and again.json()["id"] != value["id"]
+
+
+@pytest.mark.parametrize(
+    ("company_ttl", "huron_ttl", "seconds"), [(60, 3600, 60), (1800, 3600, 900), (1800, 40, 40)]
+)
+async def test_only_the_verified_token_expiry_sets_the_group_request_deadline(
+    seeded_api: Service,
+    company_ttl: int,
+    huron_ttl: int,
+    seconds: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reject submission of a deadline and persist only the verified expiry and actor."""
+    async with service(
+        store=seeded_api.runtime.store,
+        authorization_revision=2,
+        authorization_mode="oidc_groups",
+        groups_pointer="/groups",
+        group_directory_url="",
+        token_ttl_seconds=huron_ttl,
+        polaris_enabled=True,
+        polaris_provisioning_enabled=True,
+    ) as api:
+        issued = api.clock.now()
+        token = await api.token("carol", groups=["helio-catalog-admins"], expires_in=company_ttl)
+        api.clock.advance(timedelta(seconds=5))
+        headers = await _link(api, {"Authorization": f"Bearer {token}"})
+        forged = dict(CREATE, group_deadline="2099-01-01T00:00:00Z")
+        assert (await api.client.post(URL, headers=headers, json=forged)).status_code == 422
+        response = await api.client.post(URL, headers=headers, json=CREATE)
+        assert response.status_code == 202
+        assert "group_deadline" not in response.text and token not in response.text
+        events = await api.client.get(CAT + "/log", headers=headers)
+        assert events.status_code == 200 and token not in events.text and token not in caplog.text
+        async with api.runtime.store.transaction() as tx:
+            row = await tx.provision.get(UUID(response.json()["id"]))
+            assert row is not None and token not in str(asdict(row))
+            assert row.actor.group_deadline == issued + timedelta(seconds=seconds)
 
 
 async def _link(api: Service, admin: dict[str, str]) -> dict[str, str]:

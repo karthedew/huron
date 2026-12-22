@@ -1,6 +1,17 @@
 """A self-contained snapshot of each authorized request and its latest outcome."""
 
-from sqlalchemy import ARRAY, BigInteger, CheckConstraint, Column, Index, Table, Text, Uuid, text
+from sqlalchemy import (
+    ARRAY,
+    BigInteger,
+    CheckConstraint,
+    Column,
+    DateTime,
+    Index,
+    Table,
+    Text,
+    Uuid,
+    text,
+)
 
 from huron.core.metastore.tables import metadata
 
@@ -30,6 +41,7 @@ provision_requests = Table(
     Column("receipt", Text, nullable=False),
     Column("state", Text, nullable=False),
     Column("observed", Text, nullable=False),
+    Column("group_deadline", DateTime(timezone=True)),
     CheckConstraint(
         "'00000000-0000-0000-0000-000000000000'::uuid not in (id,catalog_id,namespace_id)",
         name="ids",
