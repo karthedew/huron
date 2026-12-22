@@ -192,6 +192,40 @@ async def test_verified_authorized_party_may_differ_from_the_api_audience(
                 await verifier.verify(token)
 
 
+async def test_a_shorter_local_lifetime_caps_company_group_evidence_at_issue(
+    issuer: FakeIssuer,
+) -> None:
+    clock = frozen()
+    token = issuer.sign("dave", now=NOW, expires_in=1800, groups=["science"])
+    async with httpx.AsyncClient(transport=issuer.transport()) as http:
+        short = CompanyTokenVerifier(http, ISSUER, AUDIENCE, clock, "/groups", max_group_age=10)
+        normal = CompanyTokenVerifier(http, ISSUER, AUDIENCE, clock, "/groups", max_group_age=3600)
+        assert (await normal.verify(token)).evidence_expiry == START + timedelta(minutes=15)
+        assert (await short.verify(token)).evidence_expiry == START + timedelta(seconds=10)
+        clock.advance(timedelta(seconds=10))
+        with pytest.raises(TokenInvalid):
+            await short.verify(token)
+
+
+async def test_group_evidence_accepts_only_current_claims_at_the_exact_array_pointer(
+    issuer: FakeIssuer,
+) -> None:
+    claims = {"ldap/roles": [{"~groups": ["north"]}, {"~groups": ["south"]}]}
+    async with httpx.AsyncClient(transport=issuer.transport()) as http:
+        verifier = CompanyTokenVerifier(http, ISSUER, AUDIENCE, frozen(), "/ldap~1roles/1/~0groups")
+        token = issuer.sign("dave", now=NOW, **claims)
+        assert (await verifier.verify(token)).groups == {"south"}
+        for index in ("01", "2", "-1", "99999999"):
+            other = CompanyTokenVerifier(
+                http, ISSUER, AUDIENCE, frozen(), f"/ldap~1roles/{index}/~0groups"
+            )
+            with pytest.raises(TokenInvalid):
+                await other.verify(token)
+        for issued in (None, int(NOW) + 31, "invalid"):
+            with pytest.raises(TokenInvalid):
+                await verifier.verify(issuer.sign("dave", now=NOW, iat=issued, **claims))
+
+
 def _public_jwk(**fields: str) -> dict[str, str]:
     jwk: dict[str, str] = json.loads(
         RSAAlgorithm.to_jwk(rsa.generate_private_key(65537, 2048).public_key())

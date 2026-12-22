@@ -57,12 +57,15 @@ class CompanyTokenVerifier:
         clock: Clock,
         groups_pointer: str | None = None,
         client_ids: tuple[str, ...] = (),
+        *,
+        max_group_age: int = 900,
     ) -> None:
         self._http = http
         self._issuer = issuer
         self._groups_pointer = groups_pointer
         self._audience = audience
         self._client_ids = client_ids
+        self._max_group_age = min(900, max_group_age)
         self._clock = clock
         self._jwks_uri: str | None = None
         self._keys: dict[str, Any] = {}
@@ -93,7 +96,7 @@ class CompanyTokenVerifier:
             raise TokenInvalid("the company token has an invalid expiry")
         if datetime.fromtimestamp(payload["exp"], UTC) + _LEEWAY <= self._clock.now():
             raise TokenInvalid("the company token expired")
-        return _identity(payload, self._groups_pointer, self._clock.now())
+        return _identity(payload, self._groups_pointer, self._clock.now(), self._max_group_age)
 
     async def _key(self, kid: str) -> Any:
         if kid not in self._keys and self._may_refresh():
@@ -149,7 +152,9 @@ def _check_audience(payload: dict[str, Any], clients: tuple[str, ...]) -> None:
         raise TokenInvalid("the company token has a different authorized party")
 
 
-def _identity(payload: dict[str, Any], pointer: str | None, now: datetime) -> CompanyIdentity:
+def _identity(
+    payload: dict[str, Any], pointer: str | None, now: datetime, max_group_age: int
+) -> CompanyIdentity:
     subject = str(payload["sub"])
     username = str(payload.get("preferred_username") or subject)
     name = str(payload.get("name") or username)
@@ -159,7 +164,7 @@ def _identity(payload: dict[str, Any], pointer: str | None, now: datetime) -> Co
     issued = payload.get("iat")
     if type(issued) is not int or issued > now.timestamp() + 30:
         raise TokenInvalid("the group evidence needs a valid issue time")
-    deadline = min(issued + 900, payload["exp"])
+    deadline = min(issued + max_group_age, payload["exp"])
     if deadline <= now.timestamp():
         raise TokenInvalid("the group evidence expired")
     return CompanyIdentity(

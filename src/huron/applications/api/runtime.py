@@ -194,6 +194,7 @@ async def build_runtime(
             clock,
             settings.groups_pointer,
             settings.company_client_ids,
+            max_group_age=settings.token_ttl_seconds,
         ),
         groups=None
         if settings.authorization_mode != "directory"

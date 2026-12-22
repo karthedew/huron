@@ -1,6 +1,7 @@
 """Management changes preserve other editors' work and respect the identity source."""
 
 import uuid
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -84,6 +85,22 @@ async def test_group_mode_reads_a_verified_nested_claim_and_ignores_user_roles()
         )
         empty = await api.client.post("/api/v1/auth/exchange", json={"company_token": token})
         assert empty.json()["groups"] == []
+
+
+async def test_a_second_exchange_cannot_extend_a_short_group_lifetime() -> None:
+    async with service(**GROUP_MODE, token_ttl_seconds=40) as api:
+        start = api.clock.now()
+        token = api.issuer.sign(
+            "erin", now=start.timestamp(), expires_in=1800, company={"teams/lake": [PLATFORM_GROUP]}
+        )
+        for elapsed in (0, 30, 40):
+            api.clock.advance(start + timedelta(seconds=elapsed) - api.clock.now())
+            response = await api.client.post("/api/v1/auth/exchange", json={"company_token": token})
+            if elapsed == 40:
+                assert response.status_code == 401
+            else:
+                expiry = datetime.fromisoformat(response.raise_for_status().json()["expires_at"])
+                assert expiry == start + timedelta(seconds=40)
 
 
 @pytest.mark.parametrize("claim", [None, "admins", [1], [""], ["x"] * 513])
