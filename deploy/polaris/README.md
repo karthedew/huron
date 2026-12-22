@@ -246,6 +246,9 @@ It exercises failed vending after registration. Successful cloud credential issu
 
 ## Direct tool access
 
+This section applies only to the legacy direct-account broker.
+For `oidc_groups`, use the [private decision service](decisions.md) and the matching Polaris fork.
+
 Keep this integration disabled until the operator can enforce all the conditions below.
 The tested profile uses a 12-second storage lease. It allows 15 seconds from a committed Huron revocation to storage denial.
 This includes propagation, clock differences and provider enforcement. A longer default lease is unsafe for this profile.
@@ -276,7 +279,7 @@ This includes propagation, clock differences and provider enforcement. A longer 
 
 Use the disposable provider check before enabling a deployment. Set `HURON_TEST_POLARIS=1` and `HURON_TEST_POLARIS_ACCESS=1`.
 Set `HURON_TEST_ICECHUNK_PYTHON` to a separate Python environment with Icechunk and Zarr.
-The verified environment used Icechunk 2.2.2 and Zarr 3.4.0.
+The December rollout trial used Icechunk 2.3.1 and Zarr 3.4.2.
 In addition to the [companion images](#run-the-check), prepare `rustfs/rustfs:1.0.0-beta.8` locally.
 The required image ID is `df6c9c7205c6c4f600bd8c620846e2082bbdbedb1eb90c121f56fe661ec642d3`.
 Run `uv run pytest -rP tests/integration/test_polaris_access.py`.

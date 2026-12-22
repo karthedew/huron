@@ -1,15 +1,12 @@
 """Verify tool access against native catalogs, object storage and the live authority."""
 
 import asyncio
-import json
 import os
 import secrets
-import subprocess
 import time
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -27,7 +24,6 @@ from huron.pkg.errors import Forbidden
 from tests.support.api import Service, service
 from tests.support.lake import PLATFORM_ADMIN, actor
 from tests.support.polaris import (
-    MANAGEMENT,
     PolarisLogin,
     PolarisStack,
     create_principal,
@@ -35,6 +31,7 @@ from tests.support.polaris import (
     object_status,
     polaris_stack,
 )
+from tests.support.polaris_tools import BUCKET, create_s3_catalog, engine_snapshot
 
 pytestmark = [
     pytest.mark.integration,
@@ -44,7 +41,6 @@ pytestmark = [
     ),
 ]
 
-BUCKET = "huron-tools"
 DEADLINE = 15.0
 type Kind = Literal["icechunk", "iceberg"]
 
@@ -63,9 +59,10 @@ async def test_native_tools_write_read_and_lose_access_within_the_bound(
     stack, endpoint = provider
     async with _tools(stack, endpoint, "measurements") as tools:
         cube, table = tools.targets
-        writable = await cube.writer.issue()
-        snapshot = _snapshot(endpoint, writable, write=True)
-        assert snapshot and _snapshot(endpoint, await cube.reader.issue(), write=False) == snapshot
+        snapshot = await engine_snapshot(endpoint, cube.writer)
+        assert (
+            snapshot and await engine_snapshot(endpoint, cube.reader, snapshot=snapshot) == snapshot
+        )
         assert (await table.writer.issue()).prefix == table.location
         _commit(stack, table)
         for target in tools.targets:
@@ -248,7 +245,7 @@ async def _tools(stack: PolarisStack, endpoint: str, catalog: str) -> AsyncItera
         reader = await _account(api, admin, catalog, "erin", Role.READER)
         writer = await _account(api, admin, catalog, "instrument", Role.CONTRIBUTOR)
         with stack.client() as root:
-            _catalog(root, catalog, endpoint)
+            create_s3_catalog(root, catalog, endpoint, internal="http://storage:9000")
 
             fixture = _Catalog(catalog, binding, root, store, client, stack.endpoint)
             targets = (
@@ -268,34 +265,6 @@ async def _account(api: Service, admin: Actor, catalog: str, name: str, role: Ro
         admin, ScopeType.ORGANIZATION, catalog, role, account.user_id, True
     )
     return account
-
-
-def _catalog(root: httpx.Client, name: str, endpoint: str) -> None:
-    location = f"s3://{BUCKET}/{name}/"
-    catalog = {
-        "name": name,
-        "type": "INTERNAL",
-        "properties": {
-            "default-base-location": location,
-            "polaris.config.allow.client-specified.table.location": "true",
-            "polaris.config.enable.credential.vending": "true",
-        },
-        "storageConfigInfo": {
-            "storageType": "S3",
-            "allowedLocations": [location],
-            "endpoint": endpoint,
-            "endpointInternal": "http://storage:9000",
-            "stsEndpoint": "http://storage:9000",
-            "region": "us-east-1",
-            "pathStyleAccess": True,
-            "kmsUnavailable": True,
-            "stsUnavailable": False,
-        },
-    }
-    root.post(MANAGEMENT + "/catalogs", json={"catalog": catalog}).raise_for_status()
-    root.post(
-        f"/api/catalog/v1/{name}/namespaces", json={"namespace": ["lab"], "properties": {}}
-    ).raise_for_status()
 
 
 def _listing(catalog: str, kind: Kind) -> str:
@@ -322,28 +291,6 @@ def _object(endpoint: str, lease: S3Lease, target: _Target, method: str = "GET")
     return object_status(
         address, method, lease.access_key_id, lease.secret_access_key, lease.session_token
     )
-
-
-def _snapshot(endpoint: str, lease: S3Lease, *, write: bool) -> str:
-    script = Path(__file__).resolve().parents[1] / "support" / "polaris_icechunk.py"
-    config = {
-        "endpoint": endpoint,
-        "prefix": lease.prefix,
-        "write": write,
-        "access_key_id": lease.access_key_id,
-        "secret_access_key": lease.secret_access_key,
-        "session_token": lease.session_token,
-    }
-    native = subprocess.run(
-        [os.environ["HURON_TEST_ICECHUNK_PYTHON"], "-B", "-I", str(script)],
-        env={"AWS_EC2_METADATA_DISABLED": "true", "TOKIO_WORKER_THREADS": "2"},
-        input=json.dumps(config),
-        text=True,
-        capture_output=True,
-        check=True,
-        timeout=20,
-    )
-    return native.stdout.strip()
 
 
 def _commit(stack: PolarisStack, target: _Target) -> None:
@@ -377,6 +324,7 @@ async def _revoke(tools: _Tools, endpoint: str) -> None:
     await tools.api.runtime.lake.grants.change_user_role(
         tools.admin, ScopeType.ORGANIZATION, tools.org, Role.READER, tools.account.user_id, False
     )
+    print(f"Grant removal committed within {time.monotonic() - start:.3f}s")
     for target, lease in zip(tools.targets, leases, strict=True):
         with pytest.raises(Forbidden):
             await target.reader.renew(lease)
@@ -393,6 +341,7 @@ async def _revoke(tools: _Tools, endpoint: str) -> None:
 
 
 async def _wait_for_expiry(endpoint: str, target: _Target, lease: S3Lease, start: float) -> None:
+    last_success = None
     while True:
         code = _object(endpoint, lease, target)
         elapsed = time.monotonic() - start
@@ -400,9 +349,11 @@ async def _wait_for_expiry(endpoint: str, target: _Target, lease: S3Lease, start
         if code == 400:
             break
         assert code == 200
+        last_success = elapsed
         await asyncio.sleep(0.2)
     # The pinned RustFS build reports an expired session as InvalidRequest.
     # Verify its expiry time and a fresh control read on the same object.
     assert time.time() >= lease.expires_at_ms / 1000
     assert _object(endpoint, await target.writer.issue(), target) == 200
-    print(f"{target.kind} storage denied the issued lease after {elapsed:.3f}s")
+    assert last_success is not None
+    print(f"{target.kind} last success {last_success:.3f}s, denial {elapsed:.3f}s, control OK")

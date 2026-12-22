@@ -141,6 +141,28 @@ class PolarisStack:
         """Return the current loopback endpoint after any runtime recreation."""
         return "http://" + self.compose("port", "polaris", "8181")
 
+    def storage_environment(self) -> dict[str, str]:
+        """Pass only the disposable provider credentials to a local test server."""
+        return {
+            "AWS_ACCESS_KEY_ID": self._secret["storage_key"],
+            "AWS_SECRET_ACCESS_KEY": self._secret["storage_secret"],
+            "AWS_EC2_METADATA_DISABLED": "true",
+            "AWS_REGION": "us-east-1",
+        }
+
+    async def prepare_decision_role(self) -> None:
+        """Create a read-only role on this stack's database for the private listener."""
+        password = secrets.token_hex(24)
+        self._secret["huron_decisions"] = password
+        async with self.connection("postgres") as db:
+            await db.execute(f"create role huron_decisions login password '{password}'")
+            await db.execute("""
+                grant connect on database shared to huron_decisions;
+                grant usage on schema huron to huron_decisions;
+                grant select on huron.authorization_config,huron.grants,huron.user_grants,
+                    huron.catalogs,huron.namespaces,huron.backend_bindings to huron_decisions
+            """)
+
     def create_bucket(self, bucket: str) -> str:
         """Create an isolated bucket and return its loopback service endpoint."""
         endpoint = "http://" + self.compose("port", "storage", "9000")
